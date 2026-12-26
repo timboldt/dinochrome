@@ -15,7 +15,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | M3: drones, factory guns, losing the game | Done |
 | Step 0: tidy up | Done |
 | Step 1: factories you dig into | Done |
-| Steps 2 to 7 below | Not started |
+| Steps 1b to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -23,31 +23,44 @@ Some code comments mention M4 and M5. M4 (HUD, level progression) is now steps 4
 
 ## Reference: the 1982 game
 
-Documented ([Wikipedia](https://en.wikipedia.org/wiki/Bolo_(1982_video_game)), [README of an unofficial PC port](https://github.com/begoon/bolo)):
-- Each maze has six enemy bases, destroyed by hitting the center. They keep producing enemy tanks.
-- Indicators show the direction of the bases, the player's position in the maze, and remaining fuel.
-- Destroying a base refuels the player. Running out of fuel costs a tank.
-- The player gets four tanks. Any collision with a shell, enemy, base or wall destroys one.
-- The player picks a level (1-9) and a wall density (1-5).
+These notes describe how the original behaves, from three sources: [Wikipedia](https://en.wikipedia.org/wiki/Bolo_(1982_video_game)), a screenshot, and studying a copy of the Apple II disk by reading the program and running it in an emulator. They cover behavior only. **None of the original's code, art, sound, text or data tables belongs in this repo**, and neither do the disk image or a disassembly. Work from these notes, not from the disk.
 
-Seen in a screenshot of the original:
-- A base is a thick square shell of armor around a hollow chamber, with a small core in the middle. Shots leave bites in the armor.
-- A base nearly fills the space between two walls. Enemies are tiny, and the maze is very open.
-- A side panel shows the score, spare tanks, a long bar, a four-way panel with some quarters lit, a dial with two hands, and a box with a dot in it.
+Times are approximate: the original runs at about 14 frames per second, slower when the screen is busy.
 
-From players' memory, not confirmed by a source:
-- The simplest enemies never fired or gave chase. They wandered, and hurt you if they bumped into you. (Wikipedia says all enemy tanks fire.)
-- Explosions threw out tiny fragments that set off anything they touched, causing long chain reactions.
+**Bases (our factories)**
+- Each maze has six. A base is a thick square of armor around a hollow chamber with a small core, and nearly fills the space between two walls.
+- Shells don't remove armor directly. They burst where they hit, and the burst eats the armor it covers. A burst that touches the core destroys the base.
+- Armor grows back from the inside out. Fully stripped armor is nearly whole again in about 25 seconds.
+- Bases have no guns. When its armor is damaged, a base builds drones faster, then gradually calms down.
+- New drones leave from the core, out through the armor. At most 31 are alive in the whole maze, and it is usually close to that.
+- A destroyed base keeps setting off explosions around itself for almost two seconds.
+
+**Enemies**
+- They come in two kinds, wanderers and chasers. Higher levels mix in faster versions of both.
+- Level 1 has only slow wanderers. They can fire, but very rarely: about 30 of them fired 11 shots in five minutes.
+- Chasers first appear at level 2, and follow the player only within about four maze cells.
+- Drones shoot only when facing the player with a clear line of fire.
+
+**Collisions and explosions**
+- Touching anything (wall, base, enemy, shell or explosion) destroys the tank.
+- An explosion is an expanding, sparkling ring. Anything it touches also explodes, which is where the chain reactions come from. Walls don't stop it.
+- In a test, destroying a base with 12 drones close around it took about 8 of them with it.
+
+**Fuel, lives and instruments**
+- Fuel burns in proportion to speed. A full tank lasts about four minutes at top speed.
+- Destroying a base refills about 30% of the tank, and destroying a drone well under 1%. Running out costs a tank.
+- The player gets four tanks, and picks a level (1-9) and wall density (1-5). Clearing a maze starts another at the same level.
+- The side panel shows the score, spare tanks, a fuel bar, four quarters that light up toward the remaining bases, a dial with one hand for the gun's direction, and a box with a dot for the player's position in the maze.
 
 ## Steps
 
 One pull request per step. Merging to `main` deploys the live site, so every step must leave the game playable. Rules go in `dinochrome-core` with unit tests; `dinochrome-game` connects them to Bevy. The same seed and inputs must always play out the same way.
 
-### 0. Tidy up
+### 0. Tidy up (done)
 - Space both fires and dismisses the end screens, so a player who is still shooting can skip "UNIT LOST" unseen. Ignore input for about half a second after an end screen appears.
 - Update the README, which still describes M2.
 
-### 1. Factories you dig into
+### 1. Factories you dig into (done)
 - Replace the factory's 100 hit points with a square of small armor chips around a hollow chamber and a core.
 - A shell removes the chips around its exact impact point. Later shells can fly through the hole.
 - Only a shell that reaches the core destroys the factory, and one is enough. Accurate fire is rewarded.
@@ -58,26 +71,34 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Add a temporary level 0, where factories build no drones but still shoot, and start the game there while playtesting. Start at level 1 again before merging.
 - **Tests:** chips never grow back; no shell passes through intact armor; every core can be reached; mazes stay winnable; level 0 builds no drones.
 
+### 1b. Factories that fight back
+- Armor grows back slowly from the inside out, so digging has to be finished rather than nibbled at. This replaces step 1's rule that chips never come back.
+- Remove the factory's gun. Drones are its only defence.
+- A hit on the armor makes the factory build faster for a while, down to a minimum interval, before it calms down. The limit on live drones still applies.
+- Chips never grow back into a space the tank or a shell occupies, or into the hollow chamber.
+- **Tests:** stripped armor returns to exactly its original shape and no further; steady aimed fire always beats regrowth; a hit shortens the build interval and it recovers; factories never fire.
+
 ### 2. Drones that hurt to touch
-- The basic drone loses its gun. It keeps wandering at random and never steers toward the player.
+- The basic drone loses its gun. It keeps wandering at random and never steers toward the player. (The original's could fire, but so rarely that players remember them as unarmed.)
 - Touching any drone destroys it and damages the tank. At present, drones and the tank pass through each other.
 - Torpedoes, hunters and assassins keep their guns and behavior.
 - **Tests:** the basic drone never fires; one bump does damage exactly once; nothing can bump the tank through a wall.
 
 ### 3. Cascading explosions
-- Anything destroyed throws out small, fast fragments: a few from a drone, a storm from a factory core.
-- A fragment destroys any drone it hits, which throws more fragments. Blowing up a factory in a crowd sets off a chain.
-- Fragments don't take sides. They damage the tank and chip armor, but walls stop them, so cover matters.
-- A drone that bumps the tank does not also hit it with its own fragments.
-- Delay each secondary explosion slightly, so the chain visibly ripples outward.
-- Fragments are tiny circles using the same exact collision checks as shells. Pixel-perfect collision is not a goal.
-- Chains must end: fragments fly a short distance, each thing explodes once, and the number of live fragments is capped.
+- Anything destroyed sets off an explosion: a ring of sparks that expands quickly and fades. A drone makes one. A factory core sets off a series of them around itself for a second or two.
+- Anything a ring touches is hit in turn. A drone explodes, so blowing up a factory in a crowd sets off a chain.
+- Explosions don't take sides. They damage the tank and eat factory armor, and can reach a core.
+- Unlike the original, walls block them, so cover matters.
+- A drone that bumps the tank does not also hurt it with its own explosion.
+- Because rings take time to expand, chains visibly ripple outward.
+- Rings are circles checked with exact geometry. Pixel-perfect collision is not a goal.
+- Chains must end: each thing explodes once, and one explosion hurts any one target at most once.
 - Let the chain finish before showing "SECTOR CLEAR".
-- **Tests:** a packed crowd chains; a spread-out one does not; walls block fragments; the same seed gives the same chain.
+- **Tests:** a packed crowd chains; a spread-out one does not; walls block explosions; the same seed gives the same chain.
 
 ### 4. Instruments and fuel
 - Add a side panel: score, tanks left, level, armor, fuel, direction of the remaining factories, hull and turret headings, and position in the maze.
-- Driving burns fuel, and destroying a factory refills it. This rewards attacking over hiding.
+- Driving burns fuel in proportion to speed. Destroying a factory refills a good part of it, and each drone a little. This rewards attacking over hiding.
 - Flash the tank and drones when they are hit.
 
 ### 5. A full campaign
@@ -89,7 +110,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
 
 ### 6. Balance
-- Play every level with all four drone kinds. Tune fuel, chip size, fragment count and reach, and the limit of six live drones per factory.
+- Play every level with all four drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit of six live drones per factory.
 - Check the browser frame rate on the largest maze during a long chain.
 
 ### 7. Sound and gamepad
@@ -100,7 +121,9 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 ## Deliberate differences from the original
 
 - The tank survives several hits, and touching a wall is harmless.
-- Factories shoot back at close range, to discourage parking next to them. Whether the original's did is unknown.
+- Walls block explosions, so they work as cover.
+- The basic drone never fires. The original's fired very rarely.
+- Clearing a maze moves on to the next level instead of repeating the same one.
 
 ## Open questions
 
@@ -108,4 +131,3 @@ Each has a default to use until someone decides otherwise.
 
 - **What happens when fuel runs out?** Default: lose a tank, as in the original.
 - **How dangerous is a factory's explosion?** Default: up close it badly damages a healthy tank but doesn't destroy it.
-- **What did the original's gauges mean?** Best guess: the bar is fuel, the lit quarters point toward bases, the dial shows hull and turret headings, and the dot is the player's position.
