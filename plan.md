@@ -36,15 +36,25 @@ Times are approximate: the original runs at about 14 frames per second, slower w
 - A destroyed base keeps setting off explosions around itself for almost two seconds.
 
 **Enemies**
-- They come in two kinds, wanderers and chasers. Higher levels mix in faster versions of both.
+- They have two behaviors, wandering and chasing, each at five speeds. The fastest match the tank's top speed.
+- There are six shapes, and each shows a drone's behavior and rough speed at a glance.
+- Higher levels bring faster drones, more chasers and slightly quicker firing.
 - Level 1 has only slow wanderers. They can fire, but very rarely: about 30 of them fired 11 shots in five minutes.
 - Chasers first appear at level 2, and follow the player only within about four maze cells.
-- Drones shoot only when facing the player with a clear line of fire.
+- Drones shoot only when facing the player with a clear line of fire. Chasers are no more eager to fire than wanderers on the same level, but line up far more shots.
 
 **Collisions and explosions**
 - Touching anything (wall, base, enemy, shell or explosion) destroys the tank.
 - An explosion is an expanding, sparkling ring. Anything it touches also explodes, which is where the chain reactions come from. Walls don't stop it.
 - In a test, destroying a base with 12 drones close around it took about 8 of them with it.
+
+**Mazes**
+- 61 by 58 cells, many times the size of ours. Walls are thin and sit on the edges between cells, so there are no free-standing posts.
+- A random walk carves paths until every cell is connected. Extra walls are then removed at random. Depending on the density setting, 18% to 40% of the walls remain.
+
+**Driving**
+- Key presses step through five speeds, forward or reverse, and the tank keeps rolling until told otherwise.
+- The hull turns in 45° steps and carries the gun with it. Separate keys turn the gun.
 
 **Fuel, lives and instruments**
 - Fuel burns in proportion to speed. A full tank lasts about four minutes at top speed.
@@ -71,7 +81,28 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Add a temporary level 0, where factories build no drones but still shoot, and start the game there while playtesting. Start at level 1 again before merging.
 - **Tests:** chips never grow back; no shell passes through intact armor; every core can be reached; mazes stay winnable; level 0 builds no drones.
 
-### 1b. Factories that fight back
+### 1b. Mazes without stray posts
+- Thinning now removes single wall blocks, which leaves lone posts and walls with missing corners.
+- Instead, remove whole wall segments between corners, then any post with no wall attached.
+- Measure density by the segments kept. Level 1 now keeps about 34%.
+- Keep the maze size. Bigger mazes and the density choice belong to step 5.
+- **Tests:** no lone posts or missing corners; every cell is reachable; factories still fit; the same seed gives the same maze.
+
+### 1c. A tank with a front, and a turret to playtest
+- Driving stays as it is: hold WASD to go that way, release to stop.
+- The hull gets a visible front and swings to line up with its travel. Movement never waits for the swing.
+- When reversing, the hull backs up rather than spinning around, so it never swings more than 90°.
+- By default the turret ignores the hull's turning and keeps its bearing. Left and Right arrows turn it counter-clockwise and clockwise while held, replacing arrows that point it directly.
+- Add two temporary playtest keys: one makes the turret ride on the hull, the other switches the arrows back to pointing directly. Choose by playing, then remove the keys and the losing options before merging.
+- Drones keep their current aiming.
+- **Tests:** reversing doesn't spin the hull; the arrows turn the right way; the turret behaves as chosen when the hull turns.
+
+### 1d. Mouse aiming (experiment)
+- The turret tracks the pointer at its normal turning speed, and clicking fires. Pressing an arrow key returns to keyboard aiming.
+- Drop it if it isn't fun. If it works, touch controls can build on it later.
+- **Tests:** the turret keeps tracking the pointer while the tank and camera move; keyboard and mouse never fight over it.
+
+### 1e. Factories that fight back
 - Armor grows back slowly from the inside out, so digging has to be finished rather than nibbled at. This replaces step 1's rule that chips never come back.
 - Remove the factory's gun. Drones are its only defence.
 - A hit on the armor makes the factory build faster for a while, down to a minimum interval, before it calms down. The limit on live drones still applies.
@@ -82,6 +113,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - The basic drone loses its gun. It keeps wandering at random and never steers toward the player. (The original's could fire, but so rarely that players remember them as unarmed.)
 - Touching any drone destroys it and damages the tank. At present, drones and the tank pass through each other.
 - Torpedoes, hunters and assassins keep their guns and behavior.
+- Give each kind its own original shape, so players can read the danger at a glance.
 - **Tests:** the basic drone never fires; one bump does damage exactly once; nothing can bump the tank through a wall.
 
 ### 3. Cascading explosions
@@ -105,6 +137,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Four tanks per game. Losing one respawns the player in the same maze, with factory damage kept.
 - Six factories per maze (four now). Clearing them starts the next level, and mazes grow with the level.
 - Choose the starting level (1-9) and wall density (1-5) on the menu. Low densities should be very open.
+- Make speed part of the difficulty: higher levels build faster versions of each kind. At high levels only, the fastest may match the tank. A test now requires every drone to be slower, so change it.
 - Show a message from the Brigade after each sector. Score points for kills, with a bonus for long chains.
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank.
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
@@ -123,6 +156,8 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - The tank survives several hits, and touching a wall is harmless.
 - Walls block explosions, so they work as cover.
 - The basic drone never fires. The original's fired very rarely.
+- Driving is directional: hold a key to go that way. There are no gears.
+- Torpedoes, hunters and assassins are our own additions.
 - Clearing a maze moves on to the next level instead of repeating the same one.
 
 ## Open questions
