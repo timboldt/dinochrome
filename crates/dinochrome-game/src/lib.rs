@@ -17,6 +17,7 @@ pub mod menu;
 pub mod palette;
 pub mod player;
 pub mod state;
+pub mod trial;
 pub mod turret;
 pub mod weapon;
 
@@ -35,6 +36,7 @@ impl Plugin for SimPlugin {
             .init_state::<AppState>()
             .init_resource::<maze::MazeConfig>()
             .init_resource::<state::EndScreenOpened>()
+            .init_resource::<trial::TurretTrial>()
             // The maze, the tank and the factories outlive the pause state, so
             // their lifetime is tied to leaving and re-entering the menu rather
             // than to `Playing`. M4 hands this over to level progression.
@@ -70,6 +72,7 @@ impl Plugin for SimPlugin {
             .add_systems(
                 Update,
                 (
+                    trial::switch_options,
                     state::start_game.run_if(in_state(AppState::MainMenu)),
                     state::toggle_pause
                         .run_if(in_state(AppState::Playing).or_else(in_state(AppState::Paused))),
@@ -136,7 +139,7 @@ pub struct PresentationPlugin;
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(palette::VOID))
-            .add_systems(Startup, camera::spawn)
+            .add_systems(Startup, (camera::spawn, trial::spawn_label))
             .add_systems(OnEnter(AppState::MainMenu), menu::spawn_main_menu)
             .add_systems(
                 OnExit(AppState::MainMenu),
@@ -170,7 +173,9 @@ impl Plugin for PresentationPlugin {
                     drone::attach_drone_sprites,
                     // The armor hangs off what the first of these attaches.
                     (factory::attach_factory_sprites, factory::draw_armor).chain(),
+                    player::sync_hull_art,
                     turret::sync_barrels,
+                    trial::update_label,
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.
                     camera::follow_tank

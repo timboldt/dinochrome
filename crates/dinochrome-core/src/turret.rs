@@ -5,9 +5,9 @@
 //! are going and where you are pointing are two decisions, and in a maze they are
 //! usually different.
 //!
-//! Like the hull, the turret is commanded by a *direction* rather than a rate, so
-//! the same code serves the arrow keys (a unit vector along whatever is held) and
-//! a gamepad's right stick (a partially deflected one). Unlike the hull, partial
+//! There are two ways to command one. [`turn`] swings it left or right for as long
+//! as it is told to. [`step_angle`] sends it to a *direction* instead, which is what
+//! drones, factories and a gamepad's right stick want. Unlike the hull, partial
 //! deflection does not mean a slower traverse — where you point is where it goes,
 //! at the one rate the mount can manage.
 //!
@@ -60,6 +60,13 @@ pub fn wrap_angle(angle: f32) -> f32 {
 /// absence of a command has to be distinguishable from a command of zero degrees.
 pub fn aim_angle(command: Vec2) -> Option<f32> {
     (command != Vec2::ZERO).then(|| command.to_angle())
+}
+
+/// Swings a turret one tick left (positive) or right (negative).
+///
+/// `command` is in `-1..=1`; full deflection turns at the full traverse rate.
+pub fn turn(current: f32, command: f32, params: TurretParams, dt: f32) -> f32 {
+    wrap_angle(current + command.clamp(-1.0, 1.0) * params.traverse * dt)
 }
 
 /// Advances a turret angle by one tick.
@@ -199,6 +206,17 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn turning_left_is_counter_clockwise_at_the_traverse_rate() {
+        let step = P.traverse * FIXED_DT;
+        assert!((turn(0.0, 1.0, P, FIXED_DT) - step).abs() < 1e-6);
+        assert!((turn(0.0, -1.0, P, FIXED_DT) + step).abs() < 1e-6);
+        assert!((turn(0.0, 5.0, P, FIXED_DT) - step).abs() < 1e-6);
+        assert_eq!(turn(0.4, 0.0, P, FIXED_DT), 0.4);
+        // And it goes on through the fold instead of sticking at it.
+        assert!(turn(PI - step * 0.5, 1.0, P, FIXED_DT) < 0.0);
     }
 
     #[test]

@@ -11,7 +11,7 @@
 //! because in a real maze "drive right for a second" means "drive right until a
 //! wall", and where that wall is depends on the seed.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input::{ButtonState, InputPlugin};
@@ -26,7 +26,7 @@ use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
-use dinochrome_game::player::{DriveCommand, Tank, Velocity};
+use dinochrome_game::player::{DriveCommand, Heading, Tank, Velocity};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon::{Faction, Health, SHELL_RADIUS, Shell};
@@ -561,56 +561,96 @@ fn a_long_run_through_a_real_maze_never_ends_up_inside_a_wall() {
 }
 
 #[test]
-fn the_arrow_keys_aim_the_turret_without_steering_the_tank() {
+fn the_arrow_keys_turn_the_turret_without_steering_the_tank() {
+    for (arrow, sign) in [(KeyCode::ArrowLeft, 1.0), (KeyCode::ArrowRight, -1.0)] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        aim_turret(&mut app, 0.0);
+        let parked = tank_position(&mut app);
+
+        // Half a second at PI rad/s is a quarter turn: counter-clockwise for left.
+        press(&mut app, arrow);
+        step(&mut app, 30);
+        release(&mut app, arrow);
+        step(&mut app, 30);
+
+        let angle = turret_angle(&mut app);
+        assert!(
+            (angle - sign * FRAC_PI_2).abs() < 1e-3,
+            "{arrow:?} left the turret at {angle}"
+        );
+        assert_eq!(
+            tank_position(&mut app),
+            parked,
+            "aiming the turret is not driving the hull"
+        );
+    }
+}
+
+#[test]
+fn the_arrow_keys_can_be_switched_to_naming_a_bearing() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    tap(&mut app, KeyCode::Digit2);
+    aim_turret(&mut app, 0.0);
+
+    // It turns there at its own rate, and stops when it arrives.
+    press(&mut app, KeyCode::ArrowUp);
+    step(&mut app, 1);
+    let started = turret_angle(&mut app);
+    assert!(started > 0.0 && started < 0.1, "one tick gave {started}");
+    step(&mut app, 60);
+    let arrived = turret_angle(&mut app);
+    assert!((arrived - FRAC_PI_2).abs() < 1e-4, "got {arrived}");
+}
+
+/// Which way the tank's front is facing.
+fn heading(app: &mut App) -> f32 {
+    let mut query = app.world_mut().query::<&Heading>();
+    query.single(app.world()).expect("one tank").angle
+}
+
+#[test]
+fn the_hull_faces_its_travel_and_backs_up_without_spinning() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
     let center = maze_center(&app);
     place_tank(&mut app, center);
-    aim_turret(&mut app, 0.0);
-    let parked = tank_position(&mut app);
-
-    // A quarter turn is half a second of traverse; a full second is plenty.
-    press(&mut app, KeyCode::ArrowUp);
-    step(&mut app, 60);
-
-    let angle = turret_angle(&mut app);
-    assert!(
-        (angle - FRAC_PI_2).abs() < 1e-4,
-        "expected the turret straight up, got {angle}"
-    );
-    assert_eq!(
-        tank_position(&mut app),
-        parked,
-        "aiming the turret is not driving the hull"
-    );
+    let drive = |app: &mut App, key, expected: f32| {
+        press(app, key);
+        step(app, 20);
+        release(app, key);
+        step(app, 20);
+        let facing = heading(app);
+        assert!((facing - expected).abs() < 1e-3, "{key:?} faced {facing}");
+    };
+    drive(&mut app, KeyCode::KeyW, FRAC_PI_2);
+    drive(&mut app, KeyCode::KeyS, FRAC_PI_2);
+    drive(&mut app, KeyCode::KeyD, 0.0);
+    drive(&mut app, KeyCode::KeyA, 0.0);
 }
 
 #[test]
-fn the_turret_slews_at_its_own_rate_rather_than_snapping_round() {
-    let mut app = headless_app(arena());
-    start_playing(&mut app);
-    aim_turret(&mut app, 0.0);
-
-    // Half a turn away: the furthest it can be asked to go.
-    press(&mut app, KeyCode::ArrowLeft);
-    step(&mut app, 1);
-    let after_one_tick = turret_angle(&mut app);
-    assert!(
-        after_one_tick.abs() > 0.0,
-        "the turret should have started turning"
-    );
-    assert!(
-        after_one_tick.abs() < 0.1,
-        "and should not have arrived inside one tick: {after_one_tick}"
-    );
-
-    // Half a turn at PI rad/s is a second.
-    step(&mut app, 60);
-    let arrived = turret_angle(&mut app);
-    assert!(
-        (arrived.abs() - PI).abs() < 1e-3,
-        "expected the turret pointing left, got {arrived}"
-    );
+fn the_hull_carries_the_turret_only_when_switched_to() {
+    for (rides, expected) in [(false, 1.0), (true, 1.0 + FRAC_PI_2)] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        if rides {
+            tap(&mut app, KeyCode::Digit1);
+        }
+        aim_turret(&mut app, 1.0);
+        press(&mut app, KeyCode::KeyW);
+        step(&mut app, 20);
+        let angle = turret_angle(&mut app);
+        assert!(
+            (angle - expected).abs() < 1e-3,
+            "riding {rides}: turret at {angle}"
+        );
+    }
 }
 
 #[test]

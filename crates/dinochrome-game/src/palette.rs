@@ -25,6 +25,12 @@ pub const HOSTILE: Color = Color::srgb(0.93, 0.31, 0.24);
 /// The player's tank.
 pub const TANK: Color = PHOSPHOR;
 
+/// The tracks either side of the tank's hull.
+pub const TANK_TRACK: Color = PHOSPHOR_DIM;
+
+/// The strip across the tank's front, so it is plain which end that is.
+pub const TANK_NOSE: Color = AMBER;
+
 /// The tank's gun barrel. Brighter than the hull, because where you are pointing
 /// is the thing you need to read at a glance.
 pub const TURRET: Color = Color::srgb(0.72, 1.0, 0.78);
