@@ -22,7 +22,7 @@
 //! check passing.
 //!
 //! Factory placement is the one part that does need the check. A factory is a
-//! building wide enough to plug a one-cell corridor, so putting one on a cell the
+//! building wide enough to plug a corridor, so putting one on a cell the
 //! rest of the maze depends on would wall a region off — see [`pick_factories`]
 //! for how that is ruled out.
 
@@ -281,14 +281,31 @@ const SPAWN_CLEARANCE: f32 = 8.0;
 /// same corridor.
 const FACTORY_SPACING: f32 = 6.0;
 
+/// The nearest a factory may ever be to the player's start, in cells.
+///
+/// [`SPAWN_CLEARANCE`] gives way in a cramped maze and this does not. A factory
+/// reaches three quarters of a cell from its centre, so on the very next cell the
+/// tank would start the level inside it.
+const MIN_SPAWN_CLEARANCE: f32 = 2.0;
+
+/// The nearest two factories may ever be, in cells.
+///
+/// Neighbouring corridor junctions are two cells apart, and factories on both would
+/// leave a gap between them too narrow for the tank. The next ones out are clear.
+const MIN_FACTORY_SPACING: f32 = 3.0;
+
 /// Picks the cells the factories stand in.
 ///
-/// Three things have to hold, and the last is the interesting one:
+/// Only **junctions** are considered: the odd-coordinate cells the carve runs its
+/// corridors between, the only ones sure to have the room. A factory is wider than
+/// a cell, and on the cell between two junctions it would overlap the walls either
+/// side. Beyond that, three things have to hold, and the last is the interesting
+/// one:
 ///
 /// - clear of the player's spawn by [`SPAWN_CLEARANCE`],
 /// - clear of each other by [`FACTORY_SPACING`],
 /// - and **not load-bearing**. A factory is a building wide enough to plug a
-///   one-cell corridor, so a factory on a cell the maze routes through would seal
+///   corridor, so a factory on a cell the maze routes through would seal
 ///   off everything behind it. Whether a cell is load-bearing is not something the
 ///   distance rules can express, so it is checked directly: seal the candidate in a
 ///   scratch copy of the grid and see whether what is left is still one piece.
@@ -297,8 +314,8 @@ const FACTORY_SPACING: f32 = 6.0;
 ///
 /// The distances are wants rather than needs. If they cannot all be met the whole
 /// sweep is retried with them scaled down, so a maze too cramped for the spacing
-/// gets crowded factories rather than none — but the connectivity check is never
-/// relaxed, so a maze can still come back with fewer factories than were asked
+/// gets crowded factories rather than none — but only down to the hard minimums
+/// above, and the connectivity check is never relaxed, so a maze can still come back with fewer factories than were asked
 /// for. Callers have to cope with that; see [`Maze::factories`].
 fn pick_factories(grid: &Grid, spawn: IVec2, wanted: i32, rng: &mut impl Rng) -> Vec<IVec2> {
     let wanted = wanted.max(0) as usize;
@@ -307,7 +324,10 @@ fn pick_factories(grid: &Grid, spawn: IVec2, wanted: i32, rng: &mut impl Rng) ->
         return chosen;
     }
 
-    let mut candidates: Vec<IVec2> = grid.open().filter(|cell| *cell != spawn).collect();
+    let mut candidates: Vec<IVec2> = grid
+        .open()
+        .filter(|cell| cell.x % 2 == 1 && cell.y % 2 == 1)
+        .collect();
     candidates.shuffle(rng);
     // Sealed carries the chosen cells, so the connectivity check always sees the
     // maze as it will actually be played rather than as it was generated.
@@ -315,8 +335,8 @@ fn pick_factories(grid: &Grid, spawn: IVec2, wanted: i32, rng: &mut impl Rng) ->
 
     let mut relax = 1.0;
     while chosen.len() < wanted && relax > 0.1 {
-        let clearance = SPAWN_CLEARANCE * relax;
-        let spacing = FACTORY_SPACING * relax;
+        let clearance = (SPAWN_CLEARANCE * relax).max(MIN_SPAWN_CLEARANCE);
+        let spacing = (FACTORY_SPACING * relax).max(MIN_FACTORY_SPACING);
         for &cell in &candidates {
             if chosen.len() == wanted {
                 break;
@@ -348,7 +368,12 @@ fn distance(a: IVec2, b: IVec2) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use glam::Vec2;
+
     use super::*;
+    use crate::armor;
+    use crate::collision::is_clear;
+    use crate::los::line_of_sight;
 
     /// How many seeds to sweep, when a property has to hold for every maze
     /// rather than for one lucky one.
@@ -687,10 +712,98 @@ mod tests {
     }
 
     #[test]
-    fn a_cramped_maze_crowds_its_factories_rather_than_dropping_them() {
-        // 11×11 has nothing like eight cells that are all 8 apart from the spawn
-        // and 6 from each other, so the spacing has to give way.
-        let m = with_factories(11, 11, 8, 77);
-        assert_eq!(m.factories.len(), 8, "got {:?}", m.factories);
+    fn a_cramped_maze_crowds_its_factories_but_never_past_the_hard_limits() {
+        for seed in 0..SEEDS {
+            // 11×11 has nothing like eight junctions that are all 8 cells from the
+            // spawn and 6 from each other, so the spacing has to give way.
+            let m = with_factories(11, 11, 8, seed);
+            assert!(m.factories.len() >= 2, "seed {seed}: {:?}", m.factories);
+            for (index, &factory) in m.factories.iter().enumerate() {
+                assert!(
+                    distance(factory, m.spawn) >= MIN_SPAWN_CLEARANCE,
+                    "seed {seed}: the tank would start inside {factory:?}"
+                );
+                for &other in &m.factories[index + 1..] {
+                    assert!(
+                        distance(factory, other) >= MIN_FACTORY_SPACING,
+                        "seed {seed}: no room between {factory:?} and {other:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_factory_overlaps_a_wall() {
+        for seed in 0..SEEDS {
+            for (cols, rows) in SIZES {
+                let m = with_factories(cols, rows, 6, seed);
+                for &factory in &m.factories {
+                    let center = m.grid.cell_center(factory);
+                    for y in -1..=1 {
+                        for x in -1..=1 {
+                            let cell = factory + IVec2::new(x, y);
+                            for wall in m.grid.wall_boxes(cell).iter() {
+                                let apart = (wall.nearest(center) - center).abs().max_element();
+                                assert!(
+                                    apart >= armor::HALF_SIZE,
+                                    "{cols}×{rows} seed {seed}: {factory:?} is in a wall"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_tank_can_drive_up_to_every_factory_and_line_up_a_shot() {
+        // The connectivity check works in cells, and a factory is bigger than one.
+        // So this drives a tank-sized circle about in the real geometry, by flood
+        // fill in steps finer than any gap that matters, and asks whether it gets
+        // somewhere with a clear, square-on shot at every factory.
+        const TANK: f32 = 20.0;
+        const STEP: f32 = 8.0;
+        for seed in 0..6 {
+            for (cols, rows, factories) in [(11, 11, 8), (21, 15, 4), (33, 25, 6)] {
+                let m = with_factories(cols, rows, factories, seed);
+                let centers: Vec<Vec2> = m
+                    .factories
+                    .iter()
+                    .map(|at| m.grid.cell_center(*at))
+                    .collect();
+                let fits = |at: IVec2| {
+                    let at = at.as_vec2() * STEP;
+                    is_clear(&m.grid, at, TANK)
+                        && centers.iter().all(|center| {
+                            let half = Vec2::splat(armor::HALF_SIZE);
+                            at.distance(at.clamp(center - half, center + half)) >= TANK
+                        })
+                };
+                let start = (m.grid.cell_center(m.spawn) / STEP).round().as_ivec2();
+                assert!(fits(start), "{cols}×{rows} seed {seed}: no room to start");
+                let mut seen = std::collections::HashSet::from([start]);
+                let mut stack = vec![start];
+                while let Some(at) = stack.pop() {
+                    for step in ORTHOGONAL {
+                        let next = at + step;
+                        if fits(next) && seen.insert(next) {
+                            stack.push(next);
+                        }
+                    }
+                }
+                for center in &centers {
+                    let shot = seen.iter().any(|at| {
+                        let at = at.as_vec2() * STEP;
+                        let offset = (at - center).abs();
+                        offset.min_element() < 1.0
+                            && offset.max_element() < 100.0
+                            && line_of_sight(&m.grid, at, *center)
+                    });
+                    assert!(shot, "{cols}×{rows} seed {seed}: no shot at {center:?}");
+                }
+            }
+        }
     }
 }

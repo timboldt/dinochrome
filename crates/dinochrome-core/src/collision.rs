@@ -27,8 +27,8 @@
 //! lets a tank round the corner of a corridor mouth instead of catching on it.
 //!
 //! Buildings are not in the grid — a factory stands in an open cell — so
-//! [`slide_around`] takes them as a slice of [`Blocker`]s and resolves them as
-//! circles.
+//! [`slide_around`] takes them as extra boxes and resolves them exactly as it does
+//! the walls.
 //!
 //! # Tunnelling
 //!
@@ -39,14 +39,12 @@
 
 use glam::{BVec2, IVec2, Vec2};
 
-use crate::grid::{CELL_SIZE, Grid, WALL_THICKNESS};
+use crate::grid::{Aabb, CELL_SIZE, Grid, WALL_THICKNESS};
 
 /// Longest distance resolved in one substep, in world units.
 ///
 /// Half a wall's thickness, so a substep this short cannot straddle one: the
-/// swept span always intersects any wall it crosses, and the clamp sees it. It
-/// is well under a blocker's radius too, so nothing steps clean over a building
-/// either.
+/// swept span always intersects any wall it crosses, and the clamp sees it.
 ///
 /// Tied to [`WALL_THICKNESS`] rather than to the cell, because it is the solid
 /// part a move must not skip and walls are a quarter of a cell thick. The tank
@@ -65,20 +63,6 @@ pub const MAX_SUBSTEP: f32 = WALL_THICKNESS * 0.5;
 /// A sixty-fourth of a pixel — far below anything visible, far above `f32` noise
 /// at these magnitudes, and four thousand times thinner than a wall.
 pub const SKIN: f32 = 1.0 / 64.0;
-
-/// A round obstacle that is not part of the grid.
-///
-/// Drone factories are buildings standing in open cells: the maze does not know
-/// they are there, so whatever has to drive around one is handed them as these.
-/// A blocker is immovable — a slide is pushed out of it, never the other way
-/// round.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Blocker {
-    /// World-space centre.
-    pub center: Vec2,
-    /// Radius, in world units.
-    pub radius: f32,
-}
 
 /// Where a move ended up, and which axes were stopped short.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,13 +85,16 @@ pub fn slide(grid: &Grid, position: Vec2, radius: f32, delta: Vec2) -> Slide {
     slide_around(grid, position, radius, delta, &[])
 }
 
-/// [`slide`], but also refusing to pass through a set of round obstacles.
+/// [`slide`], but also refusing to pass through a set of buildings.
+///
+/// Factories stand in open cells: the maze does not know they are there, so
+/// whatever has to drive around one is handed them here.
 pub fn slide_around(
     grid: &Grid,
     position: Vec2,
     radius: f32,
     delta: Vec2,
-    blockers: &[Blocker],
+    buildings: &[Aabb],
 ) -> Slide {
     let distance = delta.length();
     let mut result = Slide {
@@ -118,31 +105,16 @@ pub fn slide_around(
         return result;
     }
 
-    // `ceil` of a positive quotient is at least 1, so there is always a step. A
-    // substep is shorter than a blocker's radius as well as than a wall's
-    // thickness, so nothing steps clean over a building either.
+    // `ceil` of a positive quotient is at least 1, so there is always a step.
     let steps = (distance / MAX_SUBSTEP).ceil() as u32;
     let step = delta / steps as f32;
 
     for _ in 0..steps {
         let from = result.position;
         let mut to = from;
-        to.x = resolve(grid, to, radius, step.x, Axis::X);
-        to.y = resolve(grid, to, radius, step.y, Axis::Y);
-
-        // A blocker is round, so the way out of one is along the line from its
-        // centre. That keeps whatever part of the move was tangential to it,
-        // which is what lets a tank scrape around a factory instead of stopping
-        // dead on its side. The push can only ever be *away* from the blocker, so
-        // the one thing it can go wrong against is a wall on the far side — and
-        // an entity wedged between the two has nowhere to be, so the substep is
-        // refused outright and nothing further is attempted along this heading.
-        let pushed = push_out(to, radius, blockers);
-        if pushed != to && !is_clear(grid, pushed, radius) {
-            result.blocked = BVec2::TRUE;
-            break;
-        }
-        result.position = pushed;
+        to.x = resolve(grid, buildings, to, radius, step.x, Axis::X);
+        to.y = resolve(grid, buildings, to, radius, step.y, Axis::Y);
+        result.position = to;
 
         // Where the substep was aiming, had nothing been in the way. `SKIN`
         // rather than an exact comparison because parking flush against a face
@@ -288,31 +260,6 @@ pub(crate) fn hit_box(from: Vec2, delta: Vec2, radius: f32, min: Vec2, max: Vec2
     hit_circle(from, delta, radius, touch.clamp(min, max), 0.0)
 }
 
-/// Moves a circle out of every blocker it overlaps, along the line of centres.
-///
-/// Blockers are placed far enough apart that a circle cannot be inside two at
-/// once (see `maze::generate`), so one pass settles it.
-fn push_out(position: Vec2, radius: f32, blockers: &[Blocker]) -> Vec2 {
-    let mut position = position;
-    for blocker in blockers {
-        let clearance = radius + blocker.radius;
-        let offset = position - blocker.center;
-        let distance = offset.length();
-        if distance >= clearance {
-            continue;
-        }
-        // Exactly on the centre leaves no line to push along, so any direction
-        // will do. It takes something spawning dead on top of a building.
-        let out = if distance > 0.0 {
-            offset / distance
-        } else {
-            Vec2::Y
-        };
-        position = blocker.center + out * clearance;
-    }
-    position
-}
-
 /// True if a circle of `radius` at `position` overlaps no wall.
 pub fn is_clear(grid: &Grid, position: Vec2, radius: f32) -> bool {
     let low = grid.cell_at(position - Vec2::splat(radius));
@@ -343,7 +290,14 @@ enum Axis {
 /// The other axis of `position` is held fixed, which is what makes this
 /// axis-separated: the circle's extent across the direction of travel is
 /// whatever it is right now, not what it will be after the full move.
-fn resolve(grid: &Grid, position: Vec2, radius: f32, step: f32, axis: Axis) -> f32 {
+fn resolve(
+    grid: &Grid,
+    buildings: &[Aabb],
+    position: Vec2,
+    radius: f32,
+    step: f32,
+    axis: Axis,
+) -> f32 {
     let (moving, fixed) = match axis {
         Axis::X => (position.x, position.y),
         Axis::Y => (position.y, position.x),
@@ -364,6 +318,41 @@ fn resolve(grid: &Grid, position: Vec2, radius: f32, step: f32, axis: Axis) -> f
     let across = cell_span(fixed - radius, fixed + radius);
 
     let mut resolved = target;
+    let mut constrain = |solid: Aabb| {
+        let (along_min, along_max, cross_min, cross_max) = match axis {
+            Axis::X => (solid.min.x, solid.max.x, solid.min.y, solid.max.y),
+            Axis::Y => (solid.min.y, solid.max.y, solid.min.x, solid.max.x),
+        };
+
+        // How far the circle's surface reaches along the axis of travel, at the
+        // offset `fixed` sits at relative to this box.
+        let Some(reach) = axis_reach(radius, fixed, cross_min, cross_max) else {
+            return;
+        };
+
+        // Only the face being approached constrains anything. A wall the circle is
+        // already past on this axis is behind it, and clamping to that wall's near
+        // face would drag the circle backwards across it — which is what happens
+        // when a tank slides along the top of a block and then tries to move
+        // further along it.
+        //
+        // The comparison is the circle's *current* coordinate, not its target: the
+        // question is which side it started on. `SKIN` keeps a circle already
+        // resting flush against the face on the near side of it, so contact does
+        // not become passage.
+        if step > 0.0 {
+            let limit = along_min - reach;
+            if moving <= limit + SKIN {
+                resolved = resolved.min(limit);
+            }
+        } else {
+            let limit = along_max + reach;
+            if moving >= limit - SKIN {
+                resolved = resolved.max(limit);
+            }
+        }
+    };
+
     for along in sweep.0..=sweep.1 {
         for cross in across.0..=across.1 {
             let cell = match axis {
@@ -374,42 +363,12 @@ fn resolve(grid: &Grid, position: Vec2, radius: f32, step: f32, axis: Axis) -> f
             // there. A cell contributes at most two, and each is constrained
             // against independently — their union is the wall's real shape, and
             // taking the tightest clamp over them is that union exactly.
-            for wall in grid.wall_boxes(cell).iter() {
-                let (along_min, along_max, cross_min, cross_max) = match axis {
-                    Axis::X => (wall.min.x, wall.max.x, wall.min.y, wall.max.y),
-                    Axis::Y => (wall.min.y, wall.max.y, wall.min.x, wall.max.x),
-                };
-
-                // How far the circle's surface reaches along the axis of travel,
-                // at the offset `fixed` sits at relative to this wall.
-                let Some(reach) = axis_reach(radius, fixed, cross_min, cross_max) else {
-                    continue;
-                };
-
-                // Only the face being approached constrains anything. A wall the
-                // circle is already past on this axis is behind it, and clamping
-                // to that wall's near face would drag the circle backwards
-                // across it — which is what happens when a tank slides along the
-                // top of a block and then tries to move further along it.
-                //
-                // The comparison is the circle's *current* coordinate, not its
-                // target: the question is which side it started on. `SKIN` keeps
-                // a circle already resting flush against the face on the near
-                // side of it, so contact does not become passage.
-                if step > 0.0 {
-                    let limit = along_min - reach;
-                    if moving <= limit + SKIN {
-                        resolved = resolved.min(limit);
-                    }
-                } else {
-                    let limit = along_max + reach;
-                    if moving >= limit - SKIN {
-                        resolved = resolved.max(limit);
-                    }
-                }
-            }
+            grid.wall_boxes(cell).iter().for_each(&mut constrain);
         }
     }
+    // There are only ever a handful of buildings, so there is no broad phase. One
+    // that is out of reach on this axis clamps to somewhere beyond the target.
+    buildings.iter().copied().for_each(&mut constrain);
     resolved
 }
 
@@ -993,21 +952,29 @@ mod tests {
         assert_eq!(apart, None);
     }
 
-    /// A factory-sized blocker in the middle of the open arena.
-    fn blocker(x: i32, y: i32) -> Blocker {
-        Blocker {
-            center: at(x, y),
-            radius: 22.0,
+    /// Half the width of the building these tests drive at.
+    const HALF: f32 = 48.0;
+
+    /// A factory-sized building centred on a cell.
+    fn building(x: i32, y: i32) -> Aabb {
+        Aabb {
+            min: at(x, y) - HALF,
+            max: at(x, y) + HALF,
         }
     }
 
-    /// An open room with no interior walls, so only blockers are in the way.
+    /// How far the surface of a building is from a point.
+    fn gap(building: Aabb, from: Vec2) -> f32 {
+        building.nearest(from).distance(from)
+    }
+
+    /// An open room with no interior walls, so only buildings are in the way.
     fn open_room() -> Grid {
         Grid::from_rows(&["......."; 7])
     }
 
     #[test]
-    fn a_slide_with_no_blockers_is_the_plain_slide() {
+    fn a_slide_with_no_buildings_is_the_plain_slide() {
         let grid = room();
         let start = at(1, 1);
         let delta = Vec2::new(C * 0.7, -C * 0.7);
@@ -1018,62 +985,58 @@ mod tests {
     }
 
     #[test]
-    fn a_blocker_stops_a_tank_driving_straight_into_it() {
+    fn a_building_stops_a_tank_driving_straight_into_it() {
         let grid = open_room();
-        let obstacle = blocker(3, 3);
-        let start = at(1, 3);
-        let mut position = start;
+        let obstacle = building(3, 3);
+        let mut position = at(1, 3);
         for _ in 0..200 {
             position = slide_around(&grid, position, R, Vec2::new(3.0, 0.0), &[obstacle]).position;
         }
-        let gap = position.distance(obstacle.center);
+        let gap = gap(obstacle, position);
         assert!(
-            (gap - (R + obstacle.radius)).abs() < 1e-2,
+            (gap - R).abs() < 1e-2,
             "should be resting against the building, got a gap of {gap}"
         );
     }
 
     #[test]
-    fn driving_into_a_blocker_reports_the_axis_as_blocked() {
+    fn driving_into_a_building_reports_the_axis_as_blocked() {
         let grid = open_room();
-        let obstacle = blocker(3, 3);
+        let obstacle = building(3, 3);
         // Already flush against its left side.
-        let start = obstacle.center - Vec2::new(R + obstacle.radius, 0.0);
+        let start = at(3, 3) - Vec2::new(R + HALF, 0.0);
         let result = slide_around(&grid, start, R, Vec2::new(3.0, 0.0), &[obstacle]);
         assert!(result.blocked.x, "a banked velocity would launch the tank");
         assert!(!result.blocked.y);
     }
 
     #[test]
-    fn a_tank_scrapes_around_a_blocker_instead_of_stopping_on_it() {
+    fn a_tank_slides_along_a_building_and_round_its_corner() {
         let grid = open_room();
-        let obstacle = blocker(3, 3);
-        // Coming in slightly off centre, which is what makes it a graze.
-        let start = at(1, 3) + Vec2::new(0.0, 6.0);
-        let mut position = start;
-        for _ in 0..400 {
-            position = slide_around(&grid, position, R, Vec2::new(3.0, 0.0), &[obstacle]).position;
+        let obstacle = building(3, 3);
+        let mut position = at(1, 3);
+        for _ in 0..200 {
+            position = slide_around(&grid, position, R, Vec2::new(2.0, 1.0), &[obstacle]).position;
             assert!(
-                position.distance(obstacle.center) > R + obstacle.radius - SKIN,
+                gap(obstacle, position) > R - SKIN,
                 "ended up inside the building at {position:?}"
             );
         }
         assert!(
-            position.x > obstacle.center.x + obstacle.radius,
+            position.x > obstacle.max.x,
             "should have got past it rather than parking on it: {position:?}"
         );
     }
 
     #[test]
-    fn nothing_tunnels_through_a_blocker_however_fast_it_is_going() {
+    fn nothing_tunnels_through_a_building_however_fast_it_is_going() {
         let grid = open_room();
-        let obstacle = blocker(3, 3);
-        let start = at(1, 3);
+        let obstacle = building(3, 3);
         for speed in [180.0, 1_000.0, 20_000.0, 1.0e6] {
             let delta = Vec2::new(speed * crate::FIXED_DT, 0.0);
-            let result = slide_around(&grid, start, R, delta, &[obstacle]);
+            let result = slide_around(&grid, at(1, 3), R, delta, &[obstacle]);
             assert!(
-                result.position.x <= obstacle.center.x,
+                result.position.x <= obstacle.min.x,
                 "{speed} px/s stepped clean over the building to {:?}",
                 result.position
             );
@@ -1081,51 +1044,31 @@ mod tests {
     }
 
     #[test]
-    fn a_tank_wedged_between_a_blocker_and_a_wall_stops_rather_than_clipping() {
-        // A one-cell corridor with a building in it: the gap either side is 10 px
-        // and the tank needs 20, so there is no way past and no way through.
+    fn nothing_squeezes_between_a_building_and_the_corridor_it_stands_in() {
+        // Walls either side with 8 px to spare: no way past and no way through.
         let grid = Grid::from_rows(&[
-            "#####", //
-            "#...#", //
-            "#####", //
+            "#######", //
+            "#.....#", //
+            "#######", //
         ]);
-        let obstacle = blocker(3, 1);
-        let start = at(1, 1);
-        let mut position = start;
-        for _ in 0..300 {
-            position = slide_around(&grid, position, R, Vec2::new(3.0, 0.0), &[obstacle]).position;
-            assert!(
-                is_clear(&grid, position, R),
-                "squeezed into the wall at {position:?}"
-            );
-            assert!(
-                position.distance(obstacle.center) > R + obstacle.radius - SKIN,
-                "squeezed into the building at {position:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_blocker_never_pushes_anything_out_of_the_maze() {
-        // Flush against the bottom wall with a building directly above: the push
-        // out of the building must not become a push through the floor.
-        let grid = Grid::from_rows(&[
-            "#####", //
-            "#...#", //
-            "#...#", //
-            "#####", //
-        ]);
-        let obstacle = Blocker {
-            center: at(2, 2) - Vec2::new(0.0, 8.0),
-            radius: 22.0,
-        };
-        let mut position = Vec2::new(at(2, 1).x, C + R);
-        for _ in 0..200 {
-            position = slide_around(&grid, position, R, Vec2::new(0.0, 3.0), &[obstacle]).position;
-            assert!(
-                is_clear(&grid, position, R),
-                "pushed through the floor to {position:?}"
-            );
+        let obstacle = building(4, 1);
+        for push in [
+            Vec2::new(3.0, 0.0),
+            Vec2::new(3.0, 1.0),
+            Vec2::new(3.0, -1.0),
+        ] {
+            let mut position = at(1, 1);
+            for _ in 0..300 {
+                position = slide_around(&grid, position, R, push, &[obstacle]).position;
+                assert!(
+                    is_clear(&grid, position, R),
+                    "squeezed into the wall at {position:?}"
+                );
+                assert!(
+                    gap(obstacle, position) > R - SKIN,
+                    "squeezed into the building at {position:?}"
+                );
+            }
         }
     }
 

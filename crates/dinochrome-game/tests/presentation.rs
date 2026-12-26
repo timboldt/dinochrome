@@ -23,13 +23,14 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
+use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::maze::MazeParams;
-use dinochrome_game::factory::{Factory, FactoryCore};
+use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::player::Tank;
 use dinochrome_game::turret::{Barrel, Turret};
-use dinochrome_game::weapon::{Health, Shell};
+use dinochrome_game::weapon::Shell;
 use dinochrome_game::{AppState, DinochromePlugin};
 
 /// The whole game, minus a window and a renderer.
@@ -189,7 +190,7 @@ fn abandoning_a_run_clears_the_drawn_maze_and_the_next_run_redraws_it() {
 }
 
 #[test]
-fn every_factory_is_drawn_as_a_body_with_a_core_in_it() {
+fn every_factory_is_drawn_as_armor_around_a_core() {
     let mut app = app();
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
@@ -199,33 +200,35 @@ fn every_factory_is_drawn_as_a_body_with_a_core_in_it() {
     assert_eq!(count::<Factory>(&mut app), expected);
     assert_eq!(count::<FactoryCore>(&mut app), expected, "one core each");
 
-    // The body sprite goes on the factory entity itself, so a factory without one
-    // would be an invisible thing to shoot at.
-    let mut query = app
-        .world_mut()
-        .query_filtered::<&Sprite, (With<Factory>, With<Sprite>)>();
-    assert_eq!(query.iter(app.world()).count(), expected);
+    let armor = drawn_armor(&mut app);
+    assert_eq!(armor.len(), expected);
+    for (strips, area) in armor {
+        assert!(strips > 0, "an invisible factory");
+        assert_eq!(area, armor_area(24 * 24 - 12 * 12));
+    }
 }
 
 #[test]
-fn a_factory_darkens_as_it_takes_damage() {
+fn a_bite_out_of_a_factory_disappears_from_the_screen() {
     let mut app = app();
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
 
-    let full_health = factory_colour(&mut app);
-    damage_a_factory(&mut app, 60);
-    step(&mut app, 1);
-    let hurt = factory_colour(&mut app);
+    // Bite every factory once, standing in for shells arriving.
+    let mut left = Vec::new();
+    let mut query = app.world_mut().query::<&mut FactoryArmor>();
+    for mut armor in query.iter_mut(app.world_mut()) {
+        let from = Vec2::new(HALF_SIZE * 2.0, 0.0);
+        let delta = -from;
+        let contact = armor.contact(from, delta, 4.0).expect("a hit");
+        armor.strike(from + delta * contact.travel, contact);
+        left.push(armor.chips());
+    }
+    step(&mut app, 2);
 
-    assert_ne!(
-        hurt, full_health,
-        "damage is the only feedback M2 has that a shell connected"
-    );
-    assert!(
-        luminance(hurt) < luminance(full_health),
-        "and it should be getting darker, not brighter: {full_health:?} to {hurt:?}"
-    );
+    for (_, area) in drawn_armor(&mut app) {
+        assert_eq!(area, armor_area(left[0]), "drawn exactly as it now stands");
+    }
 }
 
 #[test]
@@ -345,35 +348,38 @@ fn a_full_run_survives_being_stepped_with_every_system_live() {
     assert_eq!(state(&app), AppState::Playing);
 }
 
-/// The body colour of whichever factory the query happens to yield first.
-///
-/// Which one it is does not matter: the test only compares it against itself
-/// before and after, and [`damage_a_factory`] picks the same one.
-fn factory_colour(app: &mut App) -> Color {
-    let mut query = app.world_mut().query_filtered::<&Sprite, With<Factory>>();
-    query.iter(app.world()).next().expect("a factory").color
+/// How much ground this many chips of armor cover, in square pixels.
+fn armor_area(chips: u32) -> f32 {
+    chips as f32 * 16.0
 }
 
-/// Knocks health off the first factory, standing in for a shell arriving.
-fn damage_a_factory(app: &mut App, amount: i32) {
-    let mut query = app
+/// For each factory, how many strips its armor is drawn as and the area they cover.
+fn drawn_armor(app: &mut App) -> Vec<(usize, f32)> {
+    let mut factories = app.world_mut().query_filtered::<Entity, With<Factory>>();
+    let factories: Vec<Entity> = factories.iter(app.world()).collect();
+    let mut strips = app
         .world_mut()
-        .query_filtered::<&mut Health, With<Factory>>();
-    let mut health = query
-        .iter_mut(app.world_mut())
-        .next()
-        .expect("a factory to shoot");
-    health.damage(amount);
+        .query_filtered::<(&ChildOf, &Sprite), With<ArmorStrip>>();
+    factories
+        .into_iter()
+        .map(|factory| {
+            let areas: Vec<f32> = strips
+                .iter(app.world())
+                .filter(|(parent, _)| parent.parent() == factory)
+                .map(|(_, sprite)| {
+                    sprite
+                        .custom_size
+                        .expect("a sized sprite")
+                        .element_product()
+                })
+                .collect();
+            (areas.len(), areas.iter().sum())
+        })
+        .collect()
 }
 
 fn aim_turret(app: &mut App, angle: f32) {
     let mut query = app.world_mut().query_filtered::<&mut Turret, With<Tank>>();
     let mut turret = query.single_mut(app.world_mut()).expect("one tank");
     turret.0 = angle;
-}
-
-/// Rough brightness of a colour, for "did this get darker" without caring how.
-fn luminance(colour: Color) -> f32 {
-    let rgb = colour.to_linear();
-    rgb.red + rgb.green + rgb.blue
 }

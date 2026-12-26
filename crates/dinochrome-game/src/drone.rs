@@ -33,7 +33,7 @@ use dinochrome_core::{
     DroneKind, FIXED_DT, Grid, drone, health, hull, los, path, turret as core_turret, weapon,
 };
 
-use crate::maze::{Maze, SimRandom};
+use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{DriveCommand, GridCollider, Hull, Tank, Velocity};
 use crate::turret::{AimCommand, Traverse, Turret};
@@ -96,9 +96,8 @@ const DRONE_MUZZLE: f32 = DRONE_RADIUS + 6.0;
 /// How near a drone must get to a cell's centre to count as having arrived, in
 /// pixels.
 ///
-/// Loose enough that a drone shoved off line by a factory still registers the
-/// arrival and picks its next cell, rather than circling the centre it cannot
-/// quite touch; tight enough that it is genuinely in the cell when it decides
+/// Loose enough that a drone knocked a little off line still registers the arrival
+/// and picks its next cell, rather than circling the centre it cannot quite touch; tight enough that it is genuinely in the cell when it decides
 /// where to go next.
 const ARRIVED: f32 = 6.0;
 
@@ -194,6 +193,7 @@ type Steerable<'w, 's> = Query<
 /// in it.
 pub fn steer_drones(
     maze: Res<Maze>,
+    nav: Res<NavGrid>,
     mut rng: ResMut<SimRandom>,
     tanks: Query<&Transform, With<Tank>>,
     mut drones: Steerable,
@@ -211,11 +211,11 @@ pub fn steer_drones(
         let cell = maze.grid.cell_at(at);
         let mut plan = plan;
 
-        // A drone shoved off its route — squeezed past a factory, or spawned onto
-        // a cell it was not expecting — re-anchors on where it actually is. Left
+        // A drone that has come off its route — spawned onto a cell it was not
+        // expecting, say — re-anchors on where it actually is. Left
         // alone it would drive at a cell it can no longer reach in one step and
         // grind against whatever is between.
-        if maze.grid.is_wall(waypoint.cell) || (cell - waypoint.cell).abs().max_element() > 1 {
+        if nav.is_wall(waypoint.cell) || (cell - waypoint.cell).abs().max_element() > 1 {
             waypoint.cell = cell;
             waypoint.previous = None;
         }
@@ -226,7 +226,7 @@ pub fn steer_drones(
                 plan.countdown = params.repath;
                 plan.route.clear();
                 if let Some(goal) = quarry_cell
-                    && let Some(route) = path::find_path(&maze.grid, cell, goal)
+                    && let Some(route) = path::find_path(&nav, cell, goal)
                 {
                     // Reversed so that walking the route is a `pop`, and without
                     // the first cell, which is the one the drone is standing on.
@@ -246,14 +246,15 @@ pub fn steer_drones(
                 .as_deref_mut()
                 .and_then(|plan| next_planned(&mut plan.route, from));
             let chosen = match params.pursuit {
-                Pursuit::Wander => drone::wander_step(&maze.grid, from, came_from, roll),
-                Pursuit::Greedy => greedy_or_wander(&maze.grid, from, quarry_cell, came_from, roll),
+                Pursuit::Wander => drone::wander_step(&nav, from, came_from, roll),
+                Pursuit::Greedy => greedy_or_wander(&nav, from, quarry_cell, came_from, roll),
                 // A route that has run out, or one computed before the drone got
                 // shoved somewhere else, falls back on greed rather than on
                 // standing still. An assassin with a stale plan is still an
                 // assassin.
-                Pursuit::Path => planned
-                    .or_else(|| greedy_or_wander(&maze.grid, from, quarry_cell, came_from, roll)),
+                Pursuit::Path => {
+                    planned.or_else(|| greedy_or_wander(&nav, from, quarry_cell, came_from, roll))
+                }
             };
 
             if let Some(next) = chosen {

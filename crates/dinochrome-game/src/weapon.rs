@@ -10,6 +10,10 @@
 //! every target it could have hit, so "first" is a comparison rather than a
 //! special case.
 //!
+//! Factories are the odd one out: they have [`FactoryArmor`] rather than a
+//! [`Health`], and a shell may hit a chip of it, the core, or nothing at all because
+//! it flew through a hole. That too comes back as a fraction of the tick's travel.
+//!
 //! Finding those candidates is a linear scan over everything with a [`Health`], run
 //! once per shell. With M3's drone caps that is at most a couple of dozen targets
 //! against a handful of shells in the air, which is still nothing; the fix when it
@@ -25,8 +29,10 @@
 //! stops on those.
 
 use bevy::prelude::*;
+use dinochrome_core::armor::Contact;
 use dinochrome_core::{FIXED_DT, collision, health, weapon};
 
+use crate::factory::FactoryArmor;
 use crate::maze::Maze;
 use crate::player::{GridCollider, Velocity};
 use crate::turret::Turret;
@@ -68,8 +74,8 @@ pub struct FireCommand(pub bool);
 /// How much punishment an entity can still take.
 ///
 /// Anything carrying this is a target: [`move_shells`] damages whatever it hits
-/// that has one and is not on its own side. That is the tank, the factories and
-/// every drone.
+/// that has one and is not on its own side. That is the tank and every drone.
+/// Factories have [`FactoryArmor`] instead.
 #[derive(Component, Debug, Deref, DerefMut)]
 pub struct Health(pub health::Health);
 
@@ -84,9 +90,8 @@ pub struct Shell {
 
 /// Radius of a shell's collider, in pixels.
 ///
-/// Small enough to fit through the ten-pixel gap either side of a factory, which
-/// is a shot worth being able to line up, and to make hitting one a matter of
-/// aiming rather than of being roughly right.
+/// Small enough to follow an earlier shell through the hole it left in a factory,
+/// and to make that a matter of aiming rather than of being roughly right.
 pub const SHELL_RADIUS: f32 = 4.0;
 
 /// Size of the shell sprite. Matched to the collider: what you see is what hits.
@@ -131,7 +136,12 @@ type Shooters<'w, 's> = Query<
 >;
 
 /// Ticks every gun's cooldown and spawns a shell for each one that fired.
-pub fn fire_weapons(mut commands: Commands, maze: Res<Maze>, mut shooters: Shooters) {
+pub fn fire_weapons(
+    mut commands: Commands,
+    maze: Res<Maze>,
+    armored: Query<(&Transform, &FactoryArmor, &Faction)>,
+    mut shooters: Shooters,
+) {
     for (transform, turret, mut weapon, trigger, muzzle, faction) in &mut shooters {
         // The cooldown runs down whether or not the trigger is held, so letting go
         // of it is never a way to reload faster.
@@ -149,7 +159,19 @@ pub fn fire_weapons(mut commands: Commands, maze: Res<Maze>, mut shooters: Shoot
         // then hits on its first tick. Firing into a wall you are touching is
         // allowed to be a wasted shell; it is not allowed to spawn one inside the
         // masonry.
-        let at = collision::sweep(&maze.grid, from, SHELL_RADIUS, heading * muzzle.0);
+        let reach = heading * muzzle.0;
+        let mut travel = collision::sweep(&maze.grid, from, SHELL_RADIUS, reach).travel;
+        // The same goes for armor. Parked against a factory the muzzle is inside it,
+        // and a shell that started there would skip the chips in between.
+        for (at, armor, side) in &armored {
+            if side != faction
+                && let Some(contact) =
+                    armor.contact(from - at.translation.truncate(), reach, SHELL_RADIUS)
+            {
+                travel = travel.min(contact.travel);
+            }
+        }
+        let at = from + reach * travel;
 
         commands.spawn((
             Shell {
@@ -159,7 +181,7 @@ pub fn fire_weapons(mut commands: Commands, maze: Res<Maze>, mut shooters: Shoot
             *faction,
             Velocity(heading * params.shell_speed),
             GridCollider(SHELL_RADIUS),
-            Transform::from_xyz(at.position.x, at.position.y, Z_SHELL),
+            Transform::from_xyz(at.x, at.y, Z_SHELL),
         ));
     }
 }
@@ -192,12 +214,34 @@ type Targets<'w, 's> = Query<
     Without<Shell>,
 >;
 
+/// Every factory, as something to shoot at.
+type Armored<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Transform,
+        &'static mut FactoryArmor,
+        &'static Faction,
+    ),
+    Without<Shell>,
+>;
+
+/// What stopped a shell, other than a wall.
+enum Hit {
+    /// Something with a [`Health`].
+    Target(Entity),
+    /// A factory, and which part of it.
+    Factory(Entity, Contact),
+}
+
 /// Advances every shell by one tick, and applies what it ran into.
 pub fn move_shells(
     mut commands: Commands,
     maze: Res<Maze>,
     mut shells: Shells,
     mut targets: Targets,
+    mut armored: Armored,
 ) {
     for (entity, mut transform, velocity, collider, mut shell, side) in &mut shells {
         let from = transform.translation.truncate();
@@ -229,7 +273,19 @@ pub fn move_shells(
                 && t <= travel
             {
                 travel = t;
-                struck = Some(target);
+                struck = Some(Hit::Target(target));
+            }
+        }
+        for (factory, at, armor, factory_side) in armored.iter() {
+            if factory_side == side {
+                continue;
+            }
+            let local = from - at.translation.truncate();
+            if let Some(contact) = armor.contact(local, delta, collider.0)
+                && contact.travel <= travel
+            {
+                travel = contact.travel;
+                struck = Some(Hit::Factory(factory, contact));
             }
         }
 
@@ -237,9 +293,18 @@ pub fn move_shells(
         transform.translation.x = end.x;
         transform.translation.y = end.y;
 
-        if let Some(target) = struck {
-            if let Ok((_, _, _, mut health, _)) = targets.get_mut(target) {
-                health.damage(shell.damage);
+        if let Some(hit) = struck {
+            match hit {
+                Hit::Target(target) => {
+                    if let Ok((_, _, _, mut health, _)) = targets.get_mut(target) {
+                        health.damage(shell.damage);
+                    }
+                }
+                Hit::Factory(factory, contact) => {
+                    if let Ok((_, at, mut armor, _)) = armored.get_mut(factory) {
+                        armor.strike(end - at.translation.truncate(), contact);
+                    }
+                }
             }
             commands.entity(entity).despawn();
             continue;

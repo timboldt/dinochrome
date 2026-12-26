@@ -7,8 +7,8 @@
 //! [`SimPlugin`]: crate::SimPlugin
 
 use bevy::prelude::*;
-use dinochrome_core::SimRng;
 use dinochrome_core::maze::{self, MazeParams};
+use dinochrome_core::{Cell, Grid, SimRng};
 
 use crate::palette;
 
@@ -23,6 +23,17 @@ const Z_WALL: f32 = -1.0;
 /// [`AppState::Playing`]: crate::AppState::Playing
 #[derive(Resource, Debug, Deref)]
 pub struct Maze(pub maze::Maze);
+
+/// The maze as something driving around it sees it: factories count as wall.
+///
+/// A factory plugs the corridor it stands in, so a drone whose route went through
+/// one would push at it for ever. Placement guarantees there is always another way
+/// round. A factory's cell opens up again when it is destroyed.
+///
+/// Only for choosing where to *go*. Sight and shells use [`Maze`], because a factory
+/// blocks those with its real shape or not at all.
+#[derive(Resource, Debug, Deref, DerefMut)]
+pub struct NavGrid(pub Grid);
 
 /// The run's source of randomness for everything after the maze itself.
 ///
@@ -45,6 +56,8 @@ pub struct MazeConfig {
     /// A fixed seed, or `None` to take one from the clock at level start.
     pub seed: Option<u64>,
     /// Which level this is, counting from one.
+    ///
+    /// Level zero is for playtesting: factories shoot but build no drones.
     ///
     /// Only the drone mix reads it so far — see [`dinochrome_core::drone`], where
     /// each kind unlocks at a level and the mix shifts toward the harder ones.
@@ -92,6 +105,11 @@ pub fn generate(mut commands: Commands, config: Res<MazeConfig>, real: Res<Time<
         maze.wall_density(),
         seed,
     );
+    let mut nav = maze.grid.clone();
+    for &factory in &maze.factories {
+        nav.set(factory, Cell::Wall);
+    }
+    commands.insert_resource(NavGrid(nav));
     commands.insert_resource(Maze(maze));
     // Offset so that the run's rolls are not the maze generator's own sequence
     // replayed from the start. Same seed in, same run out; different concerns,
