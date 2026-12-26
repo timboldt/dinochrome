@@ -32,7 +32,7 @@ pub const TURRET: Color = Color::srgb(0.72, 1.0, 0.78);
 /// A shell in flight.
 pub const SHELL: Color = AMBER;
 
-/// A drone factory's body.
+/// A drone factory's armor.
 pub const FACTORY: Color = HOSTILE;
 
 /// A shell fired by anything hostile.
@@ -58,9 +58,3 @@ pub const DRONE_ASSASSIN: Color = Color::srgb(1.0, 0.86, 0.30);
 
 /// A drone factory's core — what you are actually shooting at.
 pub const FACTORY_CORE: Color = AMBER;
-
-/// A factory at zero health, mixed toward as it takes damage.
-///
-/// Not [`VOID`]: a factory that faded into the background exactly as it became
-/// worth one more shell would be the wrong thing to hide.
-pub const FACTORY_WRECKED: Color = Color::srgb(0.28, 0.12, 0.10);

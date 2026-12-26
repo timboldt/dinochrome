@@ -50,7 +50,7 @@ impl Health {
     /// Applies damage, and reports whether *this* blow was the killing one.
     ///
     /// Only one blow can ever be the killing one. Two shells landing on the same
-    /// factory in the same tick both do damage, but the second one does not get to
+    /// drone in the same tick both do damage, but the second one does not get to
     /// claim the kill as well — otherwise everything a death sets off happens
     /// twice.
     ///

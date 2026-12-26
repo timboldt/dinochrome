@@ -216,14 +216,14 @@ pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
 /// Out-of-range rolls are clamped rather than rejected: this is called with the
 /// output of [`crate::rng::SimRng::unit`], and a roll that lands exactly on the
 /// end of the range should build the last kind rather than panic.
-pub fn kind_at(level: u32, roll: f32) -> DroneKind {
+///
+/// `None` on a level with nothing unlocked yet. That is level zero, which is there
+/// for playtesting factories without anything coming out of them.
+pub fn kind_at(level: u32, roll: f32) -> Option<DroneKind> {
     let weights = spawn_weights(level);
     let total: f32 = weights.iter().sum();
-    // Below the first unlock there is nothing to build but the first kind. That is
-    // level zero, which no level ever is, but the alternative is an `Option` every
-    // caller has to unwrap for a case that cannot happen.
     if total <= 0.0 {
-        return DroneKind::Drone;
+        return None;
     }
 
     let mut ticket = roll.clamp(0.0, 1.0) * total;
@@ -233,7 +233,7 @@ pub fn kind_at(level: u32, roll: f32) -> DroneKind {
         // and asking afterwards lets a roll of exactly 1.0 fall past every kind
         // with a share of the table and land on one with none of it.
         if ticket < *weight {
-            return DroneKind::ALL[index];
+            return Some(DroneKind::ALL[index]);
         }
         ticket -= weight;
     }
@@ -243,7 +243,7 @@ pub fn kind_at(level: u32, roll: f32) -> DroneKind {
         .iter()
         .rposition(|weight| *weight > 0.0)
         .expect("a positive total has a positive weight in it");
-    DroneKind::ALL[last]
+    Some(DroneKind::ALL[last])
 }
 
 /// Spreads a fleet's route recomputes across the interval instead of bunching them.
@@ -407,7 +407,14 @@ mod tests {
     fn level_one_builds_nothing_but_the_dumbest_kind() {
         assert_eq!(spawn_weights(1), [1.0, 0.0, 0.0, 0.0]);
         for roll in ROLLS {
-            assert_eq!(kind_at(1, roll), DroneKind::Drone, "roll {roll}");
+            assert_eq!(kind_at(1, roll), Some(DroneKind::Drone), "roll {roll}");
+        }
+    }
+
+    #[test]
+    fn level_zero_builds_nothing_at_all() {
+        for roll in ROLLS {
+            assert_eq!(kind_at(0, roll), None, "roll {roll}");
         }
     }
 
@@ -415,7 +422,7 @@ mod tests {
     fn a_kind_is_never_built_before_its_level() {
         for level in 1..=12u32 {
             for step in 0..=200 {
-                let kind = kind_at(level, step as f32 / 200.0);
+                let kind = kind_at(level, step as f32 / 200.0).expect("a kind");
                 assert!(
                     kind.unlock_level() <= level,
                     "level {level} built a {kind:?}, unlocked at {}",
@@ -436,7 +443,7 @@ mod tests {
                 .collect();
             let mut seen: Vec<DroneKind> = Vec::new();
             for step in 0..=1_000 {
-                let kind = kind_at(level, step as f32 / 1_000.0);
+                let kind = kind_at(level, step as f32 / 1_000.0).expect("a kind");
                 if !seen.contains(&kind) {
                     seen.push(kind);
                 }

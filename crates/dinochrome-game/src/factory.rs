@@ -2,13 +2,17 @@
 //!
 //! A factory is a building standing in an open cell. The maze grid does not know
 //! it is there — walls and factories come and go on completely different
-//! timescales — so it is a circular obstacle handed to the collision layer as a
-//! [`Blocker`] instead, which is what makes a tank drive around one and a shell
-//! stop dead on one.
+//! timescales — so its footprint is handed to the collision layer separately, which
+//! is what makes a tank drive around one.
 //!
-//! It is wide enough to plug a one-cell corridor, so where it may stand is not a
-//! free choice: `maze::pick_factories` places them only on cells the rest of the
-//! maze does not route through, which is what keeps a level winnable.
+//! It has no hit points. It has [`FactoryArmor`]: a square of chips around a hollow
+//! chamber, with a core in the middle, and it stands until a shell reaches that
+//! core. See [`dinochrome_core::armor`] for the rules of digging one out.
+//!
+//! It is wide enough to plug a corridor, so where it may stand is not a free
+//! choice: `maze::pick_factories` places them only on cells the rest of the maze
+//! does not route through, which is what keeps a level winnable. Drones steer by
+//! [`NavGrid`], which counts a standing factory as wall.
 //!
 //! A factory does two things besides standing there and taking damage: it builds
 //! drones on a timer, and it shoots back at anything that gets close enough to be
@@ -19,20 +23,20 @@
 //! may only have so many of its own alive at once ([`LIVE_CAP`]); and a factory
 //! that could not defend itself would make parking outside its door the whole
 //! game, so it has a gun that reaches four cells and no further.
-//!
-//! [`Blocker`]: dinochrome_core::collision::Blocker
 
 use bevy::prelude::*;
-use dinochrome_core::collision::Blocker;
-use dinochrome_core::{FIXED_DT, drone as core_drone, health, los, turret as core_turret, weapon};
+use dinochrome_core::armor::{self, Armor};
+use dinochrome_core::{
+    Aabb, Cell, FIXED_DT, drone as core_drone, los, turret as core_turret, weapon,
+};
 
 use crate::drone::{self, BuiltBy};
-use crate::maze::{Maze, MazeConfig, SimRandom};
+use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
 use crate::palette;
-use crate::player::{GridCollider, Tank};
+use crate::player::Tank;
 use crate::state::AppState;
 use crate::turret::{AimCommand, Traverse, Turret};
-use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
+use crate::weapon::{Faction, FireCommand, Muzzle, Weapon};
 
 /// Marks a drone factory, and holds its production line.
 #[derive(Component, Debug)]
@@ -75,35 +79,30 @@ const DEFENCE_RANGE: f32 = weapon::WeaponParams::FACTORY.range;
 const AIM_TOLERANCE: f32 = 0.12;
 
 /// How far a factory's muzzle sits from its centre, in pixels.
-const FACTORY_MUZZLE: f32 = FACTORY_RADIUS + 6.0;
+///
+/// Just clear of the building's faces, and short of the wall that may be only eight
+/// pixels beyond them.
+const FACTORY_MUZZLE: f32 = armor::HALF_SIZE + 2.0;
+
+/// How far from the centre its barrel starts being drawn, in pixels.
+const FACTORY_BREECH: f32 = armor::HALF_SIZE - 12.0;
+
+/// What is left of a factory's armor, and whether its core is still whole.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct FactoryArmor(pub Armor);
 
 /// Marks a factory's core sprite: the bright middle you aim at.
 #[derive(Component)]
 pub struct FactoryCore;
 
-/// Radius of a factory's collider, in pixels.
-///
-/// A 44 px building in a 64 px cell leaves ten pixels either side of it — too
-/// narrow for the tank's twenty-pixel radius, so it has to be driven around, and
-/// wide enough for a shell, so there is a shot to line up down a corridor past one.
-pub const FACTORY_RADIUS: f32 = 22.0;
-
-/// Size of the factory sprite. Matched to the collider.
-const FACTORY_SIZE: Vec2 = Vec2::splat(FACTORY_RADIUS * 2.0);
-
-/// Size of the core sprite inside it.
-const CORE_SIZE: Vec2 = Vec2::splat(16.0);
-
-/// A factory's hit points.
-///
-/// Five shells of the tank's twenty damage. Long enough that a factory has to be
-/// committed to rather than driven past, short enough that it is not a chore.
-const FACTORY_HEALTH: i32 = 100;
+/// Marks one drawn strip of a factory's armor.
+#[derive(Component)]
+pub struct ArmorStrip;
 
 /// Draw order: above the maze, below the tank driving around it.
 const Z_FACTORY: f32 = -0.5;
 
-/// Draw order for the core, relative to the body it is a child of.
+/// Draw order for the core, relative to the armor around it.
 const Z_CORE: f32 = 0.1;
 
 /// Creates a factory on each of the maze's factory cells.
@@ -120,8 +119,7 @@ pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
                 built: 0,
             },
             Faction::Hostile,
-            Health(health::Health::new(FACTORY_HEALTH)),
-            GridCollider(FACTORY_RADIUS),
+            FactoryArmor::default(),
             Turret::default(),
             Traverse(core_turret::TurretParams::FACTORY),
             AimCommand::default(),
@@ -136,11 +134,11 @@ pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
 /// Builds drones, on a timer and up to a cap.
 ///
 /// A drone is put down on an open cell *next to* the factory rather than inside
-/// it. The building is wide enough to fill most of its own cell, so a drone
-/// spawned on top of one would start the game being shoved out of it.
+/// it, where it would start out walled in by the armor.
 pub fn build_drones(
     mut commands: Commands,
     maze: Res<Maze>,
+    nav: Res<NavGrid>,
     config: Res<MazeConfig>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &mut Factory)>,
@@ -165,7 +163,7 @@ pub fn build_drones(
 
         let at = transform.translation.truncate();
         let cell = maze.grid.cell_at(at);
-        let doors: Vec<_> = maze.grid.open_neighbours(cell).collect();
+        let doors: Vec<_> = nav.open_neighbours(cell).collect();
         let Some(door) = rng.below(doors.len()).map(|index| doors[index]) else {
             // A factory with no open cell beside it cannot ship, and never will —
             // but maze generation refuses to place one anywhere that could be
@@ -174,7 +172,11 @@ pub fn build_drones(
             continue;
         };
 
-        let kind = core_drone::kind_at(config.level, rng.unit());
+        let Some(kind) = core_drone::kind_at(config.level, rng.unit()) else {
+            // Level zero builds nothing.
+            factory.countdown = SPAWN_INTERVAL;
+            continue;
+        };
         drone::spawn(
             &mut commands,
             kind,
@@ -230,30 +232,38 @@ pub fn aim_defences(
     }
 }
 
-/// Collects the standing factories as obstacles for anything that has to drive
-/// around them.
-pub fn blockers(factories: &Query<(&Transform, &GridCollider), With<Factory>>) -> Vec<Blocker> {
+/// The ground each standing factory takes up, for anything that has to drive around
+/// it.
+///
+/// The whole square, holes and all: a tank does not fit through a hole shells made.
+pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
     factories
         .iter()
-        .map(|(transform, collider)| Blocker {
-            center: transform.translation.truncate(),
-            radius: collider.0,
+        .map(|transform| {
+            let center = transform.translation.truncate();
+            Aabb {
+                min: center - armor::HALF_SIZE,
+                max: center + armor::HALF_SIZE,
+            }
         })
         .collect()
 }
 
-/// Clears out the factories that have been shot to pieces, and ends the level with
-/// the last of them.
+/// Clears out the factories whose cores have been hit, and ends the level with the
+/// last of them.
 pub fn destroy_dead_factories(
     mut commands: Commands,
-    factories: Query<(Entity, &Health), With<Factory>>,
+    mut nav: ResMut<NavGrid>,
+    factories: Query<(Entity, &Transform, &FactoryArmor)>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     let mut standing = 0;
     let mut destroyed = 0;
-    for (entity, health) in &factories {
-        if health.is_dead() {
+    for (entity, transform, armor) in &factories {
+        if armor.is_destroyed() {
             destroyed += 1;
+            let cell = nav.cell_at(transform.translation.truncate());
+            nav.set(cell, Cell::Open);
             commands.entity(entity).despawn();
         } else {
             standing += 1;
@@ -269,43 +279,58 @@ pub fn destroy_dead_factories(
     }
 }
 
-/// Factories that have not been drawn yet.
-type UndrawnFactories<'w, 's> =
-    Query<'w, 's, (Entity, &'static Health), (With<Factory>, Without<Sprite>)>;
-
-/// Factories whose health moved since the last frame, with the sprite that shows it.
-type DamagedFactories<'w, 's> =
-    Query<'w, 's, (&'static Health, &'static mut Sprite), (With<Factory>, Changed<Health>)>;
-
-/// Gives every factory its sprites: a body, a core inside it, and the gun it
-/// defends itself with.
-pub fn attach_factory_sprites(mut commands: Commands, factories: UndrawnFactories) {
-    for (entity, health) in &factories {
-        commands.entity(entity).insert((
-            Sprite::from_color(damage_tint(health), FACTORY_SIZE),
-            children![
-                (
-                    FactoryCore,
-                    Sprite::from_color(palette::FACTORY_CORE, CORE_SIZE),
-                    Transform::from_xyz(0.0, 0.0, Z_CORE),
-                ),
-                crate::turret::barrel_for(FACTORY_MUZZLE),
-            ],
-        ));
-    }
-}
-
-/// Darkens a factory as it takes damage.
+/// Gives every factory the parts of its look that never change: the core, and the
+/// gun it defends itself with.
 ///
-/// The only feedback M2 has that a shell connected — there is no HUD until M4 — so
-/// it earns its place rather than being polish.
-pub fn show_factory_damage(mut factories: DamagedFactories) {
-    for (health, mut sprite) in &mut factories {
-        sprite.color = damage_tint(health);
+/// The factory itself has no sprite, only a [`Visibility`] for its parts to inherit,
+/// and not having one yet is what marks it as undrawn.
+pub fn attach_factory_sprites(
+    mut commands: Commands,
+    factories: Query<Entity, (With<Factory>, Without<Visibility>)>,
+) {
+    for entity in &factories {
+        commands
+            .entity(entity)
+            .insert(Visibility::default())
+            .with_children(|parts| {
+                parts.spawn((
+                    FactoryCore,
+                    Sprite::from_color(
+                        palette::FACTORY_CORE,
+                        Vec2::splat(armor::CORE_RADIUS * 2.0),
+                    ),
+                    Transform::from_xyz(0.0, 0.0, Z_CORE),
+                ));
+                parts.spawn(crate::turret::rim_barrel(FACTORY_BREECH, FACTORY_MUZZLE));
+            });
     }
 }
 
-/// A factory's body colour at its current health.
-fn damage_tint(health: &Health) -> Color {
-    palette::FACTORY_WRECKED.mix(&palette::FACTORY, health.fraction())
+/// Redraws a factory's armor whenever a shell has changed it.
+///
+/// Rebuilt from scratch rather than edited. That is a few dozen sprites on a tick a
+/// shell lands, and it means there is no second record of the armor to drift out of
+/// step with the one shells are tested against.
+pub fn draw_armor(
+    mut commands: Commands,
+    damaged: Query<(Entity, &FactoryArmor), Changed<FactoryArmor>>,
+    drawn: Query<(Entity, &ChildOf), With<ArmorStrip>>,
+) {
+    for (factory, armor) in &damaged {
+        for (strip, parent) in &drawn {
+            if parent.parent() == factory {
+                commands.entity(strip).despawn();
+            }
+        }
+        commands.entity(factory).with_children(|parts| {
+            for strip in armor.strips() {
+                let at = strip.center();
+                parts.spawn((
+                    ArmorStrip,
+                    Sprite::from_color(palette::FACTORY, strip.size()),
+                    Transform::from_xyz(at.x, at.y, 0.0),
+                ));
+            }
+        });
+    }
 }

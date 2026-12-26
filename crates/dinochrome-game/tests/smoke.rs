@@ -19,12 +19,13 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
+use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
-use dinochrome_game::factory::{FACTORY_RADIUS, Factory, LIVE_CAP};
-use dinochrome_game::maze::{Maze, MazeConfig};
+use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
+use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::player::{DriveCommand, Tank, Velocity};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
@@ -270,10 +271,10 @@ fn factory_centers(app: &mut App) -> Vec<Vec2> {
     centers
 }
 
-/// Hit points left across every standing factory.
-fn factory_health(app: &mut App) -> i32 {
-    let mut query = app.world_mut().query_filtered::<&Health, With<Factory>>();
-    query.iter(app.world()).map(|health| health.current()).sum()
+/// Chips of armor left across every standing factory.
+fn armor_chips(app: &mut App) -> u32 {
+    let mut query = app.world_mut().query::<&FactoryArmor>();
+    query.iter(app.world()).map(|armor| armor.chips()).sum()
 }
 
 /// How many of the shells in the air are the player's.
@@ -298,31 +299,34 @@ fn shell_positions(app: &mut App) -> Vec<Vec2> {
         .collect()
 }
 
-/// Parks the tank a clear 60 px off `target` and points the gun at it.
+/// How far off a factory's centre the tests park the tank to shoot at it.
 ///
-/// The stand-off is toward the middle of the arena, which in an open room is the
-/// one direction guaranteed to have space in it. 60 px clears the tank's radius
-/// plus the building's, and leaves the muzzle just outside the building rather than
-/// inside it, so a shell has somewhere to start.
+/// Clears the corner of the building plus the tank's radius from any direction, and
+/// leaves the muzzle outside the armor so a shell has somewhere to start.
+const STANDOFF: f32 = 100.0;
+
+/// Parks the tank square-on to `target` and points the gun at it.
+///
+/// From whichever side faces the middle of the arena, which in an open room is the
+/// one guaranteed to have space in it.
 fn take_aim_at(app: &mut App, target: Vec2) {
-    let inward = maze_center(app) - target;
-    let inward = if inward == Vec2::ZERO {
-        Vec2::X
+    let side = if maze_center(app).x < target.x {
+        Vec2::NEG_X
     } else {
-        inward.normalize()
+        Vec2::X
     };
-    place_tank(app, target + inward * 60.0);
-    aim_turret(app, (-inward).to_angle());
+    place_tank(app, target + side * STANDOFF);
+    aim_turret(app, (-side).to_angle());
 }
 
 /// Shells `target` until whatever is standing there is rubble.
 ///
-/// Five shells at the gun's cooldown is a hundred and nine ticks; the margin is
-/// for the last one's flight time.
+/// Four shells at the gun's cooldown is eighty-two ticks; the margin is for the
+/// last one's flight time.
 fn shell_to_pieces(app: &mut App, target: Vec2) {
     take_aim_at(app, target);
     press(app, KeyCode::Space);
-    step(app, 160);
+    step(app, 120);
     release(app, KeyCode::Space);
     step(app, 2);
 }
@@ -676,11 +680,8 @@ fn a_shell_takes_a_bite_out_of_a_factory_without_flattening_it() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
     let factory = factory_centers(&mut app)[0];
-    let full_health = factory_health(&mut app);
-    assert!(
-        full_health > GUN.damage,
-        "a factory takes more than one shell"
-    );
+    let untouched = armor_chips(&mut app);
+    assert_eq!(untouched, Armor::new().chips());
 
     take_aim_at(&mut app, factory);
     press(&mut app, KeyCode::Space);
@@ -690,8 +691,47 @@ fn a_shell_takes_a_bite_out_of_a_factory_without_flattening_it() {
 
     step(&mut app, 4);
     assert_eq!(player_shells(&mut app), 0, "and should have arrived");
-    assert_eq!(count::<Factory>(&mut app), 1, "one shell is not five");
-    assert_eq!(factory_health(&mut app), full_health - GUN.damage);
+    assert_eq!(count::<Factory>(&mut app), 1, "one shell is not four");
+    assert!(armor_chips(&mut app) < untouched, "but it leaves a mark");
+}
+
+#[test]
+fn firing_with_the_muzzle_against_a_factory_does_not_skip_any_armor() {
+    // Pressed right up against the building the barrel is longer than the gap, so
+    // the muzzle is inside the armor. The shell still has to start at the surface:
+    // parked here must take exactly as many shells as from a distance.
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    take_aim_at(&mut app, factory);
+    let side = (tank_position(&mut app) - factory).normalize();
+    place_tank(&mut app, factory + side * (HALF_SIZE + TANK_RADIUS));
+
+    for shell in 1..=3 {
+        press(&mut app, KeyCode::Space);
+        step(&mut app, 1);
+        release(&mut app, KeyCode::Space);
+        step(&mut app, 30);
+        assert_eq!(count::<Factory>(&mut app), 1, "gone after {shell} shells");
+    }
+    press(&mut app, KeyCode::Space);
+    step(&mut app, 10);
+    assert_eq!(count::<Factory>(&mut app), 0, "the fourth reaches the core");
+}
+
+#[test]
+fn a_factory_is_closed_to_drones_until_it_is_destroyed() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let cell = app.world().resource::<Maze>().grid.cell_at(factory);
+    assert!(app.world().resource::<NavGrid>().is_wall(cell));
+
+    shell_to_pieces(&mut app, factory);
+    assert!(
+        app.world().resource::<NavGrid>().is_open(cell),
+        "the way through opens up again with the building gone"
+    );
 }
 
 #[test]
@@ -861,10 +901,10 @@ fn the_tank_cannot_drive_through_a_factory() {
     step(&mut app, 240);
 
     let at = tank_position(&mut app);
-    let gap = at.distance(factory);
+    let gap = (at - factory).abs().max_element();
     assert!(
-        gap >= TANK_RADIUS + FACTORY_RADIUS - 0.1,
-        "drove into the building: only {gap} px between the two centres"
+        gap >= TANK_RADIUS + HALF_SIZE - 0.1,
+        "drove into the building: only {gap} px from its centre"
     );
     assert_eq!(
         at.x < factory.x,
@@ -936,6 +976,15 @@ fn place_at(app: &mut App, entity: Entity, at: Vec2) {
         .expect("the entity has a transform");
     transform.translation.x = at.x;
     transform.translation.y = at.y;
+}
+
+/// Where a particular entity is.
+fn position_of(app: &App, entity: Entity) -> Vec2 {
+    app.world()
+        .get::<Transform>(entity)
+        .expect("the entity has a transform")
+        .translation
+        .truncate()
 }
 
 /// Puts a drone of `kind` on the field at a world position, owned by nobody.
@@ -1204,6 +1253,56 @@ fn no_drone_ever_ends_up_inside_a_wall() {
     }
 }
 
+#[test]
+fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
+    // A factory fills its corridor, so a drone that tried to route through one would
+    // stay there for good. In a real maze with real factories, no drone may ever be
+    // inside one, and none may be stuck.
+    let mut app = headless_app(real_maze(4242));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let factories = factory_centers(&mut app);
+    let nav = app.world().resource::<NavGrid>().0.clone();
+
+    let drones: Vec<Entity> = nav
+        .open()
+        .step_by(29)
+        .enumerate()
+        .map(|(index, cell)| {
+            let kind = DroneKind::ALL[index % DroneKind::ALL.len()];
+            place_drone(&mut app, kind, nav.cell_center(cell))
+        })
+        .collect();
+    assert!(drones.len() > 8, "a decent crowd of them");
+
+    // Ten seconds, in stretches long enough for the slowest kind to cross a cell.
+    for stretch in 0..5 {
+        let before: Vec<Vec2> = drones.iter().map(|&d| position_of(&app, d)).collect();
+        let mut furthest = vec![0.0f32; drones.len()];
+        for _ in 0..120 {
+            step(&mut app, 1);
+            for (index, &drone) in drones.iter().enumerate() {
+                let at = position_of(&app, drone);
+                furthest[index] = furthest[index].max(at.distance(before[index]));
+                for factory in &factories {
+                    let near = at.clamp(*factory - HALF_SIZE, *factory + HALF_SIZE);
+                    assert!(
+                        at.distance(near) >= DRONE_RADIUS - 0.1,
+                        "a drone is inside the factory at {factory:?}"
+                    );
+                }
+            }
+        }
+        for (index, moved) in furthest.iter().enumerate() {
+            assert!(
+                *moved > CELL_SIZE * 0.5,
+                "stretch {stretch}: drone {index} is stuck at {:?}",
+                before[index]
+            );
+        }
+    }
+}
+
 /// Parks the tank `distance` px from the level's only factory for `ticks`, and
 /// reports the health it had left.
 ///
@@ -1240,7 +1339,7 @@ fn a_factory_shoots_back_at_close_range_and_ignores_you_at_long() {
         "a factory should be no threat from across the map"
     );
     assert!(
-        health_after_loitering(60.0, 200) < 100,
+        health_after_loitering(STANDOFF, 200) < 100,
         "a factory should defend itself against someone parked on its doorstep"
     );
 }
@@ -1250,7 +1349,7 @@ fn the_tank_running_out_of_health_ends_the_run() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
     let factory = factory_centers(&mut app)[0];
-    let near = factory + (maze_center(&app) - factory).normalize() * 60.0;
+    let near = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
 
     // Parked on the doorstep and never moved. A hundred hit points against twelve
     // a shell is nine of them, plus whatever the drones it is building add.
@@ -1275,7 +1374,7 @@ fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
     let factory = factory_centers(&mut app)[0];
-    let near = factory + (maze_center(&app) - factory).normalize() * 60.0;
+    let near = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
 
     // The tank is despawned on the tick its death is noticed, and the state
     // transition that follows is applied on the next one — so "still playing" is
@@ -1296,6 +1395,23 @@ fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     assert_eq!(count::<Factory>(&mut app), 0);
     assert_eq!(count::<Drone>(&mut app), 0, "drones belong to the run");
     assert_eq!(count::<Shell>(&mut app), 0);
+}
+
+#[test]
+fn level_zero_has_factories_that_shoot_but_never_build() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let spot = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
+    for _ in 0..500 {
+        place_tank(&mut app, spot);
+        step(&mut app, 1);
+    }
+    assert_eq!(count::<Drone>(&mut app), 0);
+    assert!(tank_health(&mut app) < 100, "the gun still works");
 }
 
 #[test]

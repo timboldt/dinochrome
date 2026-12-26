@@ -6,10 +6,11 @@ A top-down 2D tank game in Rust and [Bevy](https://bevy.org). You command a lone
 hover tank in a large procedurally generated maze, hunting down the drone
 factories hidden in it.
 
-**Status: M3 (drones).** A procedurally generated maze, a tank that drives around
+**Status: step 1 of the plan (factories you dig into).** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
 gun. Scattered through the maze are factories that build drones and shoot at
-anything that gets close. Destroy every factory and the sector is clear; lose all
+anything that gets close. Shoot a hole through a factory's armor and hit the core to
+destroy it. Destroy every factory and the sector is clear; lose all
 your armor and the run is over. See [`plan.md`](plan.md) for what comes next.
 
 Each run generates a fresh maze and logs the seed it came from:
@@ -124,10 +125,16 @@ That makes a shell exact at any speed, and it is why the design is free to make 
 as fast as it likes.
 
 Factories are buildings standing in open cells, so they are not part of the grid at
-all: they are round obstacles handed to the collision layer alongside it. One is
-wide enough to plug a one-cell corridor, so where they may stand is not a free
-choice — the generator only places a factory on a cell the rest of the maze does not
-route through, which is what keeps every factory reachable and the level winnable.
+all: their footprints are handed to the collision layer alongside it. One is wide
+enough to plug a corridor, so where they may stand is not a free choice — the
+generator only places a factory where corridors meet and the rest of the maze does
+not route through, which is what keeps every factory reachable and the level
+winnable. Drones route around a factory as if it were wall until it is destroyed.
+
+A factory has no hit points. It is a square of small armor chips around a hollow
+chamber with a core in the middle. Each shell takes a bite out of the armor where it
+lands, later shells can fly through the hole, and the first one to reach the core
+destroys the factory. Shooting straight takes four shells.
 
 ## Licence
 

@@ -11,6 +11,7 @@
 //!
 //! [`Vec2`]: glam::Vec2
 
+pub mod armor;
 pub mod collision;
 pub mod drone;
 pub mod grid;
@@ -23,6 +24,7 @@ pub mod rng;
 pub mod turret;
 pub mod weapon;
 
+pub use armor::Armor;
 pub use drone::{DroneKind, DroneParams};
 pub use grid::{Aabb, CELL_SIZE, Cell, Grid, WALL_THICKNESS, WallShape};
 pub use maze::{Maze, MazeParams};

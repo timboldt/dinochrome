@@ -154,7 +154,7 @@ pub fn clear_drive_input(mut tanks: Query<&mut DriveCommand>) {
 /// `&mut Transform` and the factories' `&Transform` can never be the same entity.
 pub fn move_hulls(
     maze: Res<Maze>,
-    factories: Query<(&Transform, &GridCollider), With<Factory>>,
+    factories: Query<&Transform, With<Factory>>,
     mut hulls: Query<
         (
             &mut Transform,
@@ -166,7 +166,7 @@ pub fn move_hulls(
         Without<Factory>,
     >,
 ) {
-    let blockers = factory::blockers(&factories);
+    let buildings = factory::footprints(&factories);
     for (mut transform, mut velocity, command, params, collider) in &mut hulls {
         velocity.0 = hull::step_velocity(velocity.0, command.0, params.0, FIXED_DT);
 
@@ -176,7 +176,7 @@ pub fn move_hulls(
             from,
             collider.0,
             velocity.0 * FIXED_DT,
-            &blockers,
+            &buildings,
         );
         transform.translation.x = moved.position.x;
         transform.translation.y = moved.position.y;

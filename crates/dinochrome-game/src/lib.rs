@@ -168,8 +168,8 @@ impl Plugin for PresentationPlugin {
                     player::attach_tank_sprite,
                     weapon::attach_shell_sprites,
                     drone::attach_drone_sprites,
-                    factory::attach_factory_sprites,
-                    factory::show_factory_damage,
+                    // The armor hangs off what the first of these attaches.
+                    (factory::attach_factory_sprites, factory::draw_armor).chain(),
                     turret::sync_barrels,
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.
