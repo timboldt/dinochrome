@@ -26,6 +26,7 @@ use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
 use dinochrome_game::factory::{FACTORY_RADIUS, Factory, LIVE_CAP};
 use dinochrome_game::maze::{Maze, MazeConfig};
 use dinochrome_game::player::{DriveCommand, Tank, Velocity};
+use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon::{Faction, Health, SHELL_RADIUS, Shell};
 use dinochrome_game::{AppState, SimPlugin};
@@ -36,6 +37,9 @@ const TANK_RADIUS: f32 = 20.0;
 /// The gun the tank is given, so tests can talk in its numbers rather than in
 /// copies of them.
 const GUN: WeaponParams = WeaponParams::TANK;
+
+/// How many ticks an end screen ignores the keyboard for.
+const END_SCREEN_TICKS: u32 = (END_SCREEN_HOLD.as_millis() * 60 / 1000) as u32;
 
 /// A maze whose whole interior is open, with nothing standing in it.
 ///
@@ -153,6 +157,11 @@ fn tap(app: &mut App, key_code: KeyCode) {
     step(app, 1);
     release(app, key_code);
     step(app, 1);
+}
+
+/// Waits until an end screen is ready to be dismissed.
+fn wait_out_end_screen(app: &mut App) {
+    step(app, END_SCREEN_TICKS + 2);
 }
 
 /// Taps ENTER to leave the menu, leaving the app in `Playing` with a live tank.
@@ -718,11 +727,37 @@ fn a_cleared_level_stands_down_to_the_menu_with_nothing_left_behind() {
     shell_to_pieces(&mut app, factory);
     assert_eq!(state(&app), AppState::LevelComplete);
 
+    wait_out_end_screen(&mut app);
     tap(&mut app, KeyCode::Enter);
     assert_eq!(state(&app), AppState::MainMenu);
     assert_eq!(tank_count(&mut app), 0);
     assert_eq!(count::<Shell>(&mut app), 0, "shells belong to the run");
     assert_eq!(count::<Factory>(&mut app), 0);
+}
+
+#[test]
+fn tapping_fire_does_not_skip_an_end_screen_the_player_has_not_seen() {
+    for end in [AppState::LevelComplete, AppState::GameOver] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(end);
+        step(&mut app, 1);
+        assert_eq!(state(&app), end);
+
+        // Still hammering the trigger, a tap every four ticks.
+        for _ in 0..END_SCREEN_TICKS / 4 - 1 {
+            tap(&mut app, KeyCode::Space);
+            step(&mut app, 2);
+            assert_eq!(state(&app), end, "skipped by a shot fired too late");
+        }
+
+        wait_out_end_screen(&mut app);
+        assert_eq!(state(&app), end, "it waits for a key, not for a timer");
+        tap(&mut app, KeyCode::Space);
+        assert_eq!(state(&app), AppState::MainMenu, "and then Space works");
+    }
 }
 
 #[test]
@@ -1255,6 +1290,7 @@ fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     step(&mut app, 2);
     assert_eq!(state(&app), AppState::GameOver);
 
+    wait_out_end_screen(&mut app);
     tap(&mut app, KeyCode::Enter);
     assert_eq!(state(&app), AppState::MainMenu);
     assert_eq!(count::<Factory>(&mut app), 0);
