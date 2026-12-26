@@ -15,7 +15,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | M3: drones, factory guns, losing the game | Done |
 | Step 0: tidy up | Done |
 | Step 1: factories you dig into | Done |
-| Steps 1b to 7 below | Not started |
+| Step 1b: mazes without stray posts | Done |
+| Steps 1c to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -81,10 +82,10 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Add a temporary level 0, where factories build no drones but still shoot, and start the game there while playtesting. Start at level 1 again before merging.
 - **Tests:** chips never grow back; no shell passes through intact armor; every core can be reached; mazes stay winnable; level 0 builds no drones.
 
-### 1b. Mazes without stray posts
-- Thinning now removes single wall blocks, which leaves lone posts and walls with missing corners.
+### 1b. Mazes without stray posts (done)
+- Thinning used to remove single wall blocks, which left lone posts and walls with missing corners.
 - Instead, remove whole wall segments between corners, then any post with no wall attached.
-- Measure density by the segments kept. Level 1 now keeps about 34%.
+- Measure density by the segments kept. Level 1 keeps 34%.
 - Keep the maze size. Bigger mazes and the density choice belong to step 5.
 - **Tests:** no lone posts or missing corners; every cell is reachable; factories still fit; the same seed gives the same maze.
 

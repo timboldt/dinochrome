@@ -269,9 +269,9 @@ impl Grid {
 
     /// True if any orthogonal neighbour of `cell` is open.
     ///
-    /// Wall removal during generation leans on this: a wall with an open
-    /// neighbour can always be opened without splitting the maze, because the
-    /// new cell necessarily joins the component that neighbour is already in.
+    /// A wall with an open neighbour can always be opened without splitting the
+    /// maze, because the new cell necessarily joins the component that neighbour is
+    /// already in.
     pub fn has_open_neighbour(&self, cell: IVec2) -> bool {
         ORTHOGONAL.iter().any(|step| self.is_open(cell + *step))
     }

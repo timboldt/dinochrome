@@ -3,8 +3,9 @@
 //! Generation runs in two passes. First a **recursive backtracker** carves a
 //! perfect maze — exactly one route between any two points — on the odd cells of
 //! the grid, which is what makes the border ring and the wall between every pair
-//! of corridors fall out for free. Then a **thinning** pass removes walls at
-//! random until the requested [`MazeParams::density`] is met.
+//! of corridors fall out for free. Then a **thinning** pass removes whole wall
+//! segments at random until the requested [`MazeParams::density`] is met, along
+//! with any corner post left with nothing attached.
 //!
 //! The thinning pass is not cosmetic. A perfect maze is a bad arena: dead ends
 //! are frustrating to drive out of, and a pathfinding enemy in a loop-free maze
@@ -16,8 +17,8 @@
 //! Every open cell must be reachable from every other, or factories can be
 //! placed where the player cannot get to them. The carve establishes that, and
 //! thinning preserves it by construction rather than by checking afterwards: a
-//! wall is only opened if it already has an open orthogonal neighbour, so the
-//! cell it becomes necessarily joins the one existing component. `is_connected`
+//! wall segment always has a corridor on either side, so the cell it becomes
+//! necessarily joins the one existing component. `is_connected`
 //! is asserted in tests over many seeds, but no generated maze depends on the
 //! check passing.
 //!
@@ -43,9 +44,11 @@ pub struct MazeParams {
     pub cols: i32,
     /// Height in cells. Rounded up to odd.
     pub rows: i32,
-    /// Target fraction of the maze's *interior* cells that are wall, in `0..=1`.
+    /// Target fraction of the maze's *interior* wall segments left standing, in
+    /// `0..=1`.
     ///
-    /// The border ring is excluded from the count because it is always solid;
+    /// A segment is the wall between two neighbouring corridor junctions. The
+    /// border ring is excluded from the count because it is always solid;
     /// counting it would make the same number mean different things at different
     /// maze sizes. A perfect maze is around 0.46 at the sizes the game uses and
     /// nothing denser can be built without cutting the maze into pieces, so a
@@ -114,27 +117,19 @@ pub struct Maze {
 }
 
 impl Maze {
-    /// Fraction of the interior cells that are wall.
+    /// Fraction of the interior wall segments that are standing.
     ///
     /// Compare against [`MazeParams::density`]; the two agree unless the request
     /// was denser than a perfect maze of this size can be.
     pub fn wall_density(&self) -> f32 {
-        let interior = self.interior_count();
-        if interior == 0 {
+        let all = segments(&self.grid).count();
+        if all == 0 {
             return 0.0;
         }
-        self.interior_walls() as f32 / interior as f32
-    }
-
-    /// Number of cells not on the always-solid border ring.
-    fn interior_count(&self) -> i32 {
-        (self.grid.width() - 2).max(0) * (self.grid.height() - 2).max(0)
-    }
-
-    fn interior_walls(&self) -> i32 {
-        interior_cells(&self.grid)
+        let standing = segments(&self.grid)
             .filter(|cell| self.grid.is_wall(*cell))
-            .count() as i32
+            .count();
+        standing as f32 / all as f32
     }
 }
 
@@ -161,6 +156,17 @@ pub fn generate(params: MazeParams, seed: u64) -> Maze {
         seed,
         params,
     }
+}
+
+/// Iterates the cells between two neighbouring corridor junctions, where a wall
+/// segment either stands or does not. Exactly one coordinate is even.
+fn segments(grid: &Grid) -> impl Iterator<Item = IVec2> + '_ {
+    interior_cells(grid).filter(|cell| (cell.x + cell.y) % 2 == 1)
+}
+
+/// Iterates the cells where wall segments meet. Both coordinates are even.
+fn corners(grid: &Grid) -> impl Iterator<Item = IVec2> + '_ {
+    interior_cells(grid).filter(|cell| cell.x % 2 == 0 && cell.y % 2 == 0)
 }
 
 /// Iterates the cells that are not on the border ring.
@@ -217,40 +223,31 @@ fn carve(grid: &mut Grid, rng: &mut impl Rng) {
     }
 }
 
-/// Opens interior walls at random until the wall fraction drops to `density`.
+/// Removes whole wall segments at random until `density` of them are left, then
+/// clears away any corner post that has nothing attached to it.
 ///
-/// Only walls with an open orthogonal neighbour are eligible, which is what
-/// keeps the maze in one piece. Opening one wall can make a previously
-/// ineligible neighbour eligible, so the shuffled candidate list is swept
-/// repeatedly until either the target is met or a whole sweep opens nothing.
+/// Never touching a corner that still holds a wall up is what gives clean lines:
+/// a segment always runs the full distance between two corners, and no post stands
+/// on its own.
+///
+/// Neither half can split the maze. The cells either side of a segment are always
+/// corridor, and a post is only opened once everything around it is open.
 fn thin(grid: &mut Grid, density: f32, rng: &mut impl Rng) {
-    let interior = (grid.width() - 2) * (grid.height() - 2);
-    let target = (density * interior as f32).round() as i32;
+    let target = (density * segments(grid).count() as f32).round() as usize;
 
-    let mut candidates: Vec<IVec2> = interior_cells(grid)
-        .filter(|cell| grid.is_wall(*cell))
-        .collect();
-    let mut walls = candidates.len() as i32;
-    if walls <= target {
-        return;
-    }
-    candidates.shuffle(rng);
-
-    loop {
-        let before = walls;
-        for &cell in &candidates {
-            if walls <= target {
-                return;
-            }
-            if grid.is_open(cell) || !grid.has_open_neighbour(cell) {
-                continue;
-            }
+    let mut standing: Vec<IVec2> = segments(grid).filter(|cell| grid.is_wall(*cell)).collect();
+    if standing.len() > target {
+        standing.shuffle(rng);
+        for cell in standing.drain(target..) {
             grid.set(cell, Cell::Open);
-            walls -= 1;
         }
-        if walls == before {
-            return;
-        }
+    }
+
+    let lone: Vec<IVec2> = corners(grid)
+        .filter(|corner| ORTHOGONAL.iter().all(|step| grid.is_open(*corner + *step)))
+        .collect();
+    for corner in lone {
+        grid.set(corner, Cell::Open);
     }
 }
 
@@ -476,14 +473,33 @@ mod tests {
     }
 
     #[test]
-    fn density_is_honoured_within_five_percent() {
+    fn walls_have_no_lone_posts_and_no_missing_corners() {
+        for seed in 0..SEEDS {
+            for (cols, rows) in SIZES {
+                for density in [0.0, 0.1, 0.18, 0.34, 0.4, 1.0] {
+                    let m = maze(cols, rows, density, seed);
+                    for corner in corners(&m.grid) {
+                        let attached = ORTHOGONAL.iter().any(|step| m.grid.is_wall(corner + *step));
+                        assert_eq!(
+                            m.grid.is_wall(corner),
+                            attached,
+                            "{cols}×{rows} density {density} seed {seed}: corner {corner:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn density_is_honoured_within_one_percent() {
         for seed in 0..8 {
             for (cols, rows) in [(21, 15), (33, 25), (65, 49)] {
                 for density in [0.05, 0.15, 0.25, 0.35, 0.4] {
                     let m = maze(cols, rows, density, seed);
                     let achieved = m.wall_density();
                     assert!(
-                        (achieved - density).abs() <= 0.05,
+                        (achieved - density).abs() <= 0.01,
                         "{cols}×{rows} seed {seed}: asked for {density}, got {achieved}"
                     );
                 }
