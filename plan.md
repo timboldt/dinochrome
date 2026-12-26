@@ -1,72 +1,108 @@
-# Dinochrome: bring in the fun of the 1982 Bolo
+# Dinochrome plan
 
-**Where it stands:** PR #3 is merged, so `main` has the maze, combat, factories and drones. There is no HUD, and a run ends after one level.
+What to build next, in order, and why. For what the game is, how to build it and how the code is laid out, see [README.md](README.md).
 
-**What the original had.** Sources confirm: six bases per maze, killed by hitting the center; indicators for base direction, maze position and fuel; destroying a base refuels you; four tanks per game; level 1-9 and wall density 1-5 chosen at the start. Your screenshot settles the factory: a thick square shell with a bite shot out of one corner, a hollow middle, and a small diamond core. It also shows a wide-open maze, tiny chevron drones and a side panel of instruments.
+## Direction
 
-## 0. Tidy up
-- Delete the merged `tb0802-combat` branch, locally and on GitHub.
-- Fix Space skipping the end screens (it is also the fire key), and update the README, which still describes M2.
+Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work; the next milestones add what made the original fun: digging into armored factories, chain-reaction explosions, and hunting by instruments. Code, art and text stay original. The aim is to recreate how it felt, not to copy its assets.
 
-## 1. Factories you dig into (the centerpiece)
-- Replace the factory's 100 HP with the screenshot's design: a square of chippable armor, a hollow chamber, and a small core in the middle.
-- Each shell blasts out the chips around its exact impact point, and later shells fly through the hole.
-- Only a shell that reaches the core destroys the factory, and one hit is enough. Accurate fire opens it quickly; scattered fire wastes time.
-- Match the original's proportions: about 96 px across (44 today), armor 24 px thick, core about 12 px. That fits between our walls the way the original's does, so no special clearing is needed.
-- Factories go only where maze corridors meet, and never where they would block the only way through.
-- The defence gun and drone production keep working until the core goes, so digging in is a risk.
-- The core goes up with a simple flash for now; step 3 turns it into the big one.
-- **Temporary level 0 for playtesting:** factories build no drones, so you can dig in peace. Their guns still fire. The game starts there while we test this step.
-- Before merging, the game goes back to starting at level 1, because merging deploys to the live site.
-- Chip and hit rules go in `dinochrome-core`. Tests: chips never grow back, no shell skips through intact armor, every core can be reached, mazes stay winnable, and level 0 never builds a drone.
+## Status
 
-## 2. Drones that hurt to touch
-- The basic drone loses its gun and never hunts you. It just wanders, as it does now, and hurts you if it bumps into you.
-- A bump destroys the drone and takes a chunk of your armor. Today nothing happens when a drone touches you.
-- Bumping any kind hurts; torpedoes, hunters and assassins keep their guns too.
-- Level 1 becomes a gentler start: dodge or shoot the wanderers, and only factories fire at you.
-- Tests: the basic drone never fires or steers toward you, one bump hurts you exactly once, and nothing can bump you through a wall.
+| Milestone | State |
+| --- | --- |
+| M1: maze, driving, wall collision | Done |
+| M2: turret, gun, destructible factories | Done |
+| M3: drones, factory guns, losing the game | Done |
+| Steps 0 to 7 below | Not started |
 
-## 3. Cascading explosions
-- Anything that blows up throws out a burst of small, fast fragments. A drone throws a few; a reactor throws a storm of them.
-- A fragment that hits a drone blows it up too, throwing more fragments, so a factory in a crowd sets off a chain.
-- Fragments don't take sides: they hurt your tank too, and chip factory armor. Walls stop them, so cover matters. A drone that bumps you doesn't also hit you with its own fragments.
-- A tiny delay before each secondary explosion lets you watch the chain ripple outward.
-- No pixel-perfect collision: fragments are tiny circles using the same exact hit checks as shells.
-- Chains always end: fragments fly a short distance, each thing explodes only once, and there's a cap on live fragments to protect browser speed.
-- Your last shot can clear the sector, so let the chain finish before "SECTOR CLEAR" appears. If it kills you, you still lose a tank.
-- Tests: a packed crowd chains, a spread-out one doesn't, walls block it, and the same seed gives the same chain.
+There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
-## 4. Instruments: HUD, radar and fuel
-- A side panel laid out like the original: score, tanks left, a long bar, a four-way panel, a dial, and a map box with a dot for you.
-- My reading of it: the bar is fuel, the green quarters point toward factories, and the dial shows hull and gun headings. Ours adds armor and level.
+Some code comments mention M4 and M5. M4 (HUD, level progression) is now steps 4 and 5. M5 (sound, gamepad) is step 7.
+
+## Reference: the 1982 game
+
+Documented ([Wikipedia](https://en.wikipedia.org/wiki/Bolo_(1982_video_game)), [README of an unofficial PC port](https://github.com/begoon/bolo)):
+- Each maze has six enemy bases, destroyed by hitting the center. They keep producing enemy tanks.
+- Indicators show the direction of the bases, the player's position in the maze, and remaining fuel.
+- Destroying a base refuels the player. Running out of fuel costs a tank.
+- The player gets four tanks. Any collision with a shell, enemy, base or wall destroys one.
+- The player picks a level (1-9) and a wall density (1-5).
+
+Seen in a screenshot of the original:
+- A base is a thick square shell of armor around a hollow chamber, with a small core in the middle. Shots leave bites in the armor.
+- A base nearly fills the space between two walls. Enemies are tiny, and the maze is very open.
+- A side panel shows the score, spare tanks, a long bar, a four-way panel with some quarters lit, a dial with two hands, and a box with a dot in it.
+
+From players' memory, not confirmed by a source:
+- The simplest enemies never fired or gave chase. They wandered, and hurt you if they bumped into you. (Wikipedia says all enemy tanks fire.)
+- Explosions threw out tiny fragments that set off anything they touched, causing long chain reactions.
+
+## Steps
+
+One pull request per step. Merging to `main` deploys the live site, so every step must leave the game playable. Rules go in `dinochrome-core` with unit tests; `dinochrome-game` connects them to Bevy. The same seed and inputs must always play out the same way.
+
+### 0. Tidy up
+- Space both fires and dismisses the end screens, so a player who is still shooting can skip "UNIT LOST" unseen. Ignore input for about half a second after an end screen appears.
+- Update the README, which still describes M2.
+
+### 1. Factories you dig into
+- Replace the factory's 100 hit points with a square of small armor chips around a hollow chamber and a core.
+- A shell removes the chips around its exact impact point. Later shells can fly through the hole.
+- Only a shell that reaches the core destroys the factory, and one is enough. Accurate fire is rewarded.
+- Size: about 96 px across (44 now), armor 24 px thick, core about 12 px. Facing walls are 112 px apart, so this fits between them.
+- Place factories only where maze corridors meet, and never where one would block the only way through.
+- The factory keeps shooting and building drones until its core is hit, so digging in is a risk.
+- Add a temporary level 0, where factories build no drones but still shoot, and start the game there while playtesting. Start at level 1 again before merging.
+- **Tests:** chips never grow back; no shell passes through intact armor; every core can be reached; mazes stay winnable; level 0 builds no drones.
+
+### 2. Drones that hurt to touch
+- The basic drone loses its gun. It keeps wandering at random and never steers toward the player.
+- Touching any drone destroys it and damages the tank. At present, drones and the tank pass through each other.
+- Torpedoes, hunters and assassins keep their guns and behavior.
+- **Tests:** the basic drone never fires; one bump does damage exactly once; nothing can bump the tank through a wall.
+
+### 3. Cascading explosions
+- Anything destroyed throws out small, fast fragments: a few from a drone, a storm from a factory core.
+- A fragment destroys any drone it hits, which throws more fragments. Blowing up a factory in a crowd sets off a chain.
+- Fragments don't take sides. They damage the tank and chip armor, but walls stop them, so cover matters.
+- A drone that bumps the tank does not also hit it with its own fragments.
+- Delay each secondary explosion slightly, so the chain visibly ripples outward.
+- Fragments are tiny circles using the same exact collision checks as shells. Pixel-perfect collision is not a goal.
+- Chains must end: fragments fly a short distance, each thing explodes once, and the number of live fragments is capped.
+- Let the chain finish before showing "SECTOR CLEAR".
+- **Tests:** a packed crowd chains; a spread-out one does not; walls block fragments; the same seed gives the same chain.
+
+### 4. Instruments and fuel
+- Add a side panel: score, tanks left, level, armor, fuel, direction of the remaining factories, hull and turret headings, and position in the maze.
 - Driving burns fuel, and destroying a factory refills it. This rewards attacking over hiding.
 - Flash the tank and drones when they are hit.
 
-## 5. A proper campaign
-- Four tanks per game: losing one respawns you in the same maze, with factory damage kept.
-- Six factories per maze, and clearing them moves you to the next level.
-- Pick starting level (1-9) and wall density (1-5) on the menu, with the low settings as open as the screenshot. Mazes grow with level.
-- A message from the Brigade after each sector, and points for kills, with a bonus for long chains.
-- Dying in the last factory's blast costs a tank but still clears the sector, unless it was your last tank.
+### 5. A full campaign
+- Four tanks per game. Losing one respawns the player in the same maze, with factory damage kept.
+- Six factories per maze (four now). Clearing them starts the next level, and mazes grow with the level.
+- Choose the starting level (1-9) and wall density (1-5) on the menu. Low densities should be very open.
+- Show a message from the Brigade after each sector. Score points for kills, with a bonus for long chains.
+- Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank.
+- **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
 
-## 6. Balance pass
-- Play all four drone kinds, three of which have never appeared in normal play. Tune fuel, chip size, fragment count and reach, drone cap and browser frame rate.
+### 6. Balance
+- Play every level with all four drone kinds. Tune fuel, chip size, fragment count and reach, and the limit of six live drones per factory.
+- Check the browser frame rate on the largest maze during a long chain.
 
-## 7. Sound and gamepad
-- Armor chipping, the reactor blast, a low-fuel alarm, and twin-stick controls.
+### 7. Sound and gamepad
+- Sounds for armor chipping, the core exploding and low fuel. Browsers only allow audio after a key press, so start it when the player leaves the menu.
+- Twin-stick controls.
+- Keep the compressed web build under 6 MB.
 
-## Kept different from the original
-- Our own artwork and colors, inspired by the original but not copied, as the README promises. The screenshot stays out of the repo.
-- You survive several hits, and touching a wall doesn't kill you. In 1982, either cost you a tank.
+## Deliberate differences from the original
 
-## Questions for you
-- Is my reading of the bar, the green quarters and the dial right?
-- Did the original factories shoot back? Ours do, and I'd keep that.
-- Running out of fuel: lose a tank, as in the original, or crawl slowly? I suggest losing a tank.
-- How dangerous should your own explosions be? I suggest a close reactor blast hurts badly but doesn't kill a healthy tank.
-- What other moments do you remember enjoying?
+- The tank survives several hits, and touching a wall is harmless.
+- Factories shoot back at close range, to discourage parking next to them. Whether the original's did is unknown.
 
-One PR per step, with steps 0 to 3 first so you can try the digging, bumping and chain reactions early.
+## Open questions
 
-Sources: [Wikipedia](https://en.wikipedia.org/wiki/Bolo_(1982_video_game)), [README of an unofficial PC port](https://github.com/begoon/bolo)
+Each has a default to use until someone decides otherwise.
+
+- **What happens when fuel runs out?** Default: lose a tank, as in the original.
+- **How dangerous is a factory's explosion?** Default: up close it badly damages a healthy tank but doesn't destroy it.
+- **What did the original's gauges mean?** Best guess: the bar is fuel, the lit quarters point toward bases, the dial shows hull and turret headings, and the dot is the player's position.
