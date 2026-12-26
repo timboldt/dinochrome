@@ -316,6 +316,8 @@ fn the_cleared_sector_overlay_comes_and_goes_over_a_field_that_stays_drawn() {
         "the sector is still there to look at"
     );
 
+    // The screen ignores the keyboard for its first half second.
+    step(&mut app, 35);
     tap(&mut app, KeyCode::Enter);
     assert_eq!(state(&app), AppState::MainMenu);
     assert_eq!(count::<LevelCompleteUi>(&mut app), 0);

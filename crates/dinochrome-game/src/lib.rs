@@ -34,6 +34,7 @@ impl Plugin for SimPlugin {
         app.insert_resource(Time::<Fixed>::from_hz(FIXED_HZ))
             .init_state::<AppState>()
             .init_resource::<maze::MazeConfig>()
+            .init_resource::<state::EndScreenOpened>()
             // The maze, the tank and the factories outlive the pause state, so
             // their lifetime is tied to leaving and re-entering the menu rather
             // than to `Playing`. M4 hands this over to level progression.
@@ -73,10 +74,15 @@ impl Plugin for SimPlugin {
                     state::toggle_pause
                         .run_if(in_state(AppState::Playing).or_else(in_state(AppState::Paused))),
                     state::quit_to_menu.run_if(in_state(AppState::Paused)),
-                    state::leave_level_complete.run_if(in_state(AppState::LevelComplete)),
-                    state::leave_game_over.run_if(in_state(AppState::GameOver)),
+                    state::leave_level_complete.run_if(
+                        in_state(AppState::LevelComplete).and_then(state::end_screen_ready),
+                    ),
+                    state::leave_game_over
+                        .run_if(in_state(AppState::GameOver).and_then(state::end_screen_ready)),
                 ),
             )
+            .add_systems(OnEnter(AppState::LevelComplete), state::open_end_screen)
+            .add_systems(OnEnter(AppState::GameOver), state::open_end_screen)
             // `RunFixedMainLoop` runs *before* `Update`, so sampling input in
             // `Update` would feed the simulation input that is already a frame
             // stale. `BeforeFixedMainLoop` is the set Bevy provides for exactly

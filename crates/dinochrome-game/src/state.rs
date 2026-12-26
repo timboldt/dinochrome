@@ -1,5 +1,7 @@
 //! Top-level app state machine.
 
+use std::time::Duration;
+
 use bevy::prelude::*;
 
 /// The screens the app can be in.
@@ -13,6 +15,27 @@ pub enum AppState {
     LevelComplete,
     /// The tank is destroyed.
     GameOver,
+}
+
+/// How long an end screen ignores the keyboard after it comes up.
+///
+/// Space is the fire key as well as the way off these screens, and a run usually
+/// ends mid-firefight. Without this, a player tapping out shots dismisses the
+/// screen before ever seeing it.
+pub const END_SCREEN_HOLD: Duration = Duration::from_millis(500);
+
+/// When the end screen that is up came up, on the game clock.
+#[derive(Resource, Debug, Default)]
+pub struct EndScreenOpened(Duration);
+
+/// Notes the time as an end screen comes up.
+pub fn open_end_screen(time: Res<Time>, mut opened: ResMut<EndScreenOpened>) {
+    opened.0 = time.elapsed();
+}
+
+/// Run condition: true once the end screen has been up long enough to leave.
+pub fn end_screen_ready(time: Res<Time>, opened: Res<EndScreenOpened>) -> bool {
+    time.elapsed() >= opened.0 + END_SCREEN_HOLD
 }
 
 /// Leaves the menu once the player asks to start.

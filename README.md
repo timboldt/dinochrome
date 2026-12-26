@@ -6,16 +6,16 @@ A top-down 2D tank game in Rust and [Bevy](https://bevy.org). You command a lone
 hover tank in a large procedurally generated maze, hunting down the drone
 factories hidden in it.
 
-**Status: M2 (combat).** A procedurally generated maze, a tank that drives around
+**Status: M3 (drones).** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
-gun. Scattered through the maze are drone factories: destroy all of them and the
-sector is clear. The factories do not fight back yet — drones are M3 — so see
-`plan.md` for the milestone list.
+gun. Scattered through the maze are factories that build drones and shoot at
+anything that gets close. Destroy every factory and the sector is clear; lose all
+your armor and the run is over. See [`plan.md`](plan.md) for what comes next.
 
 Each run generates a fresh maze and logs the seed it came from:
 
 ```
-INFO dinochrome_game::maze: maze 33x25, density 0.339, seed 3932713291
+INFO dinochrome_game::maze: level 1, maze 33x25, density 0.339, seed 3932713291
 ```
 
 That seed reproduces the maze exactly, so it is worth quoting in a bug report.
@@ -39,7 +39,7 @@ original where the 1982 version was working around hardware limits.
 | `W` `A` `S` `D` | Drive the hull |
 | Arrow keys | Aim the turret |
 | `Space` | Fire (hold; the gun's cooldown is the rate limit) |
-| `Enter` / `Space` | Start (from the menu) |
+| `Enter` / `Space` | Start (from the menu), or leave an end screen |
 | `Esc` | Pause / resume |
 | `Q` | Abandon the run (while paused) |
 
