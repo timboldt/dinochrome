@@ -27,9 +27,10 @@ use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
 use crate::blast;
 use crate::drone::{self, BuiltBy};
-use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
+use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
+use crate::run::Run;
 use crate::state::Ending;
 use crate::weapon::{Faction, Shell};
 
@@ -116,7 +117,7 @@ pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
 pub fn build_drones(
     mut commands: Commands,
     (maze, nav): (Res<Maze>, Res<NavGrid>),
-    config: Res<MazeConfig>,
+    run: Res<Run>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &mut Factory)>,
     built: Query<&BuiltBy>,
@@ -159,7 +160,7 @@ pub fn build_drones(
             continue;
         };
 
-        let Some(kind) = core_drone::kind_at(config.level, rng.unit()) else {
+        let Some(kind) = core_drone::kind_at(run.level, rng.unit()) else {
             // Level zero builds nothing.
             factory.line.restart();
             continue;

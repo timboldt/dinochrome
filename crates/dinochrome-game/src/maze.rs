@@ -11,6 +11,7 @@ use dinochrome_core::maze::{self, MazeParams};
 use dinochrome_core::{Cell, Grid, SimRng};
 
 use crate::palette;
+use crate::run::Run;
 
 /// Draw order for wall sprites: behind everything that moves.
 const Z_WALL: f32 = -1.0;
@@ -45,23 +46,17 @@ pub struct NavGrid(pub Grid);
 #[derive(Resource, Debug, Deref, DerefMut)]
 pub struct SimRandom(pub SimRng);
 
-/// What to generate for the next level.
-///
-/// M4 turns this into the level-progression knob — bigger and denser each level.
-/// For now it is here so that tests can ask for a maze they can predict.
+/// What a game starts with. Later levels grow from it.
 #[derive(Resource, Debug, Clone)]
 pub struct MazeConfig {
-    /// Size and wall density.
+    /// Size and wall density of the first maze.
     pub params: MazeParams,
-    /// A fixed seed, or `None` to take one from the clock at level start.
+    /// A fixed seed for the first maze, or `None` to take one from the clock at the
+    /// start of every level. Later levels count up from a fixed one.
     pub seed: Option<u64>,
-    /// Which level this is, counting from one.
+    /// The level to start at, counting from one. [`Run`] knows the current one.
     ///
     /// Level zero is for playtesting: factories build no drones.
-    ///
-    /// Only the drone mix reads it so far — see [`dinochrome_core::drone`], where
-    /// each kind unlocks at a level and the mix shifts toward the harder ones.
-    /// M4 makes the maze itself grow with it.
     pub level: u32,
 }
 
@@ -84,22 +79,29 @@ impl Default for MazeConfig {
 #[derive(Component)]
 pub struct MazeWall;
 
-/// Generates the maze for a new run, and the random source that goes with it.
-pub fn generate(mut commands: Commands, config: Res<MazeConfig>, real: Res<Time<Real>>) {
+/// Generates the maze for a level, and the random source that goes with it.
+pub fn generate(
+    mut commands: Commands,
+    config: Res<MazeConfig>,
+    run: Res<Run>,
+    real: Res<Time<Real>>,
+) {
+    let levels = run.level.saturating_sub(config.level);
     // Native and wasm share no entropy source that does not drag in a
     // JS-backed `getrandom` — but they do share a clock, and how long the player
     // left the menu up before pressing start is an unpredictable nanosecond
     // count. Good enough to pick a maze; nothing here is security-sensitive.
     let seed = config
         .seed
+        .map(|seed| seed.wrapping_add(levels.into()))
         .unwrap_or_else(|| real.elapsed().as_nanos() as u64);
 
-    let maze = maze::generate(config.params, seed);
+    let maze = maze::generate(config.params.grown(levels), seed);
     // Printed so that a maze someone got stuck in can be regenerated exactly
     // from a bug report.
     info!(
         "level {}, maze {}x{}, density {:.3}, seed {}",
-        config.level,
+        run.level,
         maze.grid.width(),
         maze.grid.height(),
         maze.wall_density(),

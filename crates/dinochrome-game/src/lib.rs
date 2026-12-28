@@ -20,15 +20,52 @@ pub mod palette;
 pub mod panel;
 pub mod player;
 pub mod pointer;
+pub mod run;
 pub mod state;
 pub mod turret;
 pub mod weapon;
 
 use bevy::app::{RunFixedMainLoop, RunFixedMainLoopSystems};
+use bevy::ecs::schedule::ScheduleConfigs;
+use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 use dinochrome_core::FIXED_HZ;
 
 pub use state::AppState;
+
+/// Building a level: its maze, and everything that starts in it.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+struct LevelSetup;
+
+/// Clears away the last level and builds the next.
+///
+/// Chained because both the tank and the factories are placed on cells the maze
+/// picked: neither can be created before the maze they stand in.
+fn level_setup() -> ScheduleConfigs<ScheduleSystem> {
+    (
+        run::clear_field,
+        state::reset_ending,
+        maze::generate,
+        player::spawn_tank,
+        factory::spawn_factories,
+    )
+        .chain()
+        .in_set(LevelSetup)
+}
+
+/// Draws a level that has just been built. It reads what [`level_setup`] created, so
+/// it has to come after it.
+fn level_dressing() -> ScheduleConfigs<ScheduleSystem> {
+    (
+        despawn_all::<maze::MazeWall>,
+        despawn_all::<panel::PanelUi>,
+        maze::render_walls,
+        panel::spawn_panel,
+        camera::snap_to_tank,
+    )
+        .chain()
+        .after(LevelSetup)
+}
 
 /// Everything that decides what happens in the game.
 pub struct SimPlugin;
@@ -40,35 +77,19 @@ impl Plugin for SimPlugin {
             .init_resource::<maze::MazeConfig>()
             .init_resource::<state::EndScreenOpened>()
             .init_resource::<state::Ending>()
+            .init_resource::<run::Run>()
             .init_resource::<pointer::Pointer>()
-            // The maze, the tank and the factories outlive the pause state, so
-            // their lifetime is tied to leaving and re-entering the menu rather
-            // than to `Playing`. M4 hands this over to level progression.
-            //
-            // Chained because both the tank and the factories are placed on cells
-            // the maze picked: neither can be created before the maze they stand
-            // in.
+            // The maze and everything in it outlive the pause state, so their
+            // lifetime is tied to the level rather than to `Playing`. A level starts
+            // on leaving the menu, and on leaving the screen that ends the last one.
+            .add_systems(OnExit(AppState::MainMenu), run::start.before(LevelSetup))
             .add_systems(
-                OnExit(AppState::MainMenu),
-                (
-                    state::reset_ending,
-                    maze::generate,
-                    player::spawn_tank,
-                    factory::spawn_factories,
-                )
-                    .chain(),
+                OnExit(AppState::LevelComplete),
+                run::advance.before(LevelSetup),
             )
-            .add_systems(
-                OnEnter(AppState::MainMenu),
-                (
-                    player::despawn_tank,
-                    despawn_all::<factory::Factory>,
-                    despawn_all::<drone::Drone>,
-                    despawn_all::<weapon::Shell>,
-                    despawn_all::<blast::Blast>,
-                    despawn_all::<blast::Inferno>,
-                ),
-            )
+            .add_systems(OnExit(AppState::MainMenu), level_setup())
+            .add_systems(OnExit(AppState::LevelComplete), level_setup())
+            .add_systems(OnEnter(AppState::MainMenu), run::clear_field)
             // Leaving `Playing` for any reason — paused, cleared, abandoned — has
             // to drop the held controls. Left set, they would be acted on the
             // instant play resumed, so a tank paused mid-throttle would lurch and
@@ -138,10 +159,10 @@ impl Plugin for SimPlugin {
                     factory::regrow_armor,
                     factory::build_drones,
                     drone::destroy_dead_drones,
-                    player::end_run_when_the_tank_dies,
+                    player::lose_the_tank_when_it_dies,
                     factory::destroy_dead_factories,
                     blast::feed_infernos,
-                    state::conclude,
+                    (state::conclude, player::respawn_tank).chain(),
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing)),
@@ -166,16 +187,9 @@ impl Plugin for PresentationPlugin {
             .add_systems(OnEnter(AppState::MainMenu), menu::spawn_main_menu)
             .add_systems(
                 OnExit(AppState::MainMenu),
-                (
-                    despawn_all::<menu::MainMenuUi>,
-                    // Both of these read what the simulation just created, so
-                    // both have to be ordered against it explicitly — a
-                    // different plugin, but the same schedule.
-                    maze::render_walls.after(maze::generate),
-                    panel::spawn_panel.after(maze::generate),
-                    camera::snap_to_tank.after(player::spawn_tank),
-                ),
+                (despawn_all::<menu::MainMenuUi>, level_dressing()),
             )
+            .add_systems(OnExit(AppState::LevelComplete), level_dressing())
             .add_systems(
                 OnEnter(AppState::MainMenu),
                 (despawn_all::<maze::MazeWall>, despawn_all::<panel::PanelUi>),
@@ -206,6 +220,7 @@ impl Plugin for PresentationPlugin {
                     (flash::end_flashes, flash::start_flashes).chain(),
                     (
                         panel::draw_gauges,
+                        panel::draw_tanks,
                         panel::draw_compass,
                         panel::draw_position,
                     ),

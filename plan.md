@@ -22,9 +22,10 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 2: drones that hurt to touch | Done |
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
-| Steps 5 to 7 below | Not started |
+| Step 5: a full campaign | Started: spare tanks and levels are done |
+| Steps 5b to 7 below | Not started |
 
-A game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
+Every game starts at level 1. The other three drone kinds unlock at levels 2 to 4.
 
 Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is step 7.
 
@@ -135,7 +136,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Because rings take time to expand, chains visibly ripple outward.
 - Rings are circles checked with exact geometry. Pixel-perfect collision is not a goal.
 - Chains must end: each thing explodes once, and one explosion hurts any one target at most once.
-- Let the chain finish before showing "SECTOR CLEAR" or "UNIT LOST". Being destroyed by the last explosion loses the run.
+- Let the chain finish before showing "SECTOR CLEAR" or "UNIT LOST". Being destroyed by the last explosion costs that tank.
 - **Tests:** a packed crowd chains; a spread-out one does not; walls block explosions; the same seed gives the same chain.
 
 ### 4. Instruments and fuel (done)
@@ -144,18 +145,39 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Flash the tank and drones when they are hit.
 
 ### 5. A full campaign
-- Show the score and tanks left on the panel.
-- Four tanks per game. Losing one respawns the player in the same maze, with factory damage kept.
+- Four tanks per game, counted on the panel. Losing one respawns the player in the same maze, with factory damage kept, away from drones and factories. (Done)
 - With spare tanks to lose, consider making any bump fatal, as in the original.
-- Six factories per maze (four now). Clearing them starts the next level, and mazes grow with the level.
+- Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
+- Show the score on the panel.
 - Choose the starting level (1-9) and wall density (1-5) on the menu. Low densities should be very open.
 - Make speed part of the difficulty: higher levels build faster versions of each kind. At high levels only, the fastest may match the tank. A test now requires every drone to be slower, so change it.
 - Show a message from the Brigade after each sector. Score points for kills, with a bonus for long chains.
-- Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank.
+- Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
 
+### 5b. A bigger drone roster
+Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes them all. Each must be recognizable at a glance and make the player play differently. If two feel the same in playtesting, one goes. All names, shapes and colors are our own.
+
+1. **Drifter:** today's basic drone, renamed. Wanders, unarmed.
+2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of six live drones.
+3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram. No gun.
+4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, nearly as big as a factory's, that cuts armor the same way.
+5. **Hunter:** as now. Drives at the player and shoots.
+6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single explosion.
+7. **Mender:** unarmed. Heads for the nearest damaged factory and speeds up its armor regrowth, so the player has to pick targets. Wanders when nothing is damaged.
+8. **Assassin:** as now. Always finds a route to the player.
+
+Build it in three PRs:
+- **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion become settings of each kind; all drones share them today.
+- **Powderkeg.**
+- **Mender.**
+
+Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper** (lays mines) and **Shade** (nearly invisible).
+
+- **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mender speeds up regrowth only while it is there; no kind gets stuck in a maze.
+
 ### 6. Balance
-- Play every level with all four drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit of six live drones per factory.
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit of six live drones per factory.
 - Check the browser frame rate on the largest maze during a long chain.
 
 ### 7. Sound and gamepad

@@ -94,6 +94,10 @@ pub struct Plan {
     pub countdown: f32,
 }
 
+/// How long a drone has had the player in sight without a break, in seconds.
+#[derive(Component, Debug, Default)]
+pub struct Sighted(f32);
+
 /// Radius of a drone's collider, in pixels.
 ///
 /// Small enough that two abreast fit down a corridor, so a corridor with a drone
@@ -180,6 +184,7 @@ pub fn spawn(
             Weapon(weapon::Weapon::new(gun)),
             Muzzle(DRONE_MUZZLE),
             FireCommand::default(),
+            Sighted::default(),
         ));
     }
     if params.pursuit == Pursuit::Path {
@@ -334,14 +339,16 @@ type Armed<'w, 's> = Query<
         &'static DriveCommand,
         &'static mut AimCommand,
         &'static mut FireCommand,
+        &'static mut Sighted,
     ),
     Without<Tank>,
 >;
 
-/// Points every armed drone's gun, and fires it at a player it can see.
+/// Points every armed drone's gun, and fires it at a player it has had in sight for a
+/// moment.
 pub fn aim_drones(maze: Res<Maze>, tanks: Query<&Transform, With<Tank>>, mut drones: Armed) {
     let quarry = tanks.iter().next().map(|at| at.translation.truncate());
-    for (drone, transform, turret, drive, mut aim, mut fire) in &mut drones {
+    for (drone, transform, turret, drive, mut aim, mut fire, mut sighted) in &mut drones {
         let at = transform.translation.truncate();
         let sight = drone.kind.params().sight;
         match quarry.filter(|quarry| los::visible(&maze.grid, at, *quarry, sight)) {
@@ -351,10 +358,12 @@ pub fn aim_drones(maze: Res<Maze>, tanks: Query<&Transform, With<Tank>>, mut dro
                 // Held until the turret has caught up with the bearing, so a
                 // drone never looses a round sideways while still slewing.
                 let off = core_turret::wrap_angle(bearing.to_angle() - turret.0);
-                fire.0 = off.abs() <= AIM_TOLERANCE;
+                sighted.0 += FIXED_DT;
+                fire.0 = off.abs() <= AIM_TOLERANCE && sighted.0 >= drone::REACTION_TIME;
             }
             None => {
                 aim.0 = drive.0;
+                sighted.0 = 0.0;
                 fire.0 = false;
             }
         }

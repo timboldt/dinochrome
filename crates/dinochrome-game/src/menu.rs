@@ -95,8 +95,7 @@ pub fn spawn_pause_overlay(mut commands: Commands) {
 
 /// The dispatch that comes in when the last factory goes down.
 ///
-/// Terse on purpose, and M4 makes it a screen of its own with the sector's numbers
-/// on it. For now it is the acknowledgement that the win condition fired.
+/// Terse on purpose.
 pub fn spawn_level_complete_overlay(mut commands: Commands) {
     commands.spawn((
         LevelCompleteUi,
@@ -107,7 +106,10 @@ pub fn spawn_level_complete_overlay(mut commands: Commands) {
                 "Brigade to unit: last factory confirmed destroyed. Well done.",
                 palette::PHOSPHOR,
             ),
-            line("ENTER or SPACE to stand down", palette::PHOSPHOR_DIM),
+            line(
+                "ENTER or SPACE to move on to the next sector",
+                palette::PHOSPHOR_DIM
+            ),
         ],
     ));
 }
