@@ -1966,7 +1966,7 @@ fn a_lancer_charges_what_it_sees_and_nothing_else() {
 }
 
 #[test]
-fn a_swarm_is_built_together_and_stays_together() {
+fn a_swarm_stays_together_without_bunching_up() {
     let mut app = headless_app(real_maze(4242));
     start_playing(&mut app);
     remove_tank(&mut app);
@@ -1974,14 +1974,16 @@ fn a_swarm_is_built_together_and_stays_together() {
     let (cell, at) = (maze.spawn, maze.grid.cell_center(maze.spawn));
     {
         let mut commands = app.world_mut().commands();
-        drone::spawn_group(
-            &mut commands,
-            DroneKind::Swarmer,
-            (at, cell, Vec2::X),
-            Entity::PLACEHOLDER,
-            0,
-            99,
-        );
+        for group in 0..6 {
+            drone::spawn_group(
+                &mut commands,
+                DroneKind::Swarmer,
+                (at, cell, Vec2::X),
+                Entity::PLACEHOLDER,
+                0,
+                group,
+            );
+        }
     }
     step(&mut app, 1);
     let swarm: Vec<Entity> = {
@@ -1992,19 +1994,32 @@ fn a_swarm_is_built_together_and_stays_together() {
             .map(|(entity, _)| entity)
             .collect()
     };
-    assert_eq!(swarm.len(), 3);
+    assert_eq!(swarm.len(), 18);
+    let mut swarm = swarm;
+    swarm.sort();
     let start = position_of(&app, swarm[0]);
     let mut roamed = 0.0f32;
-    for _ in 0..1200 {
+    let mut gaps = Vec::new();
+    for _ in 0..1800 {
         step(&mut app, 1);
-        let lead = position_of(&app, swarm[0]);
-        roamed = roamed.max(lead.distance(start));
-        for &other in &swarm[1..] {
-            let apart = lead.distance(position_of(&app, other));
-            assert!(apart < CELL_SIZE * 2.0, "{apart} apart");
+        let at: Vec<Vec2> = swarm.iter().map(|&one| position_of(&app, one)).collect();
+        roamed = roamed.max(at[0].distance(start));
+        for three in at.chunks(3) {
+            gaps.extend([
+                three[0].distance(three[1]),
+                three[1].distance(three[2]),
+                three[2].distance(three[0]),
+            ]);
         }
     }
     assert!(roamed > CELL_SIZE * 3.0, "it went nowhere");
+    gaps.sort_by(f32::total_cmp);
+    let (usual, mostly) = (gaps[gaps.len() / 2], gaps[gaps.len() * 95 / 100]);
+    assert!((30.0..90.0).contains(&usual), "usually {usual} apart");
+    assert!(mostly < CELL_SIZE * 2.5, "{mostly} apart too often");
+    // One may fall behind for a moment, but it finds its way back.
+    let widest = gaps[gaps.len() - 1];
+    assert!(widest < CELL_SIZE * 8.0, "one got lost, {widest} away");
 }
 
 #[test]

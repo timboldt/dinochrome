@@ -33,6 +33,7 @@
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 use bevy::math::IVec2;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::drone::Pursuit;
@@ -105,16 +106,26 @@ pub struct Sighted(f32);
 pub struct Swarm {
     /// The same for the whole group.
     group: u64,
-    /// How many times it has rolled.
+    /// How many times it has chosen where to go.
     step: u32,
-    /// Where in the group's lane it drives, so that they are not all on one spot.
-    spread: Vec2,
+    /// How much of its speed it is using, until it next chooses.
+    pace: f32,
 }
 
 /// How far a drone's muzzle sticks out past its collider, in pixels.
 const MUZZLE_LENGTH: f32 = 6.0;
 
-/// How far apart a group spreads out from its middle, in pixels.
+/// The least of its speed a member of a swarm dawdles along at.
+const SLOWEST_PACE: f32 = 0.55;
+
+/// How far from the middle of its swarm a member can be before it minds, in pixels.
+const LOOSE: f32 = 40.0;
+
+/// How far a member can be from the leader of its swarm before it has lost it, in
+/// pixels.
+const STRAYED: f32 = 112.0;
+
+/// How far from the middle of a doorway a group starts, in pixels.
 const GROUP_SPREAD: f32 = 7.0;
 
 /// How near a drone must get to a cell's centre to count as having arrived, in
@@ -129,6 +140,12 @@ const ARRIVED: f32 = 6.0;
 ///
 /// A drone this far over still fits past the wall, and is still in the same cell.
 const LANE_WIDTH: f32 = 30.0;
+
+/// The same for a member of a swarm, in pixels.
+///
+/// Narrow enough that it is never over the edge of the cell when it arrives, which
+/// would make it lose its place and part from the others.
+const SWARM_LANE_WIDTH: f32 = CELL_SIZE / 2.0 - ARRIVED - 1.0;
 
 /// The chance of a drone changing lane at each cell, when it is not turning.
 const LANE_CHANGE: f32 = 0.25;
@@ -223,15 +240,28 @@ pub fn spawn_group(
     }
     for index in 0..params.group {
         let bearing = Vec2::from_angle(TAU * index as f32 / params.group as f32);
-        let spread = bearing * GROUP_SPREAD;
-        let at = at + spread;
+        let at = at + bearing * GROUP_SPREAD;
         let member = spawn(commands, kind, at, cell, factory, serial);
         commands.entity(member).insert(Swarm {
             group,
             step: 0,
-            spread,
+            pace: 1.0,
         });
     }
+}
+
+/// Where a swarm is, and where it is going.
+#[derive(Default)]
+struct Whereabouts {
+    /// The sum of its members' positions, and how many there are.
+    sum: Vec2,
+    count: f32,
+    /// The member that has got furthest along: its choices so far, where it is, and
+    /// the cells it is heading for and came from.
+    step: u32,
+    leader: Vec2,
+    cell: IVec2,
+    previous: Option<IVec2>,
 }
 
 /// Everything a drone needs to decide where to go this tick.
@@ -270,6 +300,22 @@ pub fn steer_drones(
     let quarry = tanks.iter().next().map(|at| at.translation.truncate());
     let quarry_cell = quarry.map(|at| nav.open_cell_at(at));
 
+    let mut swarms: HashMap<u64, Whereabouts> = HashMap::default();
+    for (_, transform, waypoint, _, swarm, _) in &drones {
+        if let Some(swarm) = swarm {
+            let at = transform.translation.truncate();
+            let whole = swarms.entry(swarm.group).or_default();
+            whole.sum += at;
+            whole.count += 1.0;
+            if whole.count == 1.0 || swarm.step > whole.step {
+                whole.step = swarm.step;
+                whole.leader = at;
+                whole.cell = waypoint.cell;
+                whole.previous = waypoint.previous;
+            }
+        }
+    }
+
     for (drone, transform, mut waypoint, plan, mut swarm, mut drive) in &mut drones {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
@@ -304,19 +350,30 @@ pub fn steer_drones(
         // the decision that makes a drone the kind of drone it is.
         if at.distance(lane_point(&nav, &buildings, &waypoint, params.radius)) <= ARRIVED {
             let from = waypoint.cell;
-            let came_from = waypoint.previous;
-            // A swarm rolls its dice together, or its members would soon lose each
-            // other: which way to go, and which lane to go there in.
-            let mut roll_next = || match swarm.as_deref_mut() {
+            let mut came_from = waypoint.previous;
+            let mut rejoin = None;
+            // A swarm agrees on which way to go. How each of them gets there, down
+            // which lane and how fast, is its own affair.
+            let roll = match swarm.as_deref_mut() {
                 Some(swarm) => {
-                    swarm.step += 1;
+                    // One that has lost the others goes after whichever is furthest
+                    // along, and falls in with it again on reaching its cell.
+                    let whole = &swarms[&swarm.group];
+                    if from == whole.cell {
+                        swarm.step = whole.step;
+                        came_from = whole.previous;
+                    } else if at.distance(whole.leader) > STRAYED {
+                        rejoin = path::find_path(&nav, from, whole.cell)
+                            .and_then(|route| route.cells.get(1).copied());
+                    }
+                    if rejoin.is_none() {
+                        swarm.step += 1;
+                    }
+                    swarm.pace = rng.range(SLOWEST_PACE, 1.0);
                     drone::group_roll(swarm.group, swarm.step)
                 }
                 None => rng.unit(),
             };
-            let roll = roll_next();
-            let change = roll_next() < LANE_CHANGE;
-            let lane = Vec2::new(roll_next(), roll_next()) * 2.0 - 1.0;
 
             let planned = plan
                 .as_deref_mut()
@@ -333,11 +390,15 @@ pub fn steer_drones(
                 }
             };
 
-            if let Some(next) = chosen {
+            if let Some(next) = rejoin.or(chosen) {
                 let turning = came_from.is_none_or(|before| next - from != from - before);
-                if turning || change {
-                    let spread = swarm.as_ref().map_or(Vec2::ZERO, |swarm| swarm.spread);
-                    waypoint.lane = lane * (LANE_WIDTH - spread.length()) + spread;
+                if turning || rng.chance(LANE_CHANGE) {
+                    let width = if swarm.is_some() {
+                        SWARM_LANE_WIDTH
+                    } else {
+                        LANE_WIDTH
+                    };
+                    waypoint.lane = Vec2::new(rng.range(-width, width), rng.range(-width, width));
                 }
                 waypoint.previous = Some(from);
                 waypoint.cell = next;
@@ -356,7 +417,20 @@ pub fn steer_drones(
         // one would produce a NaN that would spread into its position.
         let lane = lane_point(&nav, &buildings, &waypoint, params.radius);
         let toward = lunge.unwrap_or(lane) - at;
-        let throttle = if lunge.is_some() { 1.0 } else { params.cruise };
+        let mut throttle = if lunge.is_some() { 1.0 } else { params.cruise };
+        if let Some(swarm) = swarm {
+            let whole = &swarms[&swarm.group];
+            let inward = whole.sum / whole.count - at;
+            // They all take the same route, so one that has strayed is either behind
+            // and hurries, or in front and waits.
+            throttle *= if inward.length() <= LOOSE {
+                swarm.pace
+            } else if inward.dot(toward) > 0.0 {
+                1.0
+            } else {
+                SLOWEST_PACE
+            };
+        }
         drive.0 = hull::clamp_drive(toward.normalize_or_zero() * throttle);
     }
 }

@@ -117,7 +117,7 @@ impl DroneKind {
             },
             Self::Swarmer => DroneParams {
                 hull: HullParams {
-                    max_speed: 110.0,
+                    max_speed: 130.0,
                     accel: 500.0,
                     brake: 600.0,
                 },
