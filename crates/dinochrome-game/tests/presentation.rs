@@ -243,7 +243,7 @@ fn the_tank_gets_one_barrel_and_it_points_where_the_turret_does() {
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
 
-    // Factories carry a barrel too — they shoot back — so "the tank's barrel" has
+    // Drones carry a barrel too, so "the tank's barrel" has
     // to be found by parentage rather than by being the only one on the field. A
     // barrel that is not a child of the tank would not travel with it anyway,
     // which is the thing actually worth asserting.

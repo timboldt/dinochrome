@@ -57,7 +57,7 @@ pub struct MazeConfig {
     pub seed: Option<u64>,
     /// Which level this is, counting from one.
     ///
-    /// Level zero is for playtesting: factories shoot but build no drones.
+    /// Level zero is for playtesting: factories build no drones.
     ///
     /// Only the drone mix reads it so far — see [`dinochrome_core::drone`], where
     /// each kind unlocks at a level and the mix shifts toward the harder ones.

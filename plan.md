@@ -12,7 +12,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | --- | --- |
 | M1: maze, driving, wall collision | Done |
 | M2: turret, gun, destructible factories | Done |
-| M3: drones, factory guns, losing the game | Done |
+| M3: drones, factory guns (since removed), losing the game | Done |
 | Step 0: tidy up | Done |
 | Step 1: factories you dig into | Done |
 | Step 1b: mazes without stray posts | Done |
@@ -79,7 +79,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Size: about 96 px across (44 now), armor 24 px thick, core about 12 px. Facing walls are 112 px apart, so this fits between them.
 - Place factories only where maze corridors meet, and never where one would block the only way through.
 - Drones route around a factory as if it were wall until it is destroyed, because at this size it fills its corridor.
-- The factory keeps shooting and building drones until its core is hit, so digging in is a risk.
+- The factory keeps building drones until its core is hit, so digging in is a risk. (It also had a gun at first, removed after playtesting.)
 - Add a temporary level 0, where factories build no drones but still shoot, and start the game there while playtesting. Start at level 1 again before merging.
 - **Tests:** chips never grow back; no shell passes through intact armor; every core can be reached; mazes stay winnable; level 0 builds no drones.
 
@@ -107,10 +107,10 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 
 ### 1e. Factories that fight back
 - Armor grows back slowly from the inside out, so digging has to be finished rather than nibbled at. This replaces step 1's rule that chips never come back.
-- Remove the factory's gun. Drones are its only defence.
+- The factory's gun is already gone: playtesting found it made the game far too hard. Drones are its only defence.
 - A hit on the armor makes the factory build faster for a while, down to a minimum interval, before it calms down. The limit on live drones still applies.
 - Chips never grow back into a space the tank or a shell occupies, or into the hollow chamber.
-- **Tests:** stripped armor returns to exactly its original shape and no further; steady aimed fire always beats regrowth; a hit shortens the build interval and it recovers; factories never fire.
+- **Tests:** stripped armor returns to exactly its original shape and no further; steady aimed fire always beats regrowth; a hit shortens the build interval and it recovers.
 
 ### 2. Drones that hurt to touch
 - The basic drone loses its gun. It keeps wandering at random and never steers toward the player. (The original's could fire, but so rarely that players remember them as unarmed.)

@@ -1,7 +1,7 @@
 //! The tank's turret: aiming it, and drawing where it points.
 //!
 //! The angle lives on the tank entity, because everything that reads it — the
-//! gun, and in M3 a factory's line of sight — is asking about the tank rather
+//! gun, the drawing of it — is asking about the tank rather
 //! than about a sprite. The barrel is a child entity whose only job is to be
 //! rotated to match, so the simulation can run with no barrel at all.
 //!
@@ -77,22 +77,6 @@ pub fn barrel_for(length: f32) -> impl Bundle {
         Barrel,
         Sprite::from_color(palette::TURRET, Vec2::new(length, BARREL_WIDTH)),
         Anchor::CENTER_LEFT,
-        Transform::from_xyz(0.0, 0.0, Z_BARREL),
-    )
-}
-
-/// A stub of a barrel spanning from `inner` to `outer` pixels from the centre.
-///
-/// A factory's gun rides around the rim of the building. Drawn from the centre like
-/// the others, it would lie across the core the player is trying to shoot at.
-pub fn rim_barrel(inner: f32, outer: f32) -> impl Bundle {
-    let length = outer - inner;
-    (
-        Barrel,
-        Sprite::from_color(palette::HOSTILE_SHELL, Vec2::new(length, BARREL_WIDTH)),
-        // Anchors are in fractions of the sprite, from its middle. This one is off
-        // the end of it, so that the parent's centre is still what it turns about.
-        Anchor(Vec2::new(-0.5 - inner / length, 0.0)),
         Transform::from_xyz(0.0, 0.0, Z_BARREL),
     )
 }

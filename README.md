@@ -8,8 +8,7 @@ factories hidden in it.
 
 **Status: step 1c of the plan (a tank with a front).** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
-gun. Scattered through the maze are factories that build drones and shoot at
-anything that gets close. Shoot a hole through a factory's armor and hit the core to
+gun. Scattered through the maze are factories that build drones. Shoot a hole through a factory's armor and hit the core to
 destroy it. Destroy every factory and the sector is clear; lose all
 your armor and the run is over. See [`plan.md`](plan.md) for what comes next.
 

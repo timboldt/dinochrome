@@ -279,8 +279,8 @@ fn armor_chips(app: &mut App) -> u32 {
 
 /// How many of the shells in the air are the player's.
 ///
-/// Factories shoot back, so "a shell exists" stopped being the same question as
-/// "the tank fired" the moment M3 armed them. Tests about the tank's gun ask this
+/// Drones shoot too, so "a shell exists" is not the same question as "the tank
+/// fired". Tests about the tank's gun ask this
 /// one.
 fn player_shells(app: &mut App) -> usize {
     let mut query = app.world_mut().query_filtered::<&Faction, With<Shell>>();
@@ -1190,7 +1190,7 @@ fn a_drone_shoots_the_tank_and_takes_health_off_it() {
 
 #[test]
 fn a_shell_passes_straight_through_its_own_side() {
-    // A factory shooting over its own drones, and a drone firing down a corridor
+    // A drone firing past its factory's others, and down a corridor
     // with two others in it, both depend on this. Set up as a firing line: the
     // shooter at one end, the tank at the other, and one of the shooter's own kind
     // sitting exactly in the middle of it.
@@ -1333,68 +1333,39 @@ fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
     }
 }
 
-/// Parks the tank `distance` px from the level's only factory for `ticks`, and
-/// reports the health it had left.
-///
-/// A fresh app each time, and never for longer than the 210 ticks a factory takes
-/// to ship its first drone, so that the factory's own gun is the only thing that
-/// can have fired. Held in place rather than driven, because what is being
-/// measured is the factory's reach and not the tank's ability to stay put.
-fn health_after_loitering(distance: f32, ticks: u32) -> i32 {
-    let mut app = headless_app(arena_with_factories(1));
-    start_playing(&mut app);
-    let factory = factory_centers(&mut app)[0];
-    let spot = factory + (maze_center(&app) - factory).normalize() * distance;
-
-    for _ in 0..ticks {
-        place_tank(&mut app, spot);
-        step(&mut app, 1);
-    }
-    assert_eq!(
-        count::<Drone>(&mut app),
-        0,
-        "the window has to close before the first drone ships"
-    );
-    tank_health(&mut app)
+/// Destroys the tank the way a last shell would, and lets the game notice.
+fn lose_the_tank(app: &mut App) {
+    let mut query = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    let mut health = query.single_mut(app.world_mut()).expect("one tank");
+    let left = health.current();
+    health.damage(left);
+    step(app, 2);
 }
 
 #[test]
-fn a_factory_shoots_back_at_close_range_and_ignores_you_at_long() {
-    // Two hundred ticks is over three seconds: enough for the slowest half-turn of
-    // traverse this gun can be asked for, and a shot after it. Well short of the
-    // 210 the production line needs, so nothing else is armed yet.
-    assert_eq!(
-        health_after_loitering(700.0, 200),
-        100,
-        "a factory should be no threat from across the map"
-    );
-    assert!(
-        health_after_loitering(STANDOFF, 200) < 100,
-        "a factory should defend itself against someone parked on its doorstep"
-    );
+fn a_factory_never_shoots() {
+    // Level zero builds no drones, so any shell or damage would be the factory's.
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let spot = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
+    place_tank(&mut app, spot);
+    for _ in 0..500 {
+        step(&mut app, 1);
+        assert_eq!(count::<Shell>(&mut app), 0, "a factory fired");
+    }
+    assert_eq!(count::<Drone>(&mut app), 0, "level zero builds nothing");
+    assert_eq!(tank_health(&mut app), 100);
 }
 
 #[test]
 fn the_tank_running_out_of_health_ends_the_run() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(arena());
     start_playing(&mut app);
-    let factory = factory_centers(&mut app)[0];
-    let near = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
-
-    // Parked on the doorstep and never moved. A hundred hit points against twelve
-    // a shell is nine of them, plus whatever the drones it is building add.
-    // The tank is despawned on the tick its death is noticed, and the state
-    // transition that follows is applied on the next one — so "still playing" is
-    // not on its own enough to know there is still a tank to reposition.
-    for _ in 0..3000 {
-        if state(&app) != AppState::Playing || tank_count(&mut app) == 0 {
-            break;
-        }
-        place_tank(&mut app, near);
-        step(&mut app, 1);
-    }
-    step(&mut app, 2);
-
+    lose_the_tank(&mut app);
     assert_eq!(state(&app), AppState::GameOver);
     assert_eq!(tank_count(&mut app), 0, "the tank does not outlive the run");
 }
@@ -1403,20 +1374,10 @@ fn the_tank_running_out_of_health_ends_the_run() {
 fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
-    let factory = factory_centers(&mut app)[0];
-    let near = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
-
-    // The tank is despawned on the tick its death is noticed, and the state
-    // transition that follows is applied on the next one — so "still playing" is
-    // not on its own enough to know there is still a tank to reposition.
-    for _ in 0..3000 {
-        if state(&app) != AppState::Playing || tank_count(&mut app) == 0 {
-            break;
-        }
-        place_tank(&mut app, near);
-        step(&mut app, 1);
-    }
-    step(&mut app, 2);
+    // Long enough for the factory to have built something.
+    step(&mut app, 240);
+    assert!(count::<Drone>(&mut app) > 0);
+    lose_the_tank(&mut app);
     assert_eq!(state(&app), AppState::GameOver);
 
     wait_out_end_screen(&mut app);
@@ -1425,23 +1386,6 @@ fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     assert_eq!(count::<Factory>(&mut app), 0);
     assert_eq!(count::<Drone>(&mut app), 0, "drones belong to the run");
     assert_eq!(count::<Shell>(&mut app), 0);
-}
-
-#[test]
-fn level_zero_has_factories_that_shoot_but_never_build() {
-    let mut app = headless_app(MazeConfig {
-        level: 0,
-        ..arena_with_factories(1)
-    });
-    start_playing(&mut app);
-    let factory = factory_centers(&mut app)[0];
-    let spot = factory + (maze_center(&app) - factory).normalize() * STANDOFF;
-    for _ in 0..500 {
-        place_tank(&mut app, spot);
-        step(&mut app, 1);
-    }
-    assert_eq!(count::<Drone>(&mut app), 0);
-    assert!(tank_health(&mut app) < 100, "the gun still works");
 }
 
 #[test]
