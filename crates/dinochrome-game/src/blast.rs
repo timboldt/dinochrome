@@ -26,14 +26,16 @@ pub struct Blast {
     ring: blast::Blast,
     /// What it has already hit.
     hit: Vec<Entity>,
-    /// The factories it has reached, and whether their cores lay open to it.
+    /// Every factory, and whether its core lay open to this when it went off.
     opened: Vec<(Entity, bool)>,
 }
 
 /// A destroyed factory, still going up.
-#[derive(Component, Debug, Default)]
+#[derive(Component, Debug)]
 pub struct Inferno {
     burn: blast::Inferno,
+    /// The explosions it sets off.
+    debris: BlastParams,
     /// What it leaves alone, if anything.
     spared: Option<Entity>,
 }
@@ -57,10 +59,14 @@ pub fn set_off(commands: &mut Commands, params: BlastParams, at: Vec2, spared: O
         },
         Transform::from_xyz(at.x, at.y, Z_BLAST),
     ));
-    if params.secondary {
+    if let Some(&debris) = params.secondary {
         let burn = blast::Inferno::default();
         commands.spawn((
-            Inferno { burn, spared },
+            Inferno {
+                burn,
+                debris,
+                spared,
+            },
             Transform::from_xyz(at.x, at.y, 0.0),
         ));
     }
@@ -125,14 +131,10 @@ pub fn spread(
 
         for (factory, factory_at, mut armor, mut works, mut healing) in &mut buildings {
             let local = at - factory_at.translation.truncate();
-            let ring = blast.ring.radius();
-            let nearest = armor.nearest(local) - local + at;
-            if nearest.distance(at) > ring || !los::line_of_sight(&maze.grid, at, nearest) {
-                continue;
-            }
-            // Noted as the ring arrives, before it has burned anything. Armor that
-            // was standing takes the force of the ring, so one explosion opens a
-            // factory up and it takes another to finish it.
+            // Noted as the explosion begins, before it has burned anything. Armor that
+            // was standing then takes the force of the ring, so one explosion opens a
+            // factory up and it takes another to finish it, even if smaller ones have
+            // cut a way in by the time the ring gets there.
             let known = blast.opened.iter().find(|(entity, _)| *entity == factory);
             let open = match known {
                 Some(&(_, open)) => open,
@@ -142,11 +144,16 @@ pub fn spread(
                     open
                 }
             };
+            let ring = blast.ring.radius();
+            let nearest = armor.nearest(local) - local + at;
+            if nearest.distance(at) > ring || !los::line_of_sight(&maze.grid, at, nearest) {
+                continue;
+            }
             // Armor is redrawn when it changes, so it must not look changed when it
             // has not.
             let walls = armor.bypass_change_detection();
             let burned = walls.burn(local, ring);
-            let finished = open && walls.burn_core(local, ring);
+            let finished = open && params.cracks_core && walls.burn_core(local, ring);
             if burned || finished {
                 armor.set_changed();
                 healing.interrupt();
@@ -173,7 +180,7 @@ pub fn feed_infernos(
             let from = transform.translation.truncate();
             // Swept, so that it cannot come up on the far side of a wall.
             let at = collision::sweep(&maze.grid, from, SPARK_SIZE, offset).position;
-            set_off(&mut commands, BlastParams::DEBRIS, at, inferno.spared);
+            set_off(&mut commands, inferno.debris, at, inferno.spared);
         }
         if inferno.burn.is_over() {
             commands.entity(entity).despawn();

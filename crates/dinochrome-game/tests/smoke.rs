@@ -2063,17 +2063,28 @@ fn shooting_a_powderkeg_takes_a_crowd_with_it_and_opens_a_factory() {
     let mut opened = false;
     for tick in 0..60 {
         step(&mut app, 1);
-        // The explosions that follow the first may get as far as the core.
         let mut armor = app.world_mut().query::<&FactoryArmor>();
-        opened |= armor
-            .iter(app.world())
-            .all(|armor| armor.is_open_from(side * 70.0) && armor.chips() < whole);
+        let armor = armor.single(app.world()).expect("a factory");
+        opened |= armor.is_open_from(side * 70.0) && armor.chips() < whole;
         if tick == 40 {
             assert_eq!(count::<Drone>(&mut app), 0, "the crowd survived");
             assert_eq!(count::<Inferno>(&mut app), 1, "it should still be going");
         }
     }
     assert!(opened, "the armor held");
+
+    // However many of the explosions that follow reach the core, it stands. Finishing
+    // it is up to the player, or to the next thing to go up beside it.
+    step(&mut app, 60);
+    assert_eq!(count::<Inferno>(&mut app), 0);
+    assert_eq!(count::<Factory>(&mut app), 1);
+    let keg = place_drone(&mut app, DroneKind::Powderkeg, factory + side * 70.0);
+    app.world_mut()
+        .get_mut::<Health>(keg)
+        .expect("a drone")
+        .damage(20);
+    step(&mut app, 30);
+    assert_eq!(count::<Factory>(&mut app), 0, "it was wide open");
     assert_eq!(tank_health(&mut app), 100);
 }
 

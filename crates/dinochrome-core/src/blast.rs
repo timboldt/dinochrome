@@ -26,8 +26,11 @@ pub struct BlastParams {
     pub reach: f32,
     /// Damage it does to the tank.
     pub damage: i32,
-    /// Whether it goes on setting off smaller explosions around itself: an [`Inferno`].
-    pub secondary: bool,
+    /// The smaller explosions it goes on setting off around itself, if it does: an
+    /// [`Inferno`].
+    pub secondary: Option<&'static BlastParams>,
+    /// Whether it can destroy a factory's core, once there is a way in.
+    pub cracks_core: bool,
     /// Damage it does to a drone, which is more than all but the toughest can take.
     pub force: i32,
 }
@@ -37,7 +40,8 @@ impl BlastParams {
     pub const DRONE: Self = Self {
         reach: 56.0,
         damage: 20,
-        secondary: false,
+        secondary: None,
+        cracks_core: true,
         force: 60,
     };
 
@@ -45,7 +49,8 @@ impl BlastParams {
     pub const SWARMER: Self = Self {
         reach: 44.0,
         damage: 8,
-        secondary: false,
+        secondary: None,
+        cracks_core: true,
         force: 60,
     };
 
@@ -53,7 +58,8 @@ impl BlastParams {
     pub const BULWARK: Self = Self {
         reach: 76.0,
         damage: 30,
-        secondary: false,
+        secondary: None,
+        cracks_core: true,
         force: 60,
     };
 
@@ -62,7 +68,8 @@ impl BlastParams {
     pub const POWDERKEG: Self = Self {
         reach: 130.0,
         damage: 40,
-        secondary: true,
+        secondary: Some(&Self::EMBERS),
+        cracks_core: true,
         force: 200,
     };
 
@@ -70,7 +77,8 @@ impl BlastParams {
     pub const TANK: Self = Self {
         reach: 72.0,
         damage: 0,
-        secondary: false,
+        secondary: None,
+        cracks_core: true,
         force: 60,
     };
 
@@ -78,7 +86,8 @@ impl BlastParams {
     pub const CORE: Self = Self {
         reach: 120.0,
         damage: 50,
-        secondary: true,
+        secondary: Some(&Self::DEBRIS),
+        cracks_core: true,
         force: 200,
     };
 
@@ -89,8 +98,18 @@ impl BlastParams {
     pub const DEBRIS: Self = Self {
         reach: 48.0,
         damage: 3,
-        secondary: false,
+        secondary: None,
+        cracks_core: true,
         force: 60,
+    };
+
+    /// One of the smaller explosions that follow a powderkeg's.
+    ///
+    /// They leave a factory's core alone, or one shot at a powderkeg drifting past
+    /// could destroy a whole factory.
+    pub const EMBERS: Self = Self {
+        cracks_core: false,
+        ..Self::DEBRIS
     };
 }
 

@@ -165,7 +165,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 1. **Drifter:** today's basic drone, renamed. Wanders, unarmed.
 2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of live drones.
 3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram, weaving to be harder to hit. No gun.
-4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor.
+4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor, but the smaller ones cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** as now. Drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
 7. **Mender:** unarmed. Heads for the nearest damaged factory and speeds up its armor regrowth, so the player has to pick targets. Wanders when nothing is damaged.
