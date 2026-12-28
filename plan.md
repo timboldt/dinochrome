@@ -19,7 +19,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 1c: a tank with a front, finer turret control | Done |
 | Step 1d: mouse aiming | Done |
 | Step 1e: factories that fight back | Done |
-| Steps 2 to 7 below | Not started |
+| Step 2: drones that hurt to touch | Done |
+| Steps 3 to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -114,9 +115,10 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Chips never grow back into a space the tank or a shell occupies, or into the hollow chamber.
 - **Tests:** stripped armor returns to exactly its original shape and no further; steady aimed fire always beats regrowth; a hit shortens the build interval and it recovers.
 
-### 2. Drones that hurt to touch
+### 2. Drones that hurt to touch (done)
 - The basic drone loses its gun. It keeps wandering at random and never steers toward the player. (The original's could fire, but so rarely that players remember them as unarmed.)
-- Touching any drone destroys it and damages the tank. At present, drones and the tank pass through each other.
+- Touching any drone destroys it and damages the tank: 20 of its 100 hit points for the basic drone, up to 30 for an assassin.
+- A factory doesn't build a drone on top of the tank if it has another way out.
 - Torpedoes, hunters and assassins keep their guns and behavior.
 - Give each kind its own original shape, so players can read the danger at a glance.
 - **Tests:** the basic drone never fires; one bump does damage exactly once; nothing can bump the tank through a wall.

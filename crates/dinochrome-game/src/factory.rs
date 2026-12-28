@@ -27,7 +27,7 @@ use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 use crate::drone::{self, BuiltBy};
 use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
 use crate::palette;
-use crate::player::GridCollider;
+use crate::player::{GridCollider, Tank};
 use crate::state::AppState;
 use crate::weapon::{Faction, Shell};
 
@@ -60,6 +60,9 @@ pub const LIVE_CAP: usize = 6;
 /// one. But it is not zero either, because retrying every tick would mean counting
 /// the live drones sixty times a second for nothing.
 const CAP_RETRY: f32 = 0.5;
+
+/// How near the tank a factory will put a new drone if it has the choice, in pixels.
+const DOOR_CLEARANCE: f32 = 64.0;
 
 /// What is left of a factory's armor, and whether its core is still whole.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -110,13 +113,14 @@ pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
 /// it, where it would start out walled in by the armor.
 pub fn build_drones(
     mut commands: Commands,
-    maze: Res<Maze>,
-    nav: Res<NavGrid>,
+    (maze, nav): (Res<Maze>, Res<NavGrid>),
     config: Res<MazeConfig>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &mut Factory)>,
     built: Query<&BuiltBy>,
+    tanks: Query<&Transform, With<Tank>>,
 ) {
+    let tank = tanks.iter().next().map(|at| at.translation.truncate());
     for (entity, transform, mut factory) in &mut factories {
         if !factory.line.tick(FIXED_DT) {
             continue;
@@ -135,7 +139,16 @@ pub fn build_drones(
 
         let at = transform.translation.truncate();
         let cell = maze.grid.cell_at(at);
-        let doors: Vec<_> = nav.open_neighbours(cell).collect();
+        let mut doors: Vec<_> = nav.open_neighbours(cell).collect();
+        // Touching a drone hurts, so one should not appear on top of the tank if it
+        // can come out somewhere else. If that is the only way out, it does: a
+        // factory cannot be corked by parking against it.
+        if let Some(tank) = tank {
+            let clear = |door: &IVec2| maze.grid.cell_center(*door).distance(tank) > DOOR_CLEARANCE;
+            if doors.iter().any(clear) {
+                doors.retain(clear);
+            }
+        }
         let Some(door) = rng.below(doors.len()).map(|index| doors[index]) else {
             // A factory with no open cell beside it cannot ship, and never will —
             // but maze generation refuses to place one anywhere that could be

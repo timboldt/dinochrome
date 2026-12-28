@@ -8,12 +8,14 @@
 //!
 //! # What is here and what is not
 //!
-//! A drone's decisions are two questions, and both are answered here as pure
-//! functions of the grid: *which cell do I head for next* ([`Pursuit`]) and *may I
-//! fire* ([`Trigger`]). Turning a chosen cell into a heading, and a heading into a
+//! The decision that tells the kinds apart is *which cell do I head for next*
+//! ([`Pursuit`]), and it is answered here as a pure function of the grid. Turning a chosen cell into a heading, and a heading into a
 //! position, is the same [`crate::hull`] and [`crate::collision`] code the player's
 //! tank goes through — a drone is not a special case of movement, it just has
 //! something other than a keyboard deciding where it wants to go.
+//!
+//! Any of them does damage by running into the tank, and is destroyed doing it. The
+//! dumbest kind has no gun and no other way to hurt anyone.
 //!
 //! All four are slower than the player's tank. Being able to break contact and
 //! come back on your own terms is most of what makes the maze a place to fight in
@@ -36,10 +38,10 @@ pub const KIND_COUNT: usize = 4;
 /// spawn table can be written as a plain array without a lookup.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum DroneKind {
-    /// Wanders at random and fires on a timer, at whatever happens to be in front
-    /// of it. Dangerous in the way a loose wire is dangerous.
+    /// Wanders at random, unarmed, with no idea you are there. Dangerous only in
+    /// the way a loose wire is: do not touch it.
     Drone,
-    /// Wanders too, but quicker, and holds its fire until it actually has a shot.
+    /// Wanders too, but quicker, and shoots when it has a shot.
     Torpedo,
     /// Drives straight at you, taking whichever opening leads that way. Loses you
     /// to any wall it cannot see round, which is the whole of its weakness.
@@ -72,17 +74,12 @@ impl DroneKind {
                     accel: 240.0,
                     brake: 320.0,
                 },
-                weapon: WeaponParams {
-                    shell_speed: 380.0,
-                    cooldown: 2.2,
-                    range: 320.0,
-                    damage: 8,
-                },
+                weapon: None,
+                ram: 20,
                 health: 20,
                 sight: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
-                trigger: Trigger::Blind,
             },
             Self::Torpedo => DroneParams {
                 hull: HullParams {
@@ -90,19 +87,19 @@ impl DroneKind {
                     accel: 380.0,
                     brake: 480.0,
                 },
-                weapon: WeaponParams {
+                weapon: Some(WeaponParams {
                     shell_speed: 520.0,
                     cooldown: 1.4,
                     range: 448.0,
                     damage: 10,
-                },
+                }),
+                ram: 20,
                 health: 20,
                 // Exactly its shell's range: it never takes a shot that gives out
                 // in mid-air, and never declines one it could have landed.
                 sight: 448.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
-                trigger: Trigger::OnSight,
             },
             Self::Hunter => DroneParams {
                 hull: HullParams {
@@ -110,17 +107,17 @@ impl DroneKind {
                     accel: 440.0,
                     brake: 560.0,
                 },
-                weapon: WeaponParams {
+                weapon: Some(WeaponParams {
                     shell_speed: 440.0,
                     cooldown: 1.8,
                     range: 320.0,
                     damage: 10,
-                },
+                }),
+                ram: 25,
                 health: 40,
                 sight: 320.0,
                 repath: 0.0,
                 pursuit: Pursuit::Greedy,
-                trigger: Trigger::OnSight,
             },
             Self::Assassin => DroneParams {
                 hull: HullParams {
@@ -128,12 +125,13 @@ impl DroneKind {
                     accel: 520.0,
                     brake: 640.0,
                 },
-                weapon: WeaponParams {
+                weapon: Some(WeaponParams {
                     shell_speed: 520.0,
                     cooldown: 1.2,
                     range: 384.0,
                     damage: 12,
-                },
+                }),
+                ram: 30,
                 health: 40,
                 sight: 384.0,
                 // Twice a second. Fast enough that dodging round one cell does not
@@ -142,7 +140,6 @@ impl DroneKind {
                 // [`repath_phase`].
                 repath: 0.5,
                 pursuit: Pursuit::Path,
-                trigger: Trigger::OnSight,
             },
         }
     }
@@ -160,33 +157,24 @@ pub enum Pursuit {
     Path,
 }
 
-/// When a drone is allowed to pull the trigger.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Trigger {
-    /// Whenever the gun is loaded, wherever it happens to be pointing.
-    Blind,
-    /// Only with the player in range and in plain sight.
-    OnSight,
-}
-
 /// Everything that distinguishes one kind of drone from another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DroneParams {
     /// How it moves.
     pub hull: HullParams,
-    /// What it fires.
-    pub weapon: WeaponParams,
+    /// What it fires, if it has a gun. It fires only with the player in range and
+    /// in plain sight.
+    pub weapon: Option<WeaponParams>,
+    /// Damage it does to the tank by running into it.
+    pub ram: i32,
     /// Hit points. The tank's shell does twenty, so this is a shell count.
     pub health: i32,
-    /// How far it can see to shoot, in world units. Zero for a kind that does not
-    /// look before firing.
+    /// How far it can see to shoot, in world units. Zero for an unarmed kind.
     pub sight: f32,
     /// Seconds between route recomputes. Zero for a kind that does not path.
     pub repath: f32,
     /// How it chooses where to go.
     pub pursuit: Pursuit,
-    /// How it chooses when to shoot.
-    pub trigger: Trigger,
 }
 
 /// Relative likelihood of each kind at `level`, in [`DroneKind::ALL`] order.
@@ -380,14 +368,23 @@ mod tests {
         // that give out in mid-air.
         for kind in DroneKind::ALL {
             let params = kind.params();
-            if params.trigger == Trigger::OnSight {
+            if let Some(weapon) = params.weapon {
                 assert!(
-                    params.sight <= params.weapon.range,
+                    params.sight <= weapon.range,
                     "{kind:?} sees {} but only shoots {}",
                     params.sight,
-                    params.weapon.range
+                    weapon.range
                 );
             }
+        }
+    }
+
+    #[test]
+    fn only_the_dumbest_kind_is_unarmed_and_every_kind_hurts_to_touch() {
+        for kind in DroneKind::ALL {
+            let params = kind.params();
+            assert_eq!(params.weapon.is_none(), kind == DroneKind::Drone);
+            assert!(params.ram > 0, "{kind:?}");
         }
     }
 

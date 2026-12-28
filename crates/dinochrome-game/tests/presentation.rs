@@ -25,8 +25,10 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::PrimaryWindow;
+use dinochrome_core::DroneKind;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
@@ -348,6 +350,48 @@ fn the_mouse_points_into_the_world_and_only_takes_over_when_moved() {
     move_mouse(&mut app, size / 2.0 + Vec2::new(230.0, -100.0));
     step(&mut app, 2);
     assert!(app.world().resource::<Pointer>().in_use());
+}
+
+#[test]
+fn every_kind_of_drone_has_its_own_picture_and_only_the_armed_have_a_barrel() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let mut outlines = Vec::new();
+    for kind in DroneKind::ALL {
+        let spawn = app.world().resource::<Maze>().spawn;
+        let entity = {
+            let mut commands = app.world_mut().commands();
+            // Off the map, where nothing will bump into it.
+            let at = Vec2::splat(-500.0);
+            drone::spawn(&mut commands, kind, at, spawn, Entity::PLACEHOLDER, 0)
+        };
+        step(&mut app, 2);
+        let children: Vec<Entity> = app
+            .world()
+            .get::<Children>(entity)
+            .expect("a picture")
+            .iter()
+            .collect();
+        let barrels = children
+            .iter()
+            .filter(|child| app.world().get::<Barrel>(**child).is_some())
+            .count();
+        assert_eq!(barrels == 1, kind.params().weapon.is_some(), "{kind:?}");
+        let art = children
+            .iter()
+            .find(|child| app.world().get::<DroneArt>(**child).is_some())
+            .expect("its shape");
+        let outline: Vec<Option<Vec2>> = app
+            .world()
+            .get::<Children>(*art)
+            .expect("some parts")
+            .iter()
+            .map(|part| app.world().get::<Sprite>(part).expect("drawn").custom_size)
+            .collect();
+        assert!(!outlines.contains(&outline), "{kind:?} looks like another");
+        outlines.push(outline);
+    }
 }
 
 #[test]
