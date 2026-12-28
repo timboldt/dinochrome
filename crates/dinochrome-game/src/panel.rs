@@ -54,6 +54,8 @@ pub enum Gauge {
 pub enum Readout {
     /// Points so far.
     Score,
+    /// The score that earns another tank.
+    NextTank,
     /// Tanks left, including the one being driven.
     Tanks,
     /// What the chain now going off has destroyed, if there is one.
@@ -129,6 +131,7 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
         .with_children(|panel| {
             panel.spawn(label(format!("LEVEL {}", run.level), palette::AMBER));
             panel.spawn((Readout::Score, label("SCORE", palette::AMBER)));
+            panel.spawn((Readout::NextTank, label("NEXT TANK", palette::PHOSPHOR_DIM)));
             panel.spawn((Readout::Tanks, label("TANKS", palette::PHOSPHOR)));
             panel.spawn(label("ARMOR", palette::PHOSPHOR_DIM));
             panel.spawn(gauge(Gauge::Armor));
@@ -223,11 +226,41 @@ pub fn draw_readouts(run: Res<Run>, mut readouts: Query<(&Readout, &mut Text)>) 
     for (readout, mut text) in &mut readouts {
         let now = match readout {
             Readout::Score => format!("SCORE {}", run.tally.total()),
+            Readout::NextTank => format!("NEXT TANK {}", run.tally.next_bonus()),
             Readout::Tanks => format!("TANKS {}", run.tanks),
             Readout::Chain if run.tally.chain() > 1 => format!("CHAIN OF {}", run.tally.chain()),
             Readout::Chain => String::new(),
         };
         set_text(&mut text, now);
+    }
+}
+
+/// How long the count of tanks flashes after a bonus, in seconds.
+const TANK_FLASH: f32 = 2.0;
+
+/// Flashes the count of tanks when it goes up.
+pub fn flash_tanks(
+    time: Res<Time>,
+    run: Res<Run>,
+    mut before: Local<u32>,
+    mut left: Local<f32>,
+    mut readouts: Query<(&Readout, &mut TextColor)>,
+) {
+    *left -= time.delta_secs();
+    // Not at the start of a game, when it goes up from whatever the last one ended on.
+    if run.tanks > *before && run.tally.total() > 0 {
+        *left = TANK_FLASH;
+    }
+    *before = run.tanks;
+    let on = *left > 0.0 && *left % (BLINK * 2.0) > BLINK;
+    for (readout, mut color) in &mut readouts {
+        if *readout == Readout::Tanks {
+            color.0 = if on {
+                palette::FLASH
+            } else {
+                palette::PHOSPHOR
+            };
+        }
     }
 }
 

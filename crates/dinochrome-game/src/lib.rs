@@ -165,7 +165,7 @@ impl Plugin for SimPlugin {
                     player::lose_the_tank_when_it_dies,
                     factory::destroy_dead_factories,
                     blast::feed_infernos,
-                    (state::conclude, player::respawn_tank).chain(),
+                    (run::award_tanks, state::conclude, player::respawn_tank).chain(),
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing)),
@@ -224,7 +224,7 @@ impl Plugin for PresentationPlugin {
                     (flash::end_flashes, flash::start_flashes).chain(),
                     (
                         panel::draw_gauges,
-                        panel::draw_readouts,
+                        (panel::draw_readouts, panel::flash_tanks),
                         panel::draw_compass,
                         panel::draw_position,
                     ),

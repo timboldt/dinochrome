@@ -150,6 +150,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Factories build faster with the level, from a drone every 6.5 seconds to one every 3.5, and may have more of them alive. (Done)
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
+- A bonus tank every 5,000 points, up to six tanks. (Done)
 - Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done)
 - Make one thing worse at a time: a new kind of drone arrives on levels 2, 3 and 5, rare at first, and a factory may have one more alive on levels 4, 6 and 8. (Done, still being balanced)
 - Make speed part of the difficulty: higher levels build faster versions of each kind. At high levels only, the fastest may match the tank. A test now requires every drone to be slower, so change it.

@@ -68,10 +68,10 @@ impl DroneKind {
     /// What destroying one is worth.
     pub const fn points(self) -> u32 {
         match self {
-            Self::Drone => 10,
-            Self::Torpedo => 25,
-            Self::Hunter => 50,
-            Self::Assassin => 100,
+            Self::Drone => 25,
+            Self::Torpedo => 50,
+            Self::Hunter => 100,
+            Self::Assassin => 200,
         }
     }
 

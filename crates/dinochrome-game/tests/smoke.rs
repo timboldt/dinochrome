@@ -24,7 +24,7 @@ use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::production::live_cap;
-use dinochrome_core::score::{FACTORY_POINTS, Report, Tally};
+use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno};
@@ -33,7 +33,7 @@ use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::player::{DriveCommand, Fuel, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
-use dinochrome_game::run::{Run, TANKS};
+use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon::{Faction, Health, SHELL_RADIUS, Shell};
@@ -2090,6 +2090,26 @@ fn a_game_lasts_exactly_as_many_tanks_as_it_starts_with() {
     let run = app.world().resource::<Run>();
     assert_eq!((run.level, run.tanks), (1, TANKS));
     assert_eq!(run.tally, Tally::default());
+}
+
+#[test]
+fn points_earn_bonus_tanks_up_to_a_limit() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let earn = |app: &mut App, tanks: u32| {
+        let goal = score(app) / BONUS_EVERY + tanks;
+        let mut run = app.world_mut().resource_mut::<Run>();
+        while run.tally.total() / BONUS_EVERY < goal {
+            run.tally.factory();
+            run.tally.end_chain();
+        }
+        step(app, 1);
+        app.world().resource::<Run>().tanks
+    };
+    assert_eq!(earn(&mut app, 1), TANKS + 1);
+    step(&mut app, 60);
+    assert_eq!(app.world().resource::<Run>().tanks, TANKS + 1, "only one");
+    assert_eq!(earn(&mut app, 5), MOST_TANKS);
 }
 
 #[test]
