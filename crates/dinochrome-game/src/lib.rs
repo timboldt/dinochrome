@@ -105,7 +105,9 @@ impl Plugin for SimPlugin {
             .add_systems(
                 Update,
                 (
-                    state::start_game.run_if(in_state(AppState::MainMenu)),
+                    (state::choose_game, state::start_game)
+                        .chain()
+                        .run_if(in_state(AppState::MainMenu)),
                     state::toggle_pause
                         .run_if(in_state(AppState::Playing).or_else(in_state(AppState::Paused))),
                     state::quit_to_menu.run_if(in_state(AppState::Paused)),
@@ -210,6 +212,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(
                 Update,
                 (
+                    menu::draw_choices,
                     player::attach_tank_sprite,
                     weapon::attach_shell_sprites,
                     (blast::attach_sparks, blast::draw_sparks).chain(),

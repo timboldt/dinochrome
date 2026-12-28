@@ -1224,7 +1224,7 @@ fn drone_positions(app: &mut App) -> Vec<Vec2> {
 }
 
 /// The level by which factories are as busy as they get.
-const BUSY_LEVEL: u32 = 7;
+const BUSY_LEVEL: u32 = 9;
 
 /// How many drones a factory may have alive by then.
 const LIVE_CAP: usize = 6;
@@ -2135,6 +2135,42 @@ fn a_spare_tank_lost_to_the_last_explosion_still_clears_the_sector() {
 }
 
 #[test]
+fn the_menu_chooses_the_level_and_the_walls() {
+    let mut app = headless_app(real_maze(3));
+    let config = |app: &App| {
+        let config = app.world().resource::<MazeConfig>();
+        (config.level, config.params.walls())
+    };
+    assert_eq!(config(&app), (1, 3));
+    tap(&mut app, KeyCode::ArrowDown);
+    assert_eq!(config(&app), (1, 3), "there is nothing below level one");
+    for _ in 0..2 {
+        tap(&mut app, KeyCode::ArrowUp);
+        tap(&mut app, KeyCode::ArrowLeft);
+    }
+    assert_eq!(config(&app), (3, 1));
+
+    start_playing(&mut app);
+    assert_eq!(app.world().resource::<Run>().level, 3);
+    let maze = app.world().resource::<Maze>();
+    let expected = MazeParams::LEVEL_ONE.with_walls(1).grown(2).normalized();
+    assert_eq!(maze.grid.width(), expected.cols, "as big as any level 3");
+    assert!((maze.wall_density() - expected.density).abs() < 0.03);
+
+    // Aiming during the game changes nothing.
+    tap(&mut app, KeyCode::ArrowRight);
+    assert_eq!(config(&app), (3, 1));
+
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::KeyQ);
+    for _ in 0..20 {
+        tap(&mut app, KeyCode::ArrowUp);
+        tap(&mut app, KeyCode::ArrowRight);
+    }
+    assert_eq!(config(&app), (9, 5));
+}
+
+#[test]
 fn a_factory_never_shoots() {
     // Level zero builds no drones, so any shell or damage would be the factory's.
     let mut app = headless_app(MazeConfig {
@@ -2198,7 +2234,7 @@ fn the_level_decides_which_kinds_get_built() {
     );
 
     let mut later = headless_app(MazeConfig {
-        level: 4,
+        level: 5,
         ..arena_with_factories(4)
     });
     start_playing(&mut later);
@@ -2207,10 +2243,10 @@ fn the_level_decides_which_kinds_get_built() {
     let kinds = drone_kinds(&mut later);
     assert!(
         kinds.len() > 1,
-        "level four should be building a mix, got {kinds:?}"
+        "level five should be building a mix, got {kinds:?}"
     );
     assert!(
-        kinds.iter().all(|kind| kind.unlock_level() <= 4),
+        kinds.iter().all(|kind| kind.unlock_level() <= 5),
         "nothing should be built before its level: {kinds:?}"
     );
 }
