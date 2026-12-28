@@ -23,7 +23,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
 | Step 5: a full campaign | Started: only faster drones remain |
-| Step 5b: a bigger drone roster | Started: the mender remains |
+| Step 5b: a bigger drone roster | Started: the sapper remains |
 | Steps 6 and 7 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
@@ -168,17 +168,22 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor, but the smaller ones cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** as now. Drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
-7. **Mender:** unarmed. Heads for the nearest damaged factory and speeds up its armor regrowth, so the player has to pick targets. Wanders when nothing is damaged.
+7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine blinks, goes off when the tank drives over it, and can be shot or set off by any other explosion, so it feeds chain reactions. Drones do not set mines off. There is a limit on how many mines are out at once, and none is laid right beside the tank.
 8. **Assassin:** as now. Always finds a route to the player.
 
 Build it in three PRs:
 - **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion became settings of each kind. (Done)
 - **Powderkeg.** (Done)
-- **Mender.**
+- **Sapper.**
 
-Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper** (lays mines) and **Shade** (nearly invisible).
+Saved for later, if these leave a gap:
+- **Warden:** circles its factory, and chases the player only when they come close.
+- **Shade:** nearly invisible until it is close.
+- **Homing missiles:** on the highest levels, some drones fire missiles that bend their path a little toward the tank instead of flying straight. They turn slowly enough to be dodged, or led into a wall.
 
-- **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mender speeds up regrowth only while it is there; no kind gets stuck in a maze.
+Dropped: the **Mender**, a drone that repaired factories. Armor already regrows and a factory already speeds up when hit, so it would have added little.
+
+- **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mine goes off once, under the tank or in another explosion, and there are never more than the limit; no kind gets stuck in a maze.
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
