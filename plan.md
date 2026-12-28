@@ -23,7 +23,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
 | Step 5: a full campaign | Started: spare tanks and levels are done |
-| Steps 6 and 7 below | Not started |
+| Steps 5b to 7 below | Not started |
 
 Every game starts at level 1. The other three drone kinds unlock at levels 2 to 4.
 
@@ -155,8 +155,29 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
 
+### 5b. A bigger drone roster
+Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes them all. Each must be recognizable at a glance and make the player play differently. If two feel the same in playtesting, one goes. All names, shapes and colors are our own.
+
+1. **Drifter:** today's basic drone, renamed. Wanders, unarmed.
+2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of six live drones.
+3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram. No gun.
+4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, nearly as big as a factory's, that cuts armor the same way.
+5. **Hunter:** as now. Drives at the player and shoots.
+6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single explosion.
+7. **Mender:** unarmed. Heads for the nearest damaged factory and speeds up its armor regrowth, so the player has to pick targets. Wanders when nothing is damaged.
+8. **Assassin:** as now. Always finds a route to the player.
+
+Build it in three PRs:
+- **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion become settings of each kind; all drones share them today.
+- **Powderkeg.**
+- **Mender.**
+
+Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper** (lays mines) and **Shade** (nearly invisible).
+
+- **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mender speeds up regrowth only while it is there; no kind gets stuck in a maze.
+
 ### 6. Balance
-- Play every level with all four drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit of six live drones per factory.
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit of six live drones per factory.
 - Check the browser frame rate on the largest maze during a long chain.
 
 ### 7. Sound and gamepad
