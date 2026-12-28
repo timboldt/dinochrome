@@ -164,7 +164,12 @@ impl Plugin for SimPlugin {
                     player::burn_fuel,
                     (drone::ram_tank, mine::trip_mines, mine::lay_mines).chain(),
                     turret::slew_turrets,
-                    weapon::move_shells,
+                    (
+                        weapon::guide_missiles,
+                        weapon::move_shells,
+                        weapon::shoot_down_missiles,
+                    )
+                        .chain(),
                     weapon::fire_weapons,
                     blast::spread,
                     factory::regrow_armor,
@@ -226,6 +231,7 @@ impl Plugin for PresentationPlugin {
                         .after(state::toggle_gallery),
                     player::attach_tank_sprite,
                     weapon::attach_shell_sprites,
+                    (weapon::attach_missile_sprites, weapon::sync_missile_art).chain(),
                     (mine::attach_mine_sprites, mine::blink_mines),
                     (blast::attach_sparks, blast::draw_sparks).chain(),
                     (drone::attach_drone_sprites, drone::sync_drone_art).chain(),

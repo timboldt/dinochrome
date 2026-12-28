@@ -66,6 +66,10 @@ pub const SPARK_HOT: Color = Color::srgb(1.0, 0.93, 0.62);
 /// without tracing either one back to where it came from.
 pub const HOSTILE_SHELL: Color = Color::srgb(1.0, 0.45, 0.35);
 
+/// A missile, and the flame behind it. The colour of what fires it.
+pub const MISSILE: Color = Color::srgb(1.0, 0.93, 0.70);
+pub const MISSILE_FLAME: Color = Color::srgb(1.0, 0.42, 0.12);
+
 /// A drifter. Dimmest of them all, because it is the least of
 /// your problems.
 pub const DRONE_DRIFTER: Color = Color::srgb(0.72, 0.30, 0.26);

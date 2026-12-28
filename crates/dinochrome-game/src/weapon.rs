@@ -30,13 +30,14 @@
 
 use bevy::prelude::*;
 use dinochrome_core::armor::Contact;
-use dinochrome_core::{FIXED_DT, collision, health, weapon};
+use dinochrome_core::blast::BlastParams;
+use dinochrome_core::{FIXED_DT, collision, health, los, weapon};
 
 use crate::factory::{Factory, FactoryArmor, Healing};
 use crate::maze::Maze;
 use crate::player::{GridCollider, Velocity};
 use crate::turret::Turret;
-use crate::{palette, player};
+use crate::{blast, palette, player};
 
 /// Which side of the war something is on.
 ///
@@ -87,6 +88,14 @@ pub struct Shell {
     /// How much further it can travel before it fizzles out, in pixels.
     pub range_left: f32,
 }
+
+/// Marks a shell that is a missile, and says how fast it turns, in radians per second.
+#[derive(Component, Debug)]
+pub struct Homing(pub f32);
+
+/// Radius of a missile's collider, in pixels. Bigger than a shell's, so that it can be
+/// shot down.
+pub const MISSILE_RADIUS: f32 = 7.0;
 
 /// Radius of a shell's collider, in pixels.
 ///
@@ -174,7 +183,7 @@ pub fn fire_weapons(
         }
         let at = from + reach * travel;
 
-        commands.spawn((
+        let mut shell = commands.spawn((
             Shell {
                 damage: params.damage,
                 range_left: params.range,
@@ -184,6 +193,79 @@ pub fn fire_weapons(
             GridCollider(SHELL_RADIUS),
             Transform::from_xyz(at.x, at.y, Z_SHELL),
         ));
+        if params.homing > 0.0 {
+            shell.insert((Homing(params.homing), GridCollider(MISSILE_RADIUS)));
+        }
+    }
+}
+
+/// Missiles in flight.
+type Missiles<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Transform,
+        &'static mut Velocity,
+        &'static GridCollider,
+        &'static Homing,
+    ),
+    Without<player::Tank>,
+>;
+
+/// Turns every missile toward the tank, if it can see it.
+pub fn guide_missiles(
+    maze: Res<Maze>,
+    tanks: Query<&Transform, With<player::Tank>>,
+    mut missiles: Missiles,
+) {
+    let Some(tank) = tanks.iter().next().map(|at| at.translation.truncate()) else {
+        return;
+    };
+    for (_, transform, mut velocity, _, homing) in &mut missiles {
+        let at = transform.translation.truncate();
+        if los::line_of_sight(&maze.grid, at, tank) {
+            velocity.0 = weapon::home_in(velocity.0, tank - at, homing.0, FIXED_DT);
+        }
+    }
+}
+
+/// The player's shells, as things to shoot down a missile with.
+type Interceptors<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Transform,
+        &'static Velocity,
+        &'static GridCollider,
+        &'static Faction,
+    ),
+    (With<Shell>, Without<Homing>),
+>;
+
+/// Destroys every missile that one of the player's shells met this tick.
+///
+/// Both have moved by now, so this looks back along the way they came. Seen from the
+/// missile, the shell flew in a straight line.
+pub fn shoot_down_missiles(mut commands: Commands, shells: Interceptors, missiles: Missiles) {
+    let mut spent = Vec::new();
+    for (missile, at, velocity, radius, _) in &missiles {
+        let at = at.translation.truncate();
+        let met = shells
+            .iter()
+            .filter(|(shell, .., side)| **side == Faction::Player && !spent.contains(shell))
+            .find(|(_, shell_at, shell_velocity, shell_radius, _)| {
+                let delta = (shell_velocity.0 - velocity.0) * FIXED_DT;
+                let from = shell_at.translation.truncate() - delta;
+                collision::hit_circle(from, delta, shell_radius.0, at, radius.0).is_some()
+            });
+        if let Some((shell, ..)) = met {
+            spent.push(shell);
+            commands.entity(shell).despawn();
+            commands.entity(missile).despawn();
+            blast::set_off(&mut commands, BlastParams::MISSILE, at, None);
+        }
     }
 }
 
@@ -333,7 +415,67 @@ pub fn move_shells(
 
 /// Shells that have not been drawn yet.
 type UndrawnShells<'w, 's> =
-    Query<'w, 's, (Entity, &'static Faction), (With<Shell>, Without<Sprite>)>;
+    Query<'w, 's, (Entity, &'static Faction), (With<Shell>, Without<Homing>, Without<Sprite>)>;
+
+/// Marks the picture of a missile, which points the way it is going.
+#[derive(Component)]
+pub struct MissileArt;
+
+/// Marks a missile's flame.
+#[derive(Component)]
+pub struct Flame;
+
+/// Gives every missile its picture: a slim body with a flame behind it.
+pub fn attach_missile_sprites(
+    mut commands: Commands,
+    missiles: Query<Entity, (With<Homing>, Without<Visibility>)>,
+) {
+    for entity in &missiles {
+        commands
+            .entity(entity)
+            .insert(Visibility::default())
+            .with_children(|missile| {
+                missile
+                    .spawn((MissileArt, Transform::default(), Visibility::default()))
+                    .with_children(|art| {
+                        art.spawn(Sprite::from_color(palette::MISSILE, Vec2::new(16.0, 6.0)));
+                        art.spawn((
+                            Sprite::from_color(palette::MISSILE, Vec2::new(4.0, 13.0)),
+                            Transform::from_xyz(-5.0, 0.0, 0.0),
+                        ));
+                        art.spawn((
+                            Flame,
+                            Sprite::from_color(palette::MISSILE_FLAME, Vec2::new(12.0, 5.0)),
+                            Transform::from_xyz(-14.0, 0.0, 0.0),
+                        ));
+                    });
+            });
+    }
+}
+
+/// Points every missile the way it is going, and makes its flame flicker.
+pub fn sync_missile_art(
+    time: Res<Time>,
+    missiles: Query<&Velocity, With<Homing>>,
+    mut art: Query<(&ChildOf, &mut Transform), With<MissileArt>>,
+    mut flames: Query<&mut Visibility, With<Flame>>,
+) {
+    for (parent, mut transform) in &mut art {
+        if let Ok(velocity) = missiles.get(parent.parent()) {
+            transform.rotation = Quat::from_rotation_z(velocity.to_angle());
+        }
+    }
+    /// Seconds from one flicker to the next.
+    const FLICKER: f32 = 0.12;
+    let lit = time.elapsed_secs_wrapped() % FLICKER < FLICKER * 0.6;
+    for mut flame in &mut flames {
+        flame.set_if_neq(if lit {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
 
 /// Gives every shell its sprite, in the colour of whoever fired it.
 ///

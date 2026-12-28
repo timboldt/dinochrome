@@ -82,6 +82,15 @@ impl BlastParams {
         force: 60,
     };
 
+    /// A missile shot down: enough to finish off a drone, if there is one beside it.
+    pub const MISSILE: Self = Self {
+        reach: 32.0,
+        damage: 5,
+        secondary: None,
+        cracks_core: false,
+        force: 20,
+    };
+
     /// The player's tank going up.
     pub const TANK: Self = Self {
         reach: 72.0,
