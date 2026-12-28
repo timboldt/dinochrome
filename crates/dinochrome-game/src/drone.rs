@@ -46,6 +46,7 @@ use dinochrome_core::{
 
 use crate::blast;
 use crate::factory::{self, Factory};
+use crate::gallery::Piece;
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::mine;
 use crate::palette;
@@ -727,6 +728,41 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
             ],
         ),
     }
+}
+
+/// The whole picture of a kind of drone, facing +X: every member of its group, and its
+/// barrel if it has a gun.
+pub fn pieces(kind: DroneKind) -> Vec<Piece> {
+    /// Room between the members of a group, as a share of their size.
+    const ROOM: f32 = 1.4;
+
+    let params = kind.params();
+    let (color, bars) = shape(kind);
+    let mut pieces = Vec::new();
+    for index in 0..params.group {
+        let middle = if params.group == 1 {
+            Vec2::ZERO
+        } else {
+            let bearing = TAU * index as f32 / params.group as f32;
+            Vec2::from_angle(bearing) * params.radius * ROOM
+        };
+        pieces.extend(bars.iter().map(|&(size, at, tilt)| Piece {
+            color,
+            size,
+            at: middle + at,
+            tilt,
+        }));
+    }
+    if params.weapon.is_some() {
+        let length = params.radius + MUZZLE_LENGTH;
+        pieces.push(Piece {
+            color: palette::TURRET,
+            size: Vec2::new(length, crate::turret::BARREL_WIDTH),
+            at: Vec2::X * length / 2.0,
+            tilt: 0.0,
+        });
+    }
+    pieces
 }
 
 /// Gives every drone its picture, and a barrel if it has a gun.

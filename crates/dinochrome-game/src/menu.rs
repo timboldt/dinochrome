@@ -73,6 +73,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
             (GameChoices, line("", palette::AMBER)),
             line("UP/DOWN and LEFT/RIGHT to change", palette::PHOSPHOR_DIM),
             line("Press ENTER or SPACE to deploy", palette::PHOSPHOR),
+            line("Press G to know your enemy", palette::PHOSPHOR),
             line(
                 "Destroy every drone factory in the sector",
                 palette::PHOSPHOR
