@@ -1243,9 +1243,8 @@ fn a_first_level_factory_builds_fewer_drones_and_slower() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
     remove_tank(&mut app);
-    step(&mut app, 380);
-    assert_eq!(count::<Drone>(&mut app), 0, "too early");
-    step(&mut app, 20);
+    // One interval is 390 ticks, and the first drone comes somewhere in the first.
+    step(&mut app, 400);
     assert_eq!(count::<Drone>(&mut app), 1);
     step(&mut app, 1800);
     assert_eq!(count::<Drone>(&mut app), live_cap(1));
@@ -1259,7 +1258,7 @@ fn places(app: &mut App) -> usize {
 }
 
 #[test]
-fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
+fn a_factory_ships_its_first_drone_within_the_interval_but_not_at_once() {
     let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     // Nothing to shoot at and nothing shooting back: this is about the timer.
@@ -1271,14 +1270,29 @@ fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
         "a level should not open with a drone already out"
     );
 
-    // The interval is 3.5 s, which is 210 ticks. Checked either side of it rather
-    // than on it, because a countdown stepped by 1/60 of a second in binary
-    // floating point does not land exactly on zero at the tick you would expect.
-    step(&mut app, 200);
-    assert_eq!(places(&mut app), 0, "too early at 200 ticks");
+    // The interval is 3.5 s, which is 210 ticks, and nothing ships in the first
+    // second.
+    step(&mut app, 50);
+    assert_eq!(places(&mut app), 0, "too early at 50 ticks");
 
-    step(&mut app, 20);
+    step(&mut app, 170);
     assert_eq!(places(&mut app), 1, "should have shipped by 220");
+}
+
+#[test]
+fn the_first_drones_of_a_level_come_one_after_another() {
+    for seed in 0..5 {
+        let mut app = headless_app(real_maze(seed));
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        let factories = factory_centers(&mut app).len();
+        step(&mut app, 130);
+        let early = places(&mut app);
+        assert!(early >= 1, "nothing for over two seconds");
+        assert!(early < factories / 2, "{early} at once");
+        step(&mut app, 270);
+        assert!(places(&mut app) >= factories, "some never started");
+    }
 }
 
 #[test]
@@ -1940,15 +1954,19 @@ fn a_lancer_charges_what_it_sees_and_nothing_else() {
     start_playing(&mut app);
     let center = maze_center(&app);
     place_tank(&mut app, center);
-    place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 300.0);
+    let lancer = place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 300.0);
     let mut waited = 0;
+    let (mut left, mut right) = (0.0f32, 0.0f32);
     while count::<Drone>(&mut app) == 1 {
+        let aside = position_of(&app, lancer).y - center.y;
+        (left, right) = (left.max(aside), right.min(aside));
         assert!(waited < 240, "it never arrived");
         place_tank(&mut app, center);
         step(&mut app, 1);
         waited += 1;
     }
     assert_eq!(tank_health(&mut app), 50);
+    assert!(left - right > 25.0, "it came straight: {left} to {right}");
 
     // Behind a factory, with nowhere to go but round it, it does not push at it.
     let mut app = headless_app(MazeConfig {
@@ -2020,6 +2038,66 @@ fn a_swarm_stays_together_without_bunching_up() {
     // One may fall behind for a moment, but it finds its way back.
     let widest = gaps[gaps.len() - 1];
     assert!(widest < CELL_SIZE * 8.0, "one got lost, {widest} away");
+}
+
+#[test]
+fn shooting_a_powderkeg_takes_a_crowd_with_it_and_opens_a_factory() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let side = Vec2::X * (maze_center(&app) - factory).x.signum();
+    // Well out of the way.
+    place_tank(&mut app, factory + side * 400.0);
+    let keg = place_drone(&mut app, DroneKind::Powderkeg, factory + side * 70.0);
+    // Further off than an ordinary drone's explosion reaches, and tougher than one.
+    let bystander = factory + side * 160.0;
+    place_drone(&mut app, DroneKind::Bulwark, bystander);
+    let whole = FactoryArmor::default().chips();
+    app.world_mut()
+        .get_mut::<Health>(keg)
+        .expect("a drone")
+        .damage(20);
+    let mut opened = false;
+    for tick in 0..60 {
+        step(&mut app, 1);
+        let mut armor = app.world_mut().query::<&FactoryArmor>();
+        let armor = armor.single(app.world()).expect("a factory");
+        opened |= armor.is_open_from(side * 70.0) && armor.chips() < whole;
+        if tick == 40 {
+            assert_eq!(count::<Drone>(&mut app), 0, "the crowd survived");
+            assert_eq!(count::<Inferno>(&mut app), 1, "it should still be going");
+        }
+    }
+    assert!(opened, "the armor held");
+
+    // However many of the explosions that follow reach the core, it stands. Finishing
+    // it is up to the player, or to the next thing to go up beside it.
+    step(&mut app, 60);
+    assert_eq!(count::<Inferno>(&mut app), 0);
+    assert_eq!(count::<Factory>(&mut app), 1);
+    let keg = place_drone(&mut app, DroneKind::Powderkeg, factory + side * 70.0);
+    app.world_mut()
+        .get_mut::<Health>(keg)
+        .expect("a drone")
+        .damage(20);
+    step(&mut app, 30);
+    assert_eq!(count::<Factory>(&mut app), 0, "it was wide open");
+    assert_eq!(tank_health(&mut app), 100);
+}
+
+#[test]
+fn running_into_a_powderkeg_costs_one_bump_and_no_more() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    place_drone(&mut app, DroneKind::Powderkeg, center + Vec2::X * 30.0);
+    step(&mut app, 180);
+    assert_eq!(count::<Inferno>(&mut app), 0);
+    assert_eq!(tank_health(&mut app), 50);
 }
 
 #[test]
@@ -2127,11 +2205,12 @@ fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
         .collect();
     assert!(drones.len() > 8, "a decent crowd of them");
 
-    // Ten seconds, in stretches long enough for the slowest kind to cross a cell.
-    for stretch in 0..5 {
+    // Twelve seconds, in stretches long enough for the slowest kind to cross a cell
+    // and come back.
+    for stretch in 0..4 {
         let before: Vec<Vec2> = drones.iter().map(|&d| position_of(&app, d)).collect();
         let mut furthest = vec![0.0f32; drones.len()];
-        for _ in 0..120 {
+        for _ in 0..180 {
             step(&mut app, 1);
             for (index, &drone) in drones.iter().enumerate() {
                 let at = position_of(&app, drone);
