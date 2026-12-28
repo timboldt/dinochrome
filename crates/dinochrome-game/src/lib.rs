@@ -101,8 +101,7 @@ impl Plugin for SimPlugin {
             // One tick, in a fixed order, so the simulation is reproducible rather
             // than merely correct.
             //
-            // The shape of it is: everything decides what it wants (the two AI
-            // systems), then everything moves, then everything shoots, then the
+            // The shape of it is: the drones decide what they want, then everything moves, then everything shoots, then the
             // dead are counted. Shells move before the guns fire, so a shell spends
             // its first tick sitting at the muzzle where the player can see it
             // leave. The reaping comes after the shells have landed, so a factory
@@ -114,7 +113,6 @@ impl Plugin for SimPlugin {
                 FixedUpdate,
                 (
                     drone::steer_drones,
-                    factory::aim_defences,
                     player::move_hulls,
                     turret::slew_turrets,
                     weapon::move_shells,
@@ -170,6 +168,7 @@ impl Plugin for PresentationPlugin {
                     drone::attach_drone_sprites,
                     // The armor hangs off what the first of these attaches.
                     (factory::attach_factory_sprites, factory::draw_armor).chain(),
+                    player::sync_hull_art,
                     turret::sync_barrels,
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.

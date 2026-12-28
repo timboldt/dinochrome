@@ -28,7 +28,7 @@ use dinochrome_core::maze::MazeParams;
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
-use dinochrome_game::player::Tank;
+use dinochrome_game::player::{Heading, HullArt, Tank};
 use dinochrome_game::turret::{Barrel, Turret};
 use dinochrome_game::weapon::Shell;
 use dinochrome_game::{AppState, DinochromePlugin};
@@ -133,19 +133,25 @@ fn starting_a_run_draws_one_sprite_per_wall_box() {
 }
 
 #[test]
-fn the_tank_gets_its_sprite_attached_exactly_once() {
+fn the_tank_gets_its_picture_attached_once_and_it_turns_with_the_hull() {
     let mut app = app();
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 30);
 
     let mut query = app
         .world_mut()
-        .query_filtered::<&Sprite, (With<Tank>, With<Sprite>)>();
+        .query_filtered::<&Transform, With<HullArt>>();
     assert_eq!(
         query.iter(app.world()).count(),
         1,
-        "the tank should end up with one sprite and keep it"
+        "the tank should end up with one picture and keep it"
     );
+
+    let mut headings = app.world_mut().query::<&mut Heading>();
+    headings.single_mut(app.world_mut()).expect("one tank").0 = FRAC_PI_2;
+    step(&mut app, 1);
+    let front = query.single(app.world()).expect("one hull").rotation * Vec3::X;
+    assert!((front - Vec3::Y).length() < 1e-4, "facing {front}");
 }
 
 #[test]
@@ -237,7 +243,7 @@ fn the_tank_gets_one_barrel_and_it_points_where_the_turret_does() {
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
 
-    // Factories carry a barrel too — they shoot back — so "the tank's barrel" has
+    // Drones carry a barrel too, so "the tank's barrel" has
     // to be found by parentage rather than by being the only one on the field. A
     // barrel that is not a child of the tank would not travel with it anyway,
     // which is the thing actually worth asserting.

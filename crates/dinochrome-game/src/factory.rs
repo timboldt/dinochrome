@@ -14,29 +14,20 @@
 //! does not route through, which is what keeps a level winnable. Drones steer by
 //! [`NavGrid`], which counts a standing factory as wall.
 //!
-//! A factory does two things besides standing there and taking damage: it builds
-//! drones on a timer, and it shoots back at anything that gets close enough to be
-//! camping it.
-//!
-//! Both of those are limits rather than features. Unbounded production would let a
-//! player who ignored a factory come back to a maze full of drones, so a factory
-//! may only have so many of its own alive at once ([`LIVE_CAP`]); and a factory
-//! that could not defend itself would make parking outside its door the whole
-//! game, so it has a gun that reaches four cells and no further.
+//! A factory builds drones on a timer, and they are its only defence: it has no gun.
+//! It may only have so many alive at once ([`LIVE_CAP`]), because unbounded
+//! production would let a player who ignored a factory come back to a maze full of
+//! drones.
 
 use bevy::prelude::*;
 use dinochrome_core::armor::{self, Armor};
-use dinochrome_core::{
-    Aabb, Cell, FIXED_DT, drone as core_drone, los, turret as core_turret, weapon,
-};
+use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
 use crate::drone::{self, BuiltBy};
 use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
 use crate::palette;
-use crate::player::Tank;
 use crate::state::AppState;
-use crate::turret::{AimCommand, Traverse, Turret};
-use crate::weapon::{Faction, FireCommand, Muzzle, Weapon};
+use crate::weapon::Faction;
 
 /// Marks a drone factory, and holds its production line.
 #[derive(Component, Debug)]
@@ -68,24 +59,6 @@ const SPAWN_INTERVAL: f32 = 3.5;
 /// one. But it is not zero either, because retrying every tick would mean counting
 /// the live drones sixty times a second for nothing.
 const CAP_RETRY: f32 = 0.5;
-
-/// How far a factory can see to shoot, in pixels.
-///
-/// Its gun's full range, so it never declines a shot it could land — see
-/// [`weapon::WeaponParams::FACTORY`] for why that range is as short as it is.
-const DEFENCE_RANGE: f32 = weapon::WeaponParams::FACTORY.range;
-
-/// How far off the bearing a factory's gun may be and still fire, in radians.
-const AIM_TOLERANCE: f32 = 0.12;
-
-/// How far a factory's muzzle sits from its centre, in pixels.
-///
-/// Just clear of the building's faces, and short of the wall that may be only eight
-/// pixels beyond them.
-const FACTORY_MUZZLE: f32 = armor::HALF_SIZE + 2.0;
-
-/// How far from the centre its barrel starts being drawn, in pixels.
-const FACTORY_BREECH: f32 = armor::HALF_SIZE - 12.0;
 
 /// What is left of a factory's armor, and whether its core is still whole.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -120,12 +93,6 @@ pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
             },
             Faction::Hostile,
             FactoryArmor::default(),
-            Turret::default(),
-            Traverse(core_turret::TurretParams::FACTORY),
-            AimCommand::default(),
-            Weapon(weapon::Weapon::new(weapon::WeaponParams::FACTORY)),
-            Muzzle(FACTORY_MUZZLE),
-            FireCommand::default(),
             Transform::from_xyz(at.x, at.y, Z_FACTORY),
         ));
     }
@@ -190,48 +157,6 @@ pub fn build_drones(
     }
 }
 
-/// Every factory's gun, and where it is pointing.
-type Defences<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static Transform,
-        &'static Turret,
-        &'static mut AimCommand,
-        &'static mut FireCommand,
-    ),
-    (With<Factory>, Without<Tank>),
->;
-
-/// Points each factory's gun at the player, and fires it if the player is close
-/// enough to be worth the ammunition.
-pub fn aim_defences(
-    maze: Res<Maze>,
-    tanks: Query<&Transform, With<Tank>>,
-    mut factories: Defences,
-) {
-    let quarry = tanks.iter().next().map(|at| at.translation.truncate());
-
-    for (transform, turret, mut aim, mut fire) in &mut factories {
-        let at = transform.translation.truncate();
-        let Some(quarry) =
-            quarry.filter(|quarry| los::visible(&maze.grid, at, *quarry, DEFENCE_RANGE))
-        else {
-            // A turret with nothing asked of it holds its bearing, so a factory
-            // stays pointed where it last saw you. That is the warning that you
-            // are coming back into its arc.
-            aim.0 = Vec2::ZERO;
-            fire.0 = false;
-            continue;
-        };
-
-        let bearing = quarry - at;
-        aim.0 = bearing;
-        let off = core_turret::wrap_angle(bearing.to_angle() - turret.0);
-        fire.0 = off.abs() <= AIM_TOLERANCE;
-    }
-}
-
 /// The ground each standing factory takes up, for anything that has to drive around
 /// it.
 ///
@@ -279,8 +204,7 @@ pub fn destroy_dead_factories(
     }
 }
 
-/// Gives every factory the parts of its look that never change: the core, and the
-/// gun it defends itself with.
+/// Gives every factory the part of its look that never changes: the core.
 ///
 /// The factory itself has no sprite, only a [`Visibility`] for its parts to inherit,
 /// and not having one yet is what marks it as undrawn.
@@ -301,7 +225,6 @@ pub fn attach_factory_sprites(
                     ),
                     Transform::from_xyz(0.0, 0.0, Z_CORE),
                 ));
-                parts.spawn(crate::turret::rim_barrel(FACTORY_BREECH, FACTORY_MUZZLE));
             });
     }
 }

@@ -24,7 +24,7 @@
 //!
 //! Every gun and every target carries a [`Faction`], and a shell inherits its
 //! shooter's. A shell passes straight through anything on its own side, which is
-//! what lets a factory shoot over the drones it built and a drone fire down a
+//! what lets a drone fire past the others and down a
 //! corridor with two others in it. Walls make no such distinction — every shell
 //! stops on those.
 
@@ -49,7 +49,7 @@ pub enum Faction {
     /// The player's tank and everything it fires.
     #[default]
     Player,
-    /// Factories, drones, and everything they fire.
+    /// Factories, drones, and everything the drones fire.
     Hostile,
 }
 
@@ -121,7 +121,7 @@ pub fn clear_fire_input(mut shooters: Query<&mut FireCommand>) {
     }
 }
 
-/// Every gun on the field: the tank's, the drones', and the factories'.
+/// Every gun on the field: the tank's and the drones'.
 type Shooters<'w, 's> = Query<
     'w,
     's,

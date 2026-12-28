@@ -150,7 +150,7 @@ pub fn spawn(
         ),
         (
             Turret::default(),
-            Traverse(core_turret::TurretParams::TANK),
+            Traverse(core_turret::TurretParams::DRONE),
             AimCommand::default(),
             Weapon(weapon::Weapon::new(params.weapon)),
             Muzzle(DRONE_MUZZLE),

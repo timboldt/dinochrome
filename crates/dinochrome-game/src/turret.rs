@@ -1,7 +1,7 @@
 //! The tank's turret: aiming it, and drawing where it points.
 //!
 //! The angle lives on the tank entity, because everything that reads it — the
-//! gun, and in M3 a factory's line of sight — is asking about the tank rather
+//! gun, the drawing of it — is asking about the tank rather
 //! than about a sprite. The barrel is a child entity whose only job is to be
 //! rotated to match, so the simulation can run with no barrel at all.
 //!
@@ -11,7 +11,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use dinochrome_core::{FIXED_DT, hull, turret};
+use dinochrome_core::{FIXED_DT, turret};
 
 use crate::palette;
 use crate::player::Tank;
@@ -30,6 +30,18 @@ pub struct Traverse(pub turret::TurretParams);
 /// nothing asked of it holds its bearing.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
 pub struct AimCommand(pub Vec2);
+
+/// The player turning the turret by hand.
+///
+/// Only the tank has one. Everything else knows the direction it wants, and says so
+/// with an [`AimCommand`].
+#[derive(Component, Debug, Default)]
+pub struct TurnCommand {
+    /// How hard: 1 is full left, -1 full right.
+    pub turn: f32,
+    /// How far this turn has wound up.
+    hand: turret::HandTurn,
+}
 
 /// Marks the barrel sprite hanging off a turret.
 #[derive(Component)]
@@ -69,68 +81,50 @@ pub fn barrel_for(length: f32) -> impl Bundle {
     )
 }
 
-/// A stub of a barrel spanning from `inner` to `outer` pixels from the centre.
-///
-/// A factory's gun rides around the rim of the building. Drawn from the centre like
-/// the others, it would lie across the core the player is trying to shoot at.
-pub fn rim_barrel(inner: f32, outer: f32) -> impl Bundle {
-    let length = outer - inner;
-    (
-        Barrel,
-        Sprite::from_color(palette::HOSTILE_SHELL, Vec2::new(length, BARREL_WIDTH)),
-        // Anchors are in fractions of the sprite, from its middle. This one is off
-        // the end of it, so that the parent's centre is still what it turns about.
-        Anchor(Vec2::new(-0.5 - inner / length, 0.0)),
-        Transform::from_xyz(0.0, 0.0, Z_BARREL),
-    )
-}
-
-/// Samples the keyboard into each turret's aim command.
-///
-/// Arrow keys, as an absolute bearing rather than a rotate-left/rotate-right pair.
-/// It costs a little precision and buys the thing that matters: it is the same
-/// control as a gamepad's right stick, so M5 can add twin-stick support without
-/// a second control scheme to tune.
+/// Samples the left and right arrow keys into the tank's turn command.
 pub fn sample_aim_input(
     keys: Res<ButtonInput<KeyCode>>,
-    mut turrets: Query<&mut AimCommand, With<Tank>>,
+    mut turrets: Query<&mut TurnCommand, With<Tank>>,
 ) {
-    let mut raw = Vec2::ZERO;
-    if keys.pressed(KeyCode::ArrowUp) {
-        raw.y += 1.0;
-    }
-    if keys.pressed(KeyCode::ArrowDown) {
-        raw.y -= 1.0;
-    }
+    let mut turn = 0.0;
     if keys.pressed(KeyCode::ArrowLeft) {
-        raw.x -= 1.0;
+        turn += 1.0;
     }
     if keys.pressed(KeyCode::ArrowRight) {
-        raw.x += 1.0;
+        turn -= 1.0;
     }
-
-    // Only the direction is used, but clamping keeps the command in the same
-    // shape as the hull's so a gamepad can be fed into either.
-    let aim = hull::clamp_drive(raw);
     for mut command in &mut turrets {
-        command.0 = aim;
+        command.turn = turn;
     }
 }
 
 /// Clears every aim command, so a turret cannot keep slewing on stale input.
-pub fn clear_aim_input(mut turrets: Query<&mut AimCommand>) {
-    for mut command in &mut turrets {
+pub fn clear_aim_input(mut aims: Query<&mut AimCommand>, mut turns: Query<&mut TurnCommand>) {
+    for mut command in &mut aims {
         command.0 = Vec2::ZERO;
+    }
+    for mut command in &mut turns {
+        *command = TurnCommand::default();
     }
 }
 
-/// Swings every turret one tick toward what it has been asked to point at.
-pub fn slew_turrets(mut turrets: Query<(&mut Turret, &Traverse, &AimCommand)>) {
-    for (mut angle, params, command) in &mut turrets {
-        let Some(desired) = turret::aim_angle(command.0) else {
-            continue;
-        };
-        angle.0 = turret::step_angle(angle.0, desired, params.0, FIXED_DT);
+/// Swings every turret one tick toward what it has been asked to do.
+pub fn slew_turrets(
+    mut turrets: Query<(
+        &mut Turret,
+        &Traverse,
+        &AimCommand,
+        Option<&mut TurnCommand>,
+    )>,
+) {
+    for (mut angle, params, aim, by_hand) in &mut turrets {
+        if let Some(mut by_hand) = by_hand {
+            let turn = by_hand.turn;
+            angle.0 = by_hand.hand.step(angle.0, turn, params.0, FIXED_DT);
+        }
+        if let Some(desired) = turret::aim_angle(aim.0) {
+            angle.0 = turret::step_angle(angle.0, desired, params.0, FIXED_DT);
+        }
     }
 }
 

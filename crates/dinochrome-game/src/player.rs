@@ -11,8 +11,9 @@ use dinochrome_core::{FIXED_DT, collision, health, hull, turret, weapon};
 
 use crate::factory::{self, Factory};
 use crate::maze::Maze;
+use crate::palette;
 use crate::state::AppState;
-use crate::turret::{AimCommand, MUZZLE_OFFSET, Traverse, Turret};
+use crate::turret::{AimCommand, MUZZLE_OFFSET, Traverse, TurnCommand, Turret};
 use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
 
 /// Marks the player-controlled tank.
@@ -26,6 +27,15 @@ pub struct Velocity(pub Vec2);
 /// The drive direction the player is asking for, magnitude 0..=1.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
 pub struct DriveCommand(pub Vec2);
+
+/// Which way the tank's front faces.
+///
+/// It follows the driving and never holds it up: the hull goes where it is told at
+/// once, and turns to match on the way.
+///
+/// In radians counter-clockwise from +X, like a turret's.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct Heading(pub f32);
 
 /// Hull tuning for this entity.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -42,10 +52,8 @@ pub struct GridCollider(pub f32);
 /// enough that the corner rounding in `collision::slide` can save you.
 const TANK_RADIUS: f32 = 20.0;
 
-/// Size of the placeholder tank sprite, in pixels.
-///
-/// Square and matched to the collider, so what you see is what collides.
-const TANK_SIZE: Vec2 = Vec2::splat(TANK_RADIUS * 2.0);
+/// Size of each of the tracks drawn along the tank's sides, in pixels.
+const TRACK_SIZE: Vec2 = Vec2::new(32.0, 6.0);
 
 /// The tank's hit points.
 ///
@@ -68,9 +76,13 @@ pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
         GridCollider(TANK_RADIUS),
         // The turret starts pointing where the hull does, which is +X because
         // nothing has told it otherwise yet.
-        Turret::default(),
-        Traverse(turret::TurretParams::TANK),
-        AimCommand::default(),
+        Heading::default(),
+        (
+            Turret::default(),
+            Traverse(turret::TurretParams::TANK),
+            AimCommand::default(),
+            TurnCommand::default(),
+        ),
         Weapon(weapon::Weapon::new(weapon::WeaponParams::TANK)),
         Muzzle(MUZZLE_OFFSET),
         FireCommand::default(),
@@ -142,6 +154,21 @@ pub fn clear_drive_input(mut tanks: Query<&mut DriveCommand>) {
     }
 }
 
+/// Everything [`move_hulls`] drives. Only the tank has a [`Heading`].
+type Hulls<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Transform,
+        &'static mut Velocity,
+        &'static DriveCommand,
+        &'static Hull,
+        &'static GridCollider,
+        Option<&'static mut Heading>,
+    ),
+    Without<Factory>,
+>;
+
 /// Advances every driven hull by one simulation tick.
 ///
 /// The tank and every drone go through this, and nothing here knows which is
@@ -152,22 +179,9 @@ pub fn clear_drive_input(mut tanks: Query<&mut DriveCommand>) {
 /// Factories are buildings the maze grid knows nothing about, so they come in
 /// separately — the `Without<Factory>` is what proves to Bevy that this
 /// `&mut Transform` and the factories' `&Transform` can never be the same entity.
-pub fn move_hulls(
-    maze: Res<Maze>,
-    factories: Query<&Transform, With<Factory>>,
-    mut hulls: Query<
-        (
-            &mut Transform,
-            &mut Velocity,
-            &DriveCommand,
-            &Hull,
-            &GridCollider,
-        ),
-        Without<Factory>,
-    >,
-) {
+pub fn move_hulls(maze: Res<Maze>, factories: Query<&Transform, With<Factory>>, mut hulls: Hulls) {
     let buildings = factory::footprints(&factories);
-    for (mut transform, mut velocity, command, params, collider) in &mut hulls {
+    for (mut transform, mut velocity, command, params, collider, heading) in &mut hulls {
         velocity.0 = hull::step_velocity(velocity.0, command.0, params.0, FIXED_DT);
 
         let from = transform.translation.truncate();
@@ -190,23 +204,76 @@ pub fn move_hulls(
         if moved.blocked.y {
             velocity.y = 0.0;
         }
+
+        if let Some(mut heading) = heading {
+            // Sliding along a wall, the hull faces along the wall. Pushed straight
+            // at one it has no travel to face, so it faces what it is pushing at.
+            let sliding = Vec2::select(moved.blocked, Vec2::ZERO, command.0);
+            let travel = if sliding == Vec2::ZERO {
+                command.0
+            } else {
+                sliding
+            };
+            heading.0 = hull::step_heading(heading.0, travel, FIXED_DT);
+        }
     }
 }
 
-/// Gives every tank its placeholder sprite, and the barrel that hangs off it.
+/// Marks the parts of the tank's picture that turn with its hull.
+#[derive(Component)]
+pub struct HullArt;
+
+/// Gives every tank its picture: a hull with a front, and a barrel.
 ///
 /// This lives in the presentation layer rather than in [`spawn_tank`] so the
 /// simulation can be stepped headlessly, with no renderer and no image assets.
-/// Both sprites are attached together because both are keyed off the hull not
-/// having one yet — split in two, whichever ran second would run every frame.
+///
+/// The hull is a child so that it can turn without turning the tank entity, whose
+/// barrel shows a bearing of its own. The parts all fit inside the tank's round
+/// collider, give or take a pixel, so what you see is still what collides.
 pub fn attach_tank_sprite(
     mut commands: Commands,
-    tanks: Query<Entity, (With<Tank>, Without<Sprite>)>,
+    tanks: Query<Entity, (With<Tank>, Without<Visibility>)>,
 ) {
+    let part = |color, size: Vec2, at: Vec2| {
+        (
+            Sprite::from_color(color, size),
+            Transform::from_xyz(at.x, at.y, 0.0),
+        )
+    };
     for entity in &tanks {
         commands.entity(entity).insert((
-            Sprite::from_color(crate::palette::TANK, TANK_SIZE),
-            children![crate::turret::barrel()],
+            Visibility::default(),
+            children![
+                (
+                    HullArt,
+                    Transform::default(),
+                    Visibility::default(),
+                    children![
+                        part(palette::TANK, Vec2::new(28.0, 16.0), Vec2::ZERO),
+                        part(palette::TANK_TRACK, TRACK_SIZE, Vec2::new(0.0, 11.0)),
+                        part(palette::TANK_TRACK, TRACK_SIZE, Vec2::new(0.0, -11.0)),
+                        part(
+                            palette::TANK_NOSE,
+                            Vec2::new(5.0, 16.0),
+                            Vec2::new(16.0, 0.0)
+                        ),
+                    ],
+                ),
+                crate::turret::barrel(),
+            ],
         ));
+    }
+}
+
+/// Turns the tank's picture to face the way its hull does.
+pub fn sync_hull_art(
+    tanks: Query<&Heading>,
+    mut art: Query<(&ChildOf, &mut Transform), With<HullArt>>,
+) {
+    for (parent, mut transform) in &mut art {
+        if let Ok(heading) = tanks.get(parent.parent()) {
+            transform.rotation = Quat::from_rotation_z(heading.0);
+        }
     }
 }

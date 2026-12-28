@@ -6,10 +6,9 @@ A top-down 2D tank game in Rust and [Bevy](https://bevy.org). You command a lone
 hover tank in a large procedurally generated maze, hunting down the drone
 factories hidden in it.
 
-**Status: step 1b of the plan (mazes without stray posts).** A procedurally generated maze, a tank that drives around
+**Status: step 1c of the plan (a tank with a front).** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
-gun. Scattered through the maze are factories that build drones and shoot at
-anything that gets close. Shoot a hole through a factory's armor and hit the core to
+gun. Scattered through the maze are factories that build drones. Shoot a hole through a factory's armor and hit the core to
 destroy it. Destroy every factory and the sector is clear; lose all
 your armor and the run is over. See [`plan.md`](plan.md) for what comes next.
 
@@ -38,15 +37,14 @@ original where the 1982 version was working around hardware limits.
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` | Drive the hull |
-| Arrow keys | Aim the turret |
+| `Left` `Right` | Turn the turret (tap to nudge, hold to swing) |
 | `Space` | Fire (hold; the gun's cooldown is the rate limit) |
 | `Enter` / `Space` | Start (from the menu), or leave an end screen |
 | `Esc` | Pause / resume |
 | `Q` | Abandon the run (while paused) |
 
-The arrow keys aim at an absolute bearing rather than rotating the turret left and
-right, which is the same control as a gamepad's right stick — so twin-stick support
-in M5 is a binding rather than a second control scheme.
+The hull swings round to face the way it is driving, and backs up rather than
+spinning when it reverses. The turret keeps its own bearing while the hull turns.
 
 ## Building
 
