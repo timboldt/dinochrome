@@ -66,7 +66,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
         overlay_root(palette::VOID),
         children![
             heading("DINOCHROME", palette::AMBER),
-            line("Dinochrome Brigade — armour command", palette::PHOSPHOR_DIM),
+            line("Dinochrome Brigade: armour command", palette::PHOSPHOR_DIM),
             line("Press ENTER or SPACE to deploy", palette::PHOSPHOR),
             line(
                 "Destroy every drone factory in the sector",
@@ -77,7 +77,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
                 palette::PHOSPHOR,
             ),
             line(
-                "WASD to drive · MOUSE or LEFT/RIGHT to aim · CLICK or SPACE to fire · ESC to pause",
+                "WASD to drive / MOUSE or LEFT/RIGHT to aim / CLICK or SPACE to fire / ESC to pause",
                 palette::PHOSPHOR_DIM,
             ),
         ],
@@ -90,7 +90,7 @@ pub fn spawn_pause_overlay(mut commands: Commands) {
         overlay_root(palette::SCRIM),
         children![
             heading("HOLDING", palette::AMBER),
-            line("ESC to resume · Q to abandon the sortie", palette::PHOSPHOR),
+            line("ESC to resume / Q to abandon the sortie", palette::PHOSPHOR),
         ],
     ));
 }
@@ -121,14 +121,14 @@ pub fn spawn_level_complete_overlay(mut commands: Commands, run: Res<Run>) {
             line(commendation(&report), palette::PHOSPHOR),
             line(
                 &format!(
-                    "Drones destroyed {} · Longest chain {} · Tanks lost {}",
+                    "Drones destroyed {} / Longest chain {} / Tanks lost {}",
                     report.drones, report.longest_chain, report.tanks_lost
                 ),
                 palette::PHOSPHOR,
             ),
             line(
                 &format!(
-                    "Sector score {} · Total {}",
+                    "Sector score {} / Total {}",
                     report.points,
                     run.tally.total()
                 ),
@@ -158,7 +158,7 @@ pub fn spawn_game_over_overlay(mut commands: Commands, run: Res<Run>) {
             ),
             line(
                 &format!(
-                    "Reached sector {} · Final score {}",
+                    "Reached sector {} / Final score {}",
                     run.level,
                     run.tally.total()
                 ),

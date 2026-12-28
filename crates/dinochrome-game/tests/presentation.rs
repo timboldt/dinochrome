@@ -507,6 +507,32 @@ fn the_tank_flashes_when_it_is_hurt_and_then_looks_as_it_did() {
 }
 
 #[test]
+fn every_screen_sticks_to_characters_the_font_has() {
+    // The built-in font draws anything much beyond ASCII as an empty box.
+    let mut app = app();
+    for screen in [
+        AppState::MainMenu,
+        AppState::Playing,
+        AppState::Paused,
+        AppState::Playing,
+        AppState::LevelComplete,
+        AppState::GameOver,
+    ] {
+        if state(&app) != screen {
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(screen);
+            step(&mut app, 2);
+        }
+        let mut texts = app.world_mut().query::<&Text>();
+        assert!(texts.iter(app.world()).count() > 0, "{screen:?} is blank");
+        for text in texts.iter(app.world()) {
+            assert!(text.is_ascii(), "{screen:?} says {:?}", text.0);
+        }
+    }
+}
+
+#[test]
 fn a_shell_is_drawn_on_the_frame_it_is_fired() {
     let mut app = app();
     tap(&mut app, KeyCode::Enter);
