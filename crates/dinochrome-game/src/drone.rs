@@ -47,6 +47,7 @@ use dinochrome_core::{
 use crate::blast;
 use crate::factory::{self, Factory};
 use crate::maze::{Maze, NavGrid, SimRandom};
+use crate::mine;
 use crate::palette;
 use crate::player::{DriveCommand, Fuel, GridCollider, Hull, Tank, Velocity};
 use crate::run::Run;
@@ -216,6 +217,9 @@ pub fn spawn(
     }
     if params.weave > 0.0 {
         drone.insert(Charge::default());
+    }
+    if kind == DroneKind::Sapper {
+        drone.insert(mine::Layer::default());
     }
     if params.pursuit == Pursuit::Path {
         drone.insert(Plan {
@@ -677,6 +681,15 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
             vec![
                 bar(26.0, 28.0, -5.0, 0.0, 0.0),
                 bar(7.0, 40.0, 13.0, 0.0, 0.0),
+            ],
+        ),
+        // Two rails and a crossbar.
+        DroneKind::Sapper => (
+            palette::DRONE_SAPPER,
+            vec![
+                bar(26.0, 7.0, 0.0, 9.5, 0.0),
+                bar(26.0, 7.0, 0.0, -9.5, 0.0),
+                bar(10.0, 16.0, 0.0, 0.0, 0.0),
             ],
         ),
         // An eight-pointed star.

@@ -5,6 +5,8 @@
 //! three times, and so on up to a limit. So the best way to score is to set off a
 //! crowd rather than to pick it off.
 
+use crate::mine;
+
 /// What destroying a factory is worth.
 pub const FACTORY_POINTS: u32 = 500;
 
@@ -47,6 +49,11 @@ impl Tally {
     /// Scores a factory.
     pub fn factory(&mut self) {
         self.kill(FACTORY_POINTS);
+    }
+
+    /// Scores a mine.
+    pub fn mine(&mut self) {
+        self.kill(mine::POINTS);
     }
 
     fn kill(&mut self, points: u32) {

@@ -34,6 +34,7 @@ use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
+use dinochrome_game::mine;
 use dinochrome_game::palette;
 use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
 use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
@@ -354,6 +355,40 @@ fn the_mouse_points_into_the_world_and_only_takes_over_when_moved() {
     move_mouse(&mut app, size / 2.0 + Vec2::new(230.0, -100.0));
     step(&mut app, 2);
     assert!(app.world().resource::<Pointer>().in_use());
+}
+
+#[test]
+fn mines_blink_now_and_then_and_not_together() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let at = Vec2::splat(-500.0);
+    let mines: Vec<Entity> = (0..4)
+        .map(|_| mine::spawn(&mut app.world_mut().commands(), at))
+        .collect();
+    app.world_mut().flush();
+    step(&mut app, 2);
+    assert!(
+        mines
+            .iter()
+            .all(|mine| app.world().get::<Sprite>(*mine).is_some())
+    );
+    let mut blinked = [false; 4];
+    // A little over one round.
+    for _ in 0..130 {
+        step(&mut app, 1);
+        let mut lights = app.world_mut().query::<(&mine::Light, &Visibility)>();
+        let lit: Vec<bool> = lights
+            .iter(app.world())
+            .map(|(_, shown)| *shown != Visibility::Hidden)
+            .collect();
+        assert_eq!(lit.len(), 4);
+        assert!(lit.iter().filter(|lit| **lit).count() <= 1, "together");
+        for (blinked, lit) in blinked.iter_mut().zip(lit) {
+            *blinked |= lit;
+        }
+    }
+    assert_eq!(blinked, [true; 4]);
 }
 
 #[test]

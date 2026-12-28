@@ -23,8 +23,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
 | Step 5: a full campaign | Started: only faster drones remain |
-| Step 5b: a bigger drone roster | Started: the sapper remains |
-| Steps 6 and 7 below | Not started |
+| Step 5b: a bigger drone roster | Done |
+| Steps 5c, 6 and 7 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
 
@@ -168,13 +168,13 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor, but the smaller ones cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** as now. Drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
-7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine blinks, goes off when the tank drives over it, and can be shot or set off by any other explosion, so it feeds chain reactions. Drones do not set mines off. There is a limit on how many mines are out at once, and none is laid right beside the tank.
+7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine is dark and blinks only now and then. It goes off when the tank drives over it, and can be shot or set off by any other explosion. Drones do not set mines off. It lays them just too far apart to set each other off, and none right beside the tank. A mine stays until something sets it off. Sappers stop laying at 300, to keep the game running smoothly.
 8. **Assassin:** as now. Always finds a route to the player.
 
 Build it in three PRs:
 - **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion became settings of each kind. (Done)
 - **Powderkeg.** (Done)
-- **Sapper.**
+- **Sapper.** (Done)
 
 Saved for later, if these leave a gap:
 - **Warden:** circles its factory, and chases the player only when they come close.
@@ -184,6 +184,11 @@ Saved for later, if these leave a gap:
 Dropped: the **Mender**, a drone that repaired factories. Armor already regrows and a factory already speeds up when hit, so it would have added little.
 
 - **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mine goes off once, under the tank or in another explosion, and there are never more than the limit; no kind gets stuck in a maze.
+
+### 5c. A gallery of enemies
+A screen reached from the main menu that shows every kind of drone, with its name, what it does, what it is worth and the level it first appears on. Mines and factories get an entry too. It uses the same pictures as the game, so it can never be out of date.
+
+- **Tests:** every kind of drone is on it; it opens from the menu and goes back there.
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.

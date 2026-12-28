@@ -8,6 +8,7 @@ use crate::blast::{Blast, Inferno};
 use crate::drone::Drone;
 use crate::factory::Factory;
 use crate::maze::MazeConfig;
+use crate::mine::Mine;
 use crate::player::Tank;
 use crate::weapon::Shell;
 
@@ -80,6 +81,7 @@ type OnTheField = Or<(
     With<Tank>,
     With<Factory>,
     With<Drone>,
+    With<Mine>,
     With<Shell>,
     With<Blast>,
     With<Inferno>,

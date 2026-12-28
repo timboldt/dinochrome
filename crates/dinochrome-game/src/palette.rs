@@ -80,6 +80,15 @@ pub const DRONE_BULWARK: Color = Color::srgb(0.62, 0.36, 0.60);
 /// is a danger.
 pub const DRONE_POWDERKEG: Color = Color::srgb(0.42, 0.66, 1.0);
 
+/// A sapper.
+pub const DRONE_SAPPER: Color = Color::srgb(0.74, 0.54, 0.30);
+
+/// A mine: the colour of what laid it, but so dark that it is easily missed.
+pub const MINE: Color = Color::srgb(0.20, 0.15, 0.09);
+
+/// The light on a mine.
+pub const MINE_LIGHT: Color = Color::srgb(0.75, 0.20, 0.16);
+
 /// A lancer.
 pub const DRONE_LANCER: Color = Color::srgb(0.90, 0.36, 0.24);
 

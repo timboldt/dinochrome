@@ -73,6 +73,15 @@ impl BlastParams {
         force: 200,
     };
 
+    /// A mine going off.
+    pub const MINE: Self = Self {
+        reach: 64.0,
+        damage: 30,
+        secondary: None,
+        cracks_core: true,
+        force: 60,
+    };
+
     /// The player's tank going up.
     pub const TANK: Self = Self {
         reach: 72.0,
