@@ -103,11 +103,11 @@ impl Plugin for SimPlugin {
             // One tick, in a fixed order, so the simulation is reproducible rather
             // than merely correct.
             //
-            // The shape of it is: the drones decide what they want, then everything moves, then everything shoots, then the
-            // dead are counted. Shells move before the guns fire, so a shell spends
-            // its first tick sitting at the muzzle where the player can see it
-            // leave. The reaping comes after the shells have landed, so a factory
-            // destroyed this tick is gone this tick.
+            // The shape of it is: the drones decide what they want, then everything
+            // moves, then everything shoots, then the dead are counted. Shells move
+            // before the guns fire, so a shell spends its first tick sitting at the
+            // muzzle where the player can see it leave. The reaping comes after the
+            // shells have landed, so a factory destroyed this tick is gone this tick.
             //
             // A tank that dies on the same tick as the last factory has cleared the
             // sector: the win is checked last and gets the final word.
@@ -119,6 +119,7 @@ impl Plugin for SimPlugin {
                     turret::slew_turrets,
                     weapon::move_shells,
                     weapon::fire_weapons,
+                    factory::regrow_armor,
                     factory::build_drones,
                     drone::destroy_dead_drones,
                     player::end_run_when_the_tank_dies,

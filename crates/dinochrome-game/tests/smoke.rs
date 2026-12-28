@@ -806,6 +806,39 @@ fn a_shell_takes_a_bite_out_of_a_factory_without_flattening_it() {
 }
 
 #[test]
+fn a_damaged_factory_heals_and_builds_faster_until_it_calms_down() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let whole = armor_chips(&mut app);
+    let interval = |app: &mut App| {
+        let mut query = app.world_mut().query::<&Factory>();
+        query
+            .single(app.world())
+            .expect("one factory")
+            .line
+            .interval()
+    };
+    let calm = interval(&mut app);
+
+    take_aim_at(&mut app, factory);
+    press(&mut app, KeyCode::Space);
+    step(&mut app, 1);
+    release(&mut app, KeyCode::Space);
+    step(&mut app, 5);
+    assert!(armor_chips(&mut app) < whole);
+    assert_eq!(interval(&mut app), calm / 2.0);
+
+    // Half a minute alone is enough for both.
+    step(&mut app, 1800);
+    assert_eq!(armor_chips(&mut app), whole);
+    assert_eq!(interval(&mut app), calm);
+}
+
+#[test]
 fn firing_with_the_muzzle_against_a_factory_does_not_skip_any_armor() {
     // Pressed right up against the building the barrel is longer than the gap, so
     // the muzzle is inside the armor. The shell still has to start at the surface:
@@ -846,7 +879,11 @@ fn a_factory_is_closed_to_drones_until_it_is_destroyed() {
 
 #[test]
 fn clearing_every_factory_ends_the_level_and_nothing_less_does() {
-    let mut app = headless_app(arena_with_factories(2));
+    // Level zero, so that no drone can wander into the line of fire.
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(2)
+    });
     start_playing(&mut app);
     let factories = factory_centers(&mut app);
     assert_eq!(factories.len(), 2);
@@ -1191,6 +1228,28 @@ fn a_factory_stops_building_at_its_cap_and_stays_there() {
         );
     }
     assert_eq!(peak, LIVE_CAP, "production never reached the cap");
+}
+
+#[test]
+fn a_factory_already_at_its_cap_still_panics() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    step(&mut app, 1500);
+    assert_eq!(count::<Drone>(&mut app), LIVE_CAP, "at the cap");
+
+    let mut query = app.world_mut().query::<&mut Factory>();
+    let mut factory = query.single_mut(app.world_mut()).expect("one factory");
+    factory.line.hit();
+    factory.line.hit();
+    let room = factory.line.extra_room();
+    step(&mut app, 60);
+    assert!(count::<Drone>(&mut app) > LIVE_CAP, "no sign of panic");
+
+    // Then no more than the extra, even once it has long since calmed down.
+    step(&mut app, 1800);
+    let live = count::<Drone>(&mut app);
+    assert!(live > LIVE_CAP && live <= LIVE_CAP + room, "{live} drones");
 }
 
 #[test]

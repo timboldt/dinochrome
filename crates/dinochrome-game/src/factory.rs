@@ -20,20 +20,22 @@
 //! drones.
 
 use bevy::prelude::*;
-use dinochrome_core::armor::{self, Armor};
+use dinochrome_core::armor::{self, Armor, Regrowth};
+use dinochrome_core::production::Production;
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
 use crate::drone::{self, BuiltBy};
 use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
 use crate::palette;
+use crate::player::GridCollider;
 use crate::state::AppState;
-use crate::weapon::Faction;
+use crate::weapon::{Faction, Shell};
 
 /// Marks a drone factory, and holds its production line.
 #[derive(Component, Debug)]
 pub struct Factory {
-    /// Seconds until the next drone rolls out.
-    pub countdown: f32,
+    /// When the next one rolls out.
+    pub line: Production,
     /// How many this factory has built since the level started.
     ///
     /// Not a limit — it only ever goes up. It is the serial number that staggers
@@ -41,16 +43,15 @@ pub struct Factory {
     pub built: u32,
 }
 
-/// How many of its own drones a factory may have alive at once.
+/// How many of its own drones a factory may have alive at once, when it is calm.
+///
+/// One that is being shot at gets some [extra room](Production::extra_room).
 ///
 /// The answer to camping from the other direction. A player who parks somewhere
 /// safe and farms a factory should run out of things to shoot, not be buried; six
 /// is enough to make a factory's neighbourhood genuinely dangerous and few enough
 /// that clearing it out stays possible.
 pub const LIVE_CAP: usize = 6;
-
-/// Seconds between drones, when there is room for another.
-const SPAWN_INTERVAL: f32 = 3.5;
 
 /// Seconds before a factory at its cap tries again.
 ///
@@ -63,6 +64,10 @@ const CAP_RETRY: f32 = 0.5;
 /// What is left of a factory's armor, and whether its core is still whole.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
 pub struct FactoryArmor(pub Armor);
+
+/// How far along a factory's armor is in growing back.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct Healing(pub Regrowth);
 
 /// Marks a factory's core sprite: the bright middle you aim at.
 #[derive(Component)]
@@ -88,11 +93,12 @@ pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
         let at = maze.grid.cell_center(cell);
         commands.spawn((
             Factory {
-                countdown: SPAWN_INTERVAL,
+                line: Production::new(),
                 built: 0,
             },
             Faction::Hostile,
             FactoryArmor::default(),
+            Healing::default(),
             Transform::from_xyz(at.x, at.y, Z_FACTORY),
         ));
     }
@@ -112,8 +118,7 @@ pub fn build_drones(
     built: Query<&BuiltBy>,
 ) {
     for (entity, transform, mut factory) in &mut factories {
-        factory.countdown -= FIXED_DT;
-        if factory.countdown > 0.0 {
+        if !factory.line.tick(FIXED_DT) {
             continue;
         }
 
@@ -123,8 +128,8 @@ pub fn build_drones(
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
         let live = built.iter().filter(|by| by.0 == entity).count();
-        if live >= LIVE_CAP {
-            factory.countdown = CAP_RETRY;
+        if live >= LIVE_CAP + factory.line.extra_room() {
+            factory.line.hold(CAP_RETRY);
             continue;
         }
 
@@ -135,13 +140,13 @@ pub fn build_drones(
             // A factory with no open cell beside it cannot ship, and never will —
             // but maze generation refuses to place one anywhere that could be
             // walled in, so this is a belt-and-braces case rather than a real one.
-            factory.countdown = SPAWN_INTERVAL;
+            factory.line.restart();
             continue;
         };
 
         let Some(kind) = core_drone::kind_at(config.level, rng.unit()) else {
             // Level zero builds nothing.
-            factory.countdown = SPAWN_INTERVAL;
+            factory.line.restart();
             continue;
         };
         drone::spawn(
@@ -153,7 +158,32 @@ pub fn build_drones(
             factory.built,
         );
         factory.built += 1;
-        factory.countdown = SPAWN_INTERVAL;
+        factory.line.restart();
+    }
+}
+
+/// Grows every factory's armor back, a little at a time.
+///
+/// Never on top of a shell, which would swallow a shot already on its way down the
+/// hole. The tank and the drones need no such care: they cannot get inside a
+/// building's footprint.
+pub fn regrow_armor(
+    mut factories: Query<(&Transform, &mut FactoryArmor, &mut Healing)>,
+    shells: Query<(&Transform, &GridCollider), With<Shell>>,
+) {
+    for (transform, mut armor, mut healing) in &mut factories {
+        let at = transform.translation.truncate();
+        let blocked = |space: Aabb| {
+            shells.iter().any(|(shell, radius)| {
+                let local = shell.translation.truncate() - at;
+                space.nearest(local).distance(local) < radius.0
+            })
+        };
+        // Armor is redrawn when it changes, so it must not look changed when it
+        // has not.
+        if healing.tick(&mut armor.bypass_change_detection().0, FIXED_DT, blocked) {
+            armor.set_changed();
+        }
     }
 }
 

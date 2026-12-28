@@ -6,6 +6,9 @@
 //! finishes the building. Good shooting is therefore measurably quicker than
 //! merely plentiful shooting, with no number anywhere saying so.
 //!
+//! Armor heals. Chips come back a layer at a time from the chamber outward (see
+//! [`Regrowth`]), so a hole has to be finished rather than come back to.
+//!
 //! Chips are solved for exactly, with the same ray-against-box test the maze's
 //! walls use, so there is no shell speed at which one skips through armor.
 //!
@@ -45,6 +48,21 @@ pub const CORE_RADIUS: f32 = 6.0;
 /// comfortably wider than a shell or the next one could not follow the first in.
 const BITE_RADIUS: f32 = 10.0;
 
+/// How long armor takes to grow back by at least one layer, in seconds.
+const LAYER_TIME: f32 = 4.0;
+
+/// How many turns the chips take at growing back.
+///
+/// A whole layer appearing at once would look mechanical. In turns, a hole fills in
+/// raggedly.
+const TURNS: i32 = 16;
+
+/// How long a hit stops armor growing, in seconds.
+///
+/// One chip in a narrow hole is enough to stop a shell. Without this, armor growing
+/// between two well-aimed shots could undo the first of them.
+const HIT_PAUSE: f32 = 1.5;
+
 /// What a shell ran into.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Struck {
@@ -81,10 +99,9 @@ impl Armor {
     /// An undamaged factory.
     pub fn new() -> Self {
         let mut rows = [0; SPAN as usize];
-        let solid = THICKNESS..SPAN - THICKNESS;
         for y in 0..SPAN {
             for x in 0..SPAN {
-                if !(solid.contains(&x) && solid.contains(&y)) {
+                if !is_chamber(IVec2::new(x, y)) {
                     rows[y as usize] |= 1 << x;
                 }
             }
@@ -180,6 +197,33 @@ impl Armor {
         }
     }
 
+    /// Grows back the missing chips whose `turn` it is. Returns whether any did.
+    ///
+    /// A chip needs the one behind it, on the chamber's side, to grow from; the
+    /// innermost layer needs nothing. It waits for another turn if `blocked` says
+    /// something is in its space, given in local coordinates.
+    fn regrow(&mut self, turn: i32, blocked: impl Fn(Aabb) -> bool) -> bool {
+        if self.is_destroyed() {
+            return false;
+        }
+        let before = self.rows;
+        for y in 0..SPAN {
+            for x in 0..SPAN {
+                let chip = IVec2::new(x, y);
+                // Any fixed scramble will do.
+                if (3 * x * x + 5 * x * y + 7 * y) % TURNS != turn || self.has_chip(chip) {
+                    continue;
+                }
+                let inward = chamber_side(chip);
+                let rooted = is_chamber(inward) || self.has_chip(inward);
+                if !is_chamber(chip) && rooted && !blocked(chip_box(chip)) {
+                    self.rows[y as usize] |= 1 << x;
+                }
+            }
+        }
+        self.rows != before
+    }
+
     /// The armor that is left, as horizontal strips, for drawing.
     ///
     /// Undamaged armor is a few dozen of these against several hundred chips.
@@ -206,6 +250,49 @@ impl Armor {
     }
 }
 
+/// What makes one factory's armor grow back over time.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Regrowth {
+    /// Seconds since the last turn. Negative while a hit is holding it up.
+    waited: f32,
+    /// Whose turn is next.
+    turn: i32,
+}
+
+impl Regrowth {
+    /// Stops the armor growing for a moment, because it has been hit.
+    pub fn interrupt(&mut self) {
+        self.waited = -HIT_PAUSE;
+    }
+
+    /// Advances by one tick. Returns whether any armor came back.
+    ///
+    /// `blocked` says whether something is in the way of a chip, given the space it
+    /// would fill in local coordinates.
+    pub fn tick(&mut self, armor: &mut Armor, dt: f32, blocked: impl Fn(Aabb) -> bool) -> bool {
+        self.waited += dt;
+        if self.waited < LAYER_TIME / TURNS as f32 {
+            return false;
+        }
+        self.waited = 0.0;
+        let turn = self.turn;
+        self.turn = (turn + 1) % TURNS;
+        armor.regrow(turn, blocked)
+    }
+}
+
+/// Whether a column and row is in the hollow middle, where no chip belongs.
+fn is_chamber(chip: IVec2) -> bool {
+    let solid = THICKNESS..SPAN - THICKNESS;
+    solid.contains(&chip.x) && solid.contains(&chip.y)
+}
+
+/// The neighbour of a chip that is one layer nearer the chamber.
+fn chamber_side(chip: IVec2) -> IVec2 {
+    let nearest = chip.clamp(IVec2::splat(THICKNESS), IVec2::splat(SPAN - THICKNESS - 1));
+    chip + (nearest - chip).signum()
+}
+
 /// The column and row of the chip covering a local position. May be off the building.
 fn chip_at(local: Vec2) -> IVec2 {
     ((local + HALF_SIZE) / CHIP_SIZE).floor().as_ivec2()
@@ -223,6 +310,8 @@ fn chip_box(chip: IVec2) -> Aabb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FIXED_DT;
+    use crate::weapon::WeaponParams;
 
     /// A shell's radius, as the game sets it.
     const R: f32 = 4.0;
@@ -331,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn every_hit_on_armor_removes_some_and_none_ever_comes_back() {
+    fn every_hit_on_armor_removes_some_and_puts_none_back() {
         let mut armor = Armor::new();
         for (index, bearing) in bearings().cycle().take(300).enumerate() {
             let before = armor.clone();
@@ -357,6 +446,102 @@ mod tests {
         // Far enough to be inside the chamber, and short of the core.
         let into = Vec2::new(-(150.0 - CORE_RADIUS - R - 1.0), 0.0);
         assert_eq!(armor.contact(Vec2::new(150.0, 0.0), into, R), None);
+    }
+
+    /// Lets armor grow for `seconds` with nothing in its way.
+    fn heal(armor: &mut Armor, regrowth: &mut Regrowth, seconds: f32) {
+        for _ in 0..(seconds / FIXED_DT).round() as u32 {
+            regrowth.tick(armor, FIXED_DT, |_| false);
+        }
+    }
+
+    #[test]
+    fn stripped_armor_grows_back_to_exactly_its_original_shape() {
+        let mut armor = Armor::new();
+        armor.rows = [0; SPAN as usize];
+        let mut regrowth = Regrowth::default();
+        heal(&mut armor, &mut regrowth, LAYER_TIME * 2.0);
+        assert_ne!(
+            armor,
+            Armor::new(),
+            "all of it in a few seconds is too fast"
+        );
+        // One layer per round of turns is the slowest it can go.
+        heal(
+            &mut armor,
+            &mut regrowth,
+            LAYER_TIME * (THICKNESS + 1) as f32,
+        );
+        assert_eq!(armor, Armor::new());
+        heal(&mut armor, &mut regrowth, 60.0);
+        assert_eq!(armor, Armor::new(), "and it stops there");
+    }
+
+    #[test]
+    fn armor_grows_from_the_chamber_outward() {
+        let mut armor = Armor::new();
+        armor.rows = [0; SPAN as usize];
+        let mut regrowth = Regrowth::default();
+        for _ in 0..3000 {
+            let before = armor.clone();
+            regrowth.tick(&mut armor, FIXED_DT, |_| false);
+            for y in 0..SPAN {
+                for x in 0..SPAN {
+                    let chip = IVec2::new(x, y);
+                    if armor.has_chip(chip) && !before.has_chip(chip) {
+                        let inward = chamber_side(chip);
+                        assert!(is_chamber(inward) || armor.has_chip(inward), "{chip}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn armor_does_not_grow_into_something_in_its_way() {
+        let mut armor = Armor::new();
+        fire(&mut armor, Vec2::new(150.0, 0.0), Vec2::ZERO);
+        let hole = armor.clone();
+        let mut regrowth = Regrowth::default();
+        for _ in 0..3000 {
+            regrowth.tick(&mut armor, FIXED_DT, |space| space.center().x > 0.0);
+        }
+        assert_eq!(armor, hole);
+    }
+
+    #[test]
+    fn steady_aimed_fire_beats_regrowth_whenever_it_starts() {
+        let cooldown = (WeaponParams::TANK.cooldown / FIXED_DT).ceil() as u32 + 1;
+        for bearing in bearings() {
+            for start in 0..TURNS {
+                let mut armor = Armor::new();
+                let mut regrowth = Regrowth {
+                    waited: 0.0,
+                    turn: start,
+                };
+                let mut shots = 0;
+                while !armor.is_destroyed() {
+                    shots += 1;
+                    assert!(shots <= 10, "no way in from {bearing} at turn {start}");
+                    fire(&mut armor, bearing * 150.0, Vec2::ZERO);
+                    regrowth.interrupt();
+                    for _ in 0..cooldown {
+                        regrowth.tick(&mut armor, FIXED_DT, |_| false);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_destroyed_factory_does_not_heal() {
+        let mut armor = Armor::new();
+        while !armor.is_destroyed() {
+            fire(&mut armor, Vec2::new(150.0, 0.0), Vec2::ZERO);
+        }
+        let wreck = armor.clone();
+        heal(&mut armor, &mut Regrowth::default(), 30.0);
+        assert_eq!(armor, wreck);
     }
 
     #[test]
