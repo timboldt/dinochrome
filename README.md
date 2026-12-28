@@ -38,8 +38,7 @@ original where the 1982 version was working around hardware limits.
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` | Drive the hull |
-| `Left` `Right` | Turn the turret |
-| `1` `2` | Temporary: switch turret options for playtesting |
+| `Left` `Right` | Turn the turret (tap to nudge, hold to swing) |
 | `Space` | Fire (hold; the gun's cooldown is the rate limit) |
 | `Enter` / `Space` | Start (from the menu), or leave an end screen |
 | `Esc` | Pause / resume |

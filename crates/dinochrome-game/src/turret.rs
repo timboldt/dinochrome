@@ -11,11 +11,10 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use dinochrome_core::{FIXED_DT, hull, turret};
+use dinochrome_core::{FIXED_DT, turret};
 
 use crate::palette;
-use crate::player::{Heading, Tank};
-use crate::trial::TurretTrial;
+use crate::player::Tank;
 
 /// Which way a turret points, in radians counter-clockwise from +X.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -32,12 +31,17 @@ pub struct Traverse(pub turret::TurretParams);
 #[derive(Component, Debug, Default, Deref, DerefMut)]
 pub struct AimCommand(pub Vec2);
 
-/// How hard the player is turning the turret: 1 is full left, -1 full right.
+/// The player turning the turret by hand.
 ///
 /// Only the tank has one. Everything else knows the direction it wants, and says so
 /// with an [`AimCommand`].
-#[derive(Component, Debug, Default, Deref, DerefMut)]
-pub struct TurnCommand(pub f32);
+#[derive(Component, Debug, Default)]
+pub struct TurnCommand {
+    /// How hard: 1 is full left, -1 full right.
+    pub turn: f32,
+    /// How far this turn has wound up.
+    hand: turret::HandTurn,
+}
 
 /// Marks the barrel sprite hanging off a turret.
 #[derive(Component)]
@@ -93,40 +97,20 @@ pub fn rim_barrel(inner: f32, outer: f32) -> impl Bundle {
     )
 }
 
-/// Samples the arrow keys into the tank's turret commands.
-///
-/// Left and right turn the turret for as long as they are held. The trial option
-/// makes all four arrows name an absolute bearing instead. Whichever is not in use
-/// is zeroed, so switching between them cannot leave a stale command behind.
+/// Samples the left and right arrow keys into the tank's turn command.
 pub fn sample_aim_input(
     keys: Res<ButtonInput<KeyCode>>,
-    trial: Res<TurretTrial>,
-    mut turrets: Query<(&mut AimCommand, &mut TurnCommand), With<Tank>>,
+    mut turrets: Query<&mut TurnCommand, With<Tank>>,
 ) {
-    let mut raw = Vec2::ZERO;
-    if keys.pressed(KeyCode::ArrowUp) {
-        raw.y += 1.0;
-    }
-    if keys.pressed(KeyCode::ArrowDown) {
-        raw.y -= 1.0;
-    }
+    let mut turn = 0.0;
     if keys.pressed(KeyCode::ArrowLeft) {
-        raw.x -= 1.0;
+        turn += 1.0;
     }
     if keys.pressed(KeyCode::ArrowRight) {
-        raw.x += 1.0;
+        turn -= 1.0;
     }
-
-    for (mut aim, mut turn) in &mut turrets {
-        if trial.arrows_point {
-            // Only the direction is used, but clamping keeps the command in the
-            // same shape as the hull's so a gamepad can be fed into either.
-            aim.0 = hull::clamp_drive(raw);
-            turn.0 = 0.0;
-        } else {
-            aim.0 = Vec2::ZERO;
-            turn.0 = -raw.x;
-        }
+    for mut command in &mut turrets {
+        command.turn = turn;
     }
 }
 
@@ -136,31 +120,23 @@ pub fn clear_aim_input(mut aims: Query<&mut AimCommand>, mut turns: Query<&mut T
         command.0 = Vec2::ZERO;
     }
     for mut command in &mut turns {
-        command.0 = 0.0;
+        *command = TurnCommand::default();
     }
 }
 
-/// Everything [`slew_turrets`] turns. Only the tank has the last two.
-type Turrets<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static mut Turret,
-        &'static Traverse,
-        &'static AimCommand,
-        Option<&'static TurnCommand>,
-        Option<&'static Heading>,
-    ),
->;
-
 /// Swings every turret one tick toward what it has been asked to do.
-pub fn slew_turrets(trial: Res<TurretTrial>, mut turrets: Turrets) {
-    for (mut angle, params, aim, turn, heading) in &mut turrets {
-        if let Some(heading) = heading.filter(|_| trial.rides_hull) {
-            angle.0 = turret::wrap_angle(angle.0 + heading.swung);
-        }
-        if let Some(turn) = turn.filter(|turn| turn.0 != 0.0) {
-            angle.0 = turret::turn(angle.0, turn.0, params.0, FIXED_DT);
+pub fn slew_turrets(
+    mut turrets: Query<(
+        &mut Turret,
+        &Traverse,
+        &AimCommand,
+        Option<&mut TurnCommand>,
+    )>,
+) {
+    for (mut angle, params, aim, by_hand) in &mut turrets {
+        if let Some(mut by_hand) = by_hand {
+            let turn = by_hand.turn;
+            angle.0 = by_hand.hand.step(angle.0, turn, params.0, FIXED_DT);
         }
         if let Some(desired) = turret::aim_angle(aim.0) {
             angle.0 = turret::step_angle(angle.0, desired, params.0, FIXED_DT);

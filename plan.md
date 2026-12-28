@@ -16,7 +16,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 0: tidy up | Done |
 | Step 1: factories you dig into | Done |
 | Step 1b: mazes without stray posts | Done |
-| Steps 1c to 7 below | Not started |
+| Step 1c: a tank with a front, finer turret control | Done |
+| Steps 1d to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -89,14 +90,15 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Keep the maze size. Bigger mazes and the density choice belong to step 5.
 - **Tests:** no lone posts or missing corners; every cell is reachable; factories still fit; the same seed gives the same maze.
 
-### 1c. A tank with a front, and a turret to playtest
+### 1c. A tank with a front, and finer turret control (done)
 - Driving stays as it is: hold WASD to go that way, release to stop.
 - The hull gets a visible front and swings to line up with its travel. Movement never waits for the swing.
 - When reversing, the hull backs up rather than spinning around, so it never swings more than 90°.
-- By default the turret ignores the hull's turning and keeps its bearing. Left and Right arrows turn it counter-clockwise and clockwise while held, replacing arrows that point it directly.
-- Add two temporary playtest keys: one makes the turret ride on the hull, the other switches the arrows back to pointing directly. Choose by playing, then remove the keys and the losing options before merging.
+- The turret ignores the hull's turning and keeps its bearing. Left and Right arrows turn it counter-clockwise and clockwise while held, replacing arrows that point it directly.
+- Each turn starts slowly and builds to full speed in under half a second, so a tap nudges the turret and holding swings it.
+- Playtesting ruled out two alternatives: a turret that turns with the hull, as in the original, and arrows that point it directly.
 - Drones keep their current aiming.
-- **Tests:** reversing doesn't spin the hull; the arrows turn the right way; the turret behaves as chosen when the hull turns.
+- **Tests:** reversing doesn't spin the hull; the arrows turn the right way; a tap moves the turret under 2°; the turret keeps its bearing when the hull turns.
 
 ### 1d. Mouse aiming (experiment)
 - The turret tracks the pointer at its normal turning speed, and clicking fires. Pressing an arrow key returns to keyboard aiming.

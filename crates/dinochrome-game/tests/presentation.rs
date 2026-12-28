@@ -148,10 +148,7 @@ fn the_tank_gets_its_picture_attached_once_and_it_turns_with_the_hull() {
     );
 
     let mut headings = app.world_mut().query::<&mut Heading>();
-    headings
-        .single_mut(app.world_mut())
-        .expect("one tank")
-        .angle = FRAC_PI_2;
+    headings.single_mut(app.world_mut()).expect("one tank").0 = FRAC_PI_2;
     step(&mut app, 1);
     let front = query.single(app.world()).expect("one hull").rotation * Vec3::X;
     assert!((front - Vec3::Y).length() < 1e-4, "facing {front}");

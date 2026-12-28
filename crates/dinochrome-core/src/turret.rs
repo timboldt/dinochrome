@@ -5,8 +5,8 @@
 //! are going and where you are pointing are two decisions, and in a maze they are
 //! usually different.
 //!
-//! There are two ways to command one. [`turn`] swings it left or right for as long
-//! as it is told to. [`step_angle`] sends it to a *direction* instead, which is what
+//! There are two ways to command one. A [`HandTurn`] swings it left or right for as
+//! long as it is told to. [`step_angle`] sends it to a *direction* instead, which is what
 //! drones, factories and a gamepad's right stick want. Unlike the hull, partial
 //! deflection does not mean a slower traverse — where you point is where it goes,
 //! at the one rate the mount can manage.
@@ -62,11 +62,47 @@ pub fn aim_angle(command: Vec2) -> Option<f32> {
     (command != Vec2::ZERO).then(|| command.to_angle())
 }
 
-/// Swings a turret one tick left (positive) or right (negative).
+/// The slowest a hand-turned turret goes, as a fraction of its traverse rate.
+const CREEP: f32 = 0.1;
+
+/// How long a turn has to be held to reach the full traverse rate, in seconds.
+const WIND_UP: f32 = 0.4;
+
+/// A turret being turned left and right by hand.
 ///
-/// `command` is in `-1..=1`; full deflection turns at the full traverse rate.
-pub fn turn(current: f32, command: f32, params: TurretParams, dt: f32) -> f32 {
-    wrap_angle(current + command.clamp(-1.0, 1.0) * params.traverse * dt)
+/// A key is either down or not, so one fixed rate has to be too coarse to line up
+/// a distant shot or too slow to face a threat behind. Instead each turn starts at
+/// a creep and winds up to the full rate: tap to nudge, hold to swing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HandTurn {
+    /// Which way it is turning: 1 left, -1 right, 0 not at all.
+    way: f32,
+    /// How long it has been turning that way, in seconds.
+    held: f32,
+}
+
+impl HandTurn {
+    /// Turns `current` one tick left (positive `command`) or right (negative).
+    ///
+    /// Stopping or changing direction starts the wind-up again.
+    pub fn step(&mut self, current: f32, command: f32, params: TurretParams, dt: f32) -> f32 {
+        let way = if command == 0.0 {
+            0.0
+        } else {
+            command.signum()
+        };
+        if way != self.way {
+            *self = Self { way, held: 0.0 };
+        }
+        if way == 0.0 {
+            return current;
+        }
+        // Squared, so the creep lasts long enough to be useful.
+        let wound = (self.held / WIND_UP).min(1.0).powi(2);
+        self.held += dt;
+        let rate = params.traverse * (CREEP + (1.0 - CREEP) * wound);
+        wrap_angle(current + command.clamp(-1.0, 1.0) * rate * dt)
+    }
 }
 
 /// Advances a turret angle by one tick.
@@ -208,15 +244,48 @@ mod tests {
         }
     }
 
+    /// Turns by hand from zero for `ticks`, returning how far it got.
+    fn by_hand(command: f32, ticks: u32) -> f32 {
+        let mut hand = HandTurn::default();
+        (0..ticks).fold(0.0, |angle, _| hand.step(angle, command, P, FIXED_DT))
+    }
+
     #[test]
-    fn turning_left_is_counter_clockwise_at_the_traverse_rate() {
-        let step = P.traverse * FIXED_DT;
-        assert!((turn(0.0, 1.0, P, FIXED_DT) - step).abs() < 1e-6);
-        assert!((turn(0.0, -1.0, P, FIXED_DT) + step).abs() < 1e-6);
-        assert!((turn(0.0, 5.0, P, FIXED_DT) - step).abs() < 1e-6);
-        assert_eq!(turn(0.4, 0.0, P, FIXED_DT), 0.4);
-        // And it goes on through the fold instead of sticking at it.
-        assert!(turn(PI - step * 0.5, 1.0, P, FIXED_DT) < 0.0);
+    fn turning_by_hand_goes_left_for_positive_and_mirrors_for_negative() {
+        assert!(by_hand(1.0, 10) > 0.0);
+        assert!((by_hand(1.0, 10) + by_hand(-1.0, 10)).abs() < 1e-5);
+        assert_eq!(by_hand(0.0, 10), 0.0);
+    }
+
+    #[test]
+    fn a_tap_nudges_and_a_hold_swings() {
+        // The quickest tap, and an ordinary one of about a twelfth of a second.
+        assert!(by_hand(1.0, 1).to_degrees() < 0.5);
+        assert!(by_hand(1.0, 5).to_degrees() < 2.0);
+        // Turning right round is still quick.
+        assert!(by_hand(1.0, 45) > PI * 0.5);
+        // Held long enough, it is going at the full rate and no faster.
+        let last = by_hand(1.0, 41) - by_hand(1.0, 40);
+        assert!((last - P.traverse * FIXED_DT).abs() < 1e-5, "got {last}");
+    }
+
+    #[test]
+    fn letting_go_or_changing_direction_starts_slow_again() {
+        for interruption in [0.0, -1.0] {
+            let mut hand = HandTurn::default();
+            for _ in 0..60 {
+                hand.step(0.0, 1.0, P, FIXED_DT);
+            }
+            hand.step(0.0, interruption, P, FIXED_DT);
+            let nudge = hand.step(0.0, 1.0, P, FIXED_DT);
+            assert_eq!(nudge, by_hand(1.0, 1), "after {interruption}");
+        }
+    }
+
+    #[test]
+    fn turning_by_hand_carries_on_through_the_fold() {
+        let mut hand = HandTurn::default();
+        assert!(hand.step(PI - 1e-3, 1.0, P, FIXED_DT) < 0.0);
     }
 
     #[test]

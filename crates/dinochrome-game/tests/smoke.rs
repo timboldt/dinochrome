@@ -570,17 +570,16 @@ fn the_arrow_keys_turn_the_turret_without_steering_the_tank() {
         aim_turret(&mut app, 0.0);
         let parked = tank_position(&mut app);
 
-        // Half a second at PI rad/s is a quarter turn: counter-clockwise for left.
+        // Counter-clockwise for left. Letting go stops it dead.
         press(&mut app, arrow);
         step(&mut app, 30);
         release(&mut app, arrow);
-        step(&mut app, 30);
-
+        step(&mut app, 1);
         let angle = turret_angle(&mut app);
-        assert!(
-            (angle - sign * FRAC_PI_2).abs() < 1e-3,
-            "{arrow:?} left the turret at {angle}"
-        );
+        assert!(angle * sign > 0.1, "{arrow:?} left the turret at {angle}");
+        step(&mut app, 30);
+        assert_eq!(turret_angle(&mut app), angle, "it should have stopped");
+
         assert_eq!(
             tank_position(&mut app),
             parked,
@@ -590,26 +589,25 @@ fn the_arrow_keys_turn_the_turret_without_steering_the_tank() {
 }
 
 #[test]
-fn the_arrow_keys_can_be_switched_to_naming_a_bearing() {
+fn tapping_an_arrow_key_only_nudges_the_turret() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
-    tap(&mut app, KeyCode::Digit2);
     aim_turret(&mut app, 0.0);
-
-    // It turns there at its own rate, and stops when it arrives.
-    press(&mut app, KeyCode::ArrowUp);
-    step(&mut app, 1);
-    let started = turret_angle(&mut app);
-    assert!(started > 0.0 && started < 0.1, "one tick gave {started}");
-    step(&mut app, 60);
-    let arrived = turret_angle(&mut app);
-    assert!((arrived - FRAC_PI_2).abs() < 1e-4, "got {arrived}");
+    press(&mut app, KeyCode::ArrowLeft);
+    step(&mut app, 5);
+    release(&mut app, KeyCode::ArrowLeft);
+    step(&mut app, 5);
+    let nudged = turret_angle(&mut app).to_degrees();
+    assert!(
+        nudged > 0.0 && nudged < 2.0,
+        "a tap moved it {nudged} degrees"
+    );
 }
 
 /// Which way the tank's front is facing.
 fn heading(app: &mut App) -> f32 {
     let mut query = app.world_mut().query::<&Heading>();
-    query.single(app.world()).expect("one tank").angle
+    query.single(app.world()).expect("one tank").0
 }
 
 #[test]
@@ -633,24 +631,16 @@ fn the_hull_faces_its_travel_and_backs_up_without_spinning() {
 }
 
 #[test]
-fn the_hull_carries_the_turret_only_when_switched_to() {
-    for (rides, expected) in [(false, 1.0), (true, 1.0 + FRAC_PI_2)] {
-        let mut app = headless_app(arena());
-        start_playing(&mut app);
-        let center = maze_center(&app);
-        place_tank(&mut app, center);
-        if rides {
-            tap(&mut app, KeyCode::Digit1);
-        }
-        aim_turret(&mut app, 1.0);
-        press(&mut app, KeyCode::KeyW);
-        step(&mut app, 20);
-        let angle = turret_angle(&mut app);
-        assert!(
-            (angle - expected).abs() < 1e-3,
-            "riding {rides}: turret at {angle}"
-        );
-    }
+fn the_turret_keeps_its_bearing_while_the_hull_turns() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    aim_turret(&mut app, 1.0);
+    press(&mut app, KeyCode::KeyW);
+    step(&mut app, 20);
+    assert!((heading(&mut app) - FRAC_PI_2).abs() < 1e-3);
+    assert_eq!(turret_angle(&mut app), 1.0);
 }
 
 #[test]

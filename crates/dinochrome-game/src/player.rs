@@ -32,13 +32,10 @@ pub struct DriveCommand(pub Vec2);
 ///
 /// It follows the driving and never holds it up: the hull goes where it is told at
 /// once, and turns to match on the way.
-#[derive(Component, Debug, Default)]
-pub struct Heading {
-    /// Radians counter-clockwise from +X, like a turret's.
-    pub angle: f32,
-    /// How far the hull turned this tick, for a turret that rides on it.
-    pub swung: f32,
-}
+///
+/// In radians counter-clockwise from +X, like a turret's.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct Heading(pub f32);
 
 /// Hull tuning for this entity.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -217,9 +214,7 @@ pub fn move_hulls(maze: Res<Maze>, factories: Query<&Transform, With<Factory>>, 
             } else {
                 sliding
             };
-            let before = heading.angle;
-            heading.angle = hull::step_heading(before, travel, FIXED_DT);
-            heading.swung = turret::wrap_angle(heading.angle - before);
+            heading.0 = hull::step_heading(heading.0, travel, FIXED_DT);
         }
     }
 }
@@ -278,7 +273,7 @@ pub fn sync_hull_art(
 ) {
     for (parent, mut transform) in &mut art {
         if let Ok(heading) = tanks.get(parent.parent()) {
-            transform.rotation = Quat::from_rotation_z(heading.angle);
+            transform.rotation = Quat::from_rotation_z(heading.0);
         }
     }
 }
