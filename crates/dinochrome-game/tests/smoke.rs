@@ -24,7 +24,7 @@ use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::drone::places_taken;
 use dinochrome_core::maze::MazeParams;
-use dinochrome_core::mine::{CLEARANCE, MOST};
+use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::live_cap;
 use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::WeaponParams;
@@ -2091,14 +2091,14 @@ fn shooting_a_powderkeg_takes_a_crowd_with_it_and_opens_a_factory() {
 }
 
 /// Lays a mine at a world position.
-fn place_mine(app: &mut App, at: Vec2, serial: u32) -> Entity {
-    let entity = mine::spawn(&mut app.world_mut().commands(), at, serial);
+fn place_mine(app: &mut App, at: Vec2) -> Entity {
+    let entity = mine::spawn(&mut app.world_mut().commands(), at);
     app.world_mut().flush();
     entity
 }
 
 #[test]
-fn a_sapper_lays_mines_up_to_a_limit_and_never_beside_the_tank() {
+fn sappers_fill_a_maze_with_mines_that_stay_but_never_beside_the_tank() {
     let mut app = headless_app(real_maze(4242));
     start_playing(&mut app);
     let nav = app.world().resource::<NavGrid>().0.clone();
@@ -2114,7 +2114,6 @@ fn a_sapper_lays_mines_up_to_a_limit_and_never_beside_the_tank() {
         }
     }
     let mut seen: Vec<Entity> = Vec::new();
-    let mut most = 0;
     for _ in 0..1200 {
         repair_tank(&mut app);
         place_tank(&mut app, tank);
@@ -2126,16 +2125,35 @@ fn a_sapper_lays_mines_up_to_a_limit_and_never_beside_the_tank() {
             .iter(app.world())
             .map(|(mine, at)| (mine, at.translation.truncate()))
             .collect();
-        most = most.max(now.len());
-        for (mine, at) in now {
+        let left = seen.iter().all(|mine| now.iter().any(|(it, _)| it == mine));
+        assert!(left, "a mine disappeared");
+        for &(mine, at) in &now {
             if !seen.contains(&mine) {
+                let others = now.iter().filter(|(it, _)| *it != mine);
+                for (_, other) in others {
+                    assert!(at.distance(*other) >= APART, "too close together");
+                }
                 assert!(at.distance(tank) >= CLEARANCE - 5.0, "laid beside the tank");
                 seen.push(mine);
             }
         }
     }
-    assert_eq!(most, MOST, "it should fill up and stop there");
-    assert!(seen.len() > MOST, "old ones should give way to new ones");
+    assert!(seen.len() > 60, "only {} mines", seen.len());
+}
+
+#[test]
+fn sappers_stop_laying_once_there_are_too_many_mines() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let center = maze_center(&app);
+    for _ in 0..MOST {
+        // All far away, or the sapper would be too close to lay one anyway.
+        place_mine(&mut app, Vec2::splat(-5000.0));
+    }
+    place_drone(&mut app, DroneKind::Sapper, center);
+    step(&mut app, 600);
+    assert_eq!(count::<Mine>(&mut app), MOST);
 }
 
 #[test]
@@ -2144,7 +2162,7 @@ fn driving_over_a_mine_hurts_once_and_earns_nothing() {
     start_playing(&mut app);
     let center = maze_center(&app);
     place_tank(&mut app, center);
-    place_mine(&mut app, center + Vec2::X * 20.0, 0);
+    place_mine(&mut app, center + Vec2::X * 20.0);
     step(&mut app, 60);
     assert_eq!(count::<Mine>(&mut app), 0);
     assert_eq!(tank_health(&mut app), 100 - BlastParams::MINE.damage);
@@ -2152,21 +2170,20 @@ fn driving_over_a_mine_hurts_once_and_earns_nothing() {
 }
 
 #[test]
-fn shooting_one_mine_sets_off_its_whole_string() {
+fn shooting_a_mine_sets_it_off_and_leaves_the_next_one() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
     let center = maze_center(&app);
     place_tank(&mut app, center);
-    for index in 0..3u32 {
-        let away = 200.0 + 56.0 * index as f32;
-        place_mine(&mut app, center + Vec2::X * away, index);
+    for away in [200.0, 200.0 + APART] {
+        place_mine(&mut app, center + Vec2::X * away);
     }
     press(&mut app, KeyCode::Space);
     step(&mut app, 2);
     release(&mut app, KeyCode::Space);
     step(&mut app, 120);
-    assert_eq!(count::<Mine>(&mut app), 0, "the whole string should go");
-    assert_eq!(score(&app), 10 + 20 + 30, "as one chain");
+    assert_eq!(count::<Mine>(&mut app), 1);
+    assert_eq!(score(&app), POINTS);
     assert_eq!(tank_health(&mut app), 100);
 }
 
@@ -2176,7 +2193,7 @@ fn drones_drive_over_mines_unharmed() {
     start_playing(&mut app);
     remove_tank(&mut app);
     let center = maze_center(&app);
-    place_mine(&mut app, center, 0);
+    place_mine(&mut app, center);
     place_drone(&mut app, DroneKind::Drifter, center);
     step(&mut app, 60);
     assert_eq!((count::<Mine>(&mut app), count::<Drone>(&mut app)), (1, 1));

@@ -168,7 +168,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor, but the smaller ones cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** as now. Drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
-7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine blinks, goes off when the tank drives over it, and can be shot or set off by any other explosion, so it feeds chain reactions. Drones do not set mines off. It lays them in strings of three, close enough together to set each other off. There are never more than 24, the oldest giving way to a new one, and none is laid right beside the tank.
+7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine is dark and blinks only now and then. It goes off when the tank drives over it, and can be shot or set off by any other explosion. Drones do not set mines off. It lays them just too far apart to set each other off, and none right beside the tank. A mine stays until something sets it off. Sappers stop laying at 300, to keep the game running smoothly.
 8. **Assassin:** as now. Always finds a route to the player.
 
 Build it in three PRs:

@@ -242,7 +242,7 @@ impl DroneKind {
             },
             Self::Sapper => DroneParams {
                 hull: HullParams {
-                    max_speed: 80.0,
+                    max_speed: 110.0,
                     accel: 240.0,
                     brake: 320.0,
                 },
@@ -355,9 +355,9 @@ const MIX: [[u8; KIND_COUNT]; 9] = [
     [6, 2, 1, 1, 0, 0, 0, 0],
     [4, 2, 2, 1, 1, 0, 0, 0],
     [3, 2, 2, 1, 1, 1, 0, 0],
-    [2, 2, 2, 1, 1, 1, 1, 0],
-    [2, 2, 1, 1, 1, 1, 1, 1],
-    [1, 2, 1, 1, 1, 1, 1, 1],
+    [2, 1, 2, 1, 1, 1, 2, 0],
+    [1, 2, 1, 1, 1, 1, 2, 1],
+    [1, 1, 1, 1, 1, 1, 2, 1],
 ];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.

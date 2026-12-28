@@ -18,10 +18,7 @@ use crate::weapon::{Faction, Health};
 
 /// A mine.
 #[derive(Component, Debug)]
-pub struct Mine {
-    /// How many were laid before it on this level.
-    serial: u32,
-}
+pub struct Mine;
 
 /// What a sapper lays its mines from.
 #[derive(Component, Debug, Default)]
@@ -35,10 +32,10 @@ pub struct Tripped;
 const Z_MINE: f32 = -0.2;
 
 /// Creates a mine.
-pub fn spawn(commands: &mut Commands, at: Vec2, serial: u32) -> Entity {
+pub fn spawn(commands: &mut Commands, at: Vec2) -> Entity {
     commands
         .spawn((
-            Mine { serial },
+            Mine,
             Faction::Hostile,
             Health(health::Health::new(1)),
             GridCollider(mine::RADIUS),
@@ -52,32 +49,21 @@ pub fn lay_mines(
     mut commands: Commands,
     mut sappers: Query<(&Transform, &Velocity, &mut Layer)>,
     tanks: Query<&Transform, With<Tank>>,
-    mines: Query<(Entity, &Mine)>,
+    mines: Query<&Transform, With<Mine>>,
 ) {
-    let mut out: Vec<(u32, Entity)> = mines.iter().map(|(id, mine)| (mine.serial, id)).collect();
-    out.sort();
-    let mut oldest = out.iter();
-    let mut count = out.len();
-    let mut serial = out.last().map_or(0, |(serial, _)| serial + 1);
-
+    let place = |at: &Transform| at.translation.truncate();
+    let tanks: Vec<Vec2> = tanks.iter().map(place).collect();
+    let mut laid: Vec<Vec2> = mines.iter().map(place).collect();
     for (transform, velocity, mut layer) in &mut sappers {
         if !layer.0.drive(velocity.length() * FIXED_DT) {
             continue;
         }
-        let at = transform.translation.truncate();
-        let near = |tank: &Transform| tank.translation.truncate().distance(at) < mine::CLEARANCE;
-        if tanks.iter().any(near) {
-            continue;
+        let at = place(transform);
+        let clear = |things: &[Vec2], by: f32| things.iter().all(|it| it.distance(at) >= by);
+        if laid.len() < mine::MOST && clear(&laid, mine::APART) && clear(&tanks, mine::CLEARANCE) {
+            spawn(&mut commands, at);
+            laid.push(at);
         }
-        if count >= mine::MOST
-            && let Some((_, old)) = oldest.next()
-        {
-            commands.entity(*old).despawn();
-            count -= 1;
-        }
-        spawn(&mut commands, at, serial);
-        serial += 1;
-        count += 1;
     }
 }
 
@@ -134,8 +120,11 @@ pub fn blow_up_mines(
 #[derive(Component)]
 pub struct Light;
 
-/// Seconds for a mine's light to go on and off again.
-const BLINK: f32 = 0.8;
+/// Seconds from one blink of a mine's light to the next.
+const BLINK: f32 = 1.8;
+
+/// How long each blink lasts, in seconds.
+const LIT: f32 = 0.2;
 
 /// Gives every mine its picture.
 pub fn attach_mine_sprites(
@@ -154,16 +143,17 @@ pub fn attach_mine_sprites(
                 ));
                 mine.spawn((
                     Light,
-                    Sprite::from_color(palette::MINE_LIGHT, Vec2::splat(6.0)),
+                    Sprite::from_color(palette::MINE_LIGHT, Vec2::splat(4.0)),
                     Transform::from_xyz(0.0, 0.0, 0.1),
                 ));
             });
     }
 }
 
-/// Blinks the lights, all together so that a string of mines stands out.
+/// Blinks the lights, all together. In between, a mine is only a dark shape on the
+/// floor.
 pub fn blink_mines(time: Res<Time>, mut lights: Query<&mut Visibility, With<Light>>) {
-    let on = time.elapsed_secs_wrapped() % BLINK < BLINK / 2.0;
+    let on = time.elapsed_secs_wrapped() % BLINK < LIT;
     for mut light in &mut lights {
         light.set_if_neq(if on {
             Visibility::Inherited

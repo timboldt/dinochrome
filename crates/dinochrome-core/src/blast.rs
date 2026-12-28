@@ -76,7 +76,7 @@ impl BlastParams {
     /// A mine going off.
     pub const MINE: Self = Self {
         reach: 64.0,
-        damage: 20,
+        damage: 30,
         secondary: None,
         cracks_core: true,
         force: 60,

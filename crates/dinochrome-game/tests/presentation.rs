@@ -363,10 +363,10 @@ fn a_mine_is_drawn_with_a_light_that_blinks() {
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
     let at = Vec2::splat(-500.0);
-    let mine = mine::spawn(&mut app.world_mut().commands(), at, 0);
+    let mine = mine::spawn(&mut app.world_mut().commands(), at);
     app.world_mut().flush();
     let mut seen = Vec::new();
-    for _ in 0..90 {
+    for _ in 0..130 {
         step(&mut app, 1);
         let mut lights = app
             .world_mut()
