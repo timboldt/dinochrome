@@ -8,6 +8,9 @@
 /// What destroying a factory is worth.
 pub const FACTORY_POINTS: u32 = 500;
 
+/// A bonus tank is earned every time the score passes another of these.
+pub const BONUS_EVERY: u32 = 5000;
+
 /// The most a chain multiplies anything by.
 const MAX_MULTIPLIER: u32 = 10;
 
@@ -30,6 +33,8 @@ pub struct Tally {
     total: u32,
     sector: Report,
     chain: u32,
+    /// Bonus tanks handed out so far.
+    bonuses: u32,
 }
 
 impl Tally {
@@ -50,6 +55,21 @@ impl Tally {
         let earned = points * self.chain.min(MAX_MULTIPLIER);
         self.total = self.total.saturating_add(earned);
         self.sector.points = self.sector.points.saturating_add(earned);
+    }
+
+    /// How many bonus tanks have been earned since this was last asked.
+    pub fn take_bonuses(&mut self) -> u32 {
+        let earned = self.total / BONUS_EVERY;
+        let new = earned - self.bonuses;
+        self.bonuses = earned;
+        new
+    }
+
+    /// The score that earns the next bonus tank.
+    pub fn next_bonus(&self) -> u32 {
+        (self.total / BONUS_EVERY)
+            .saturating_add(1)
+            .saturating_mul(BONUS_EVERY)
     }
 
     /// Notes that everything has stopped exploding, so the next kill starts afresh.
@@ -101,6 +121,22 @@ mod tests {
         assert_eq!(chained.total(), 10 + 20 + 30 + 40);
         assert_eq!(apart.sector().longest_chain, 1);
         assert_eq!(chained.sector().longest_chain, 4);
+    }
+
+    #[test]
+    fn a_bonus_is_earned_once_for_every_so_many_points() {
+        let mut tally = Tally::default();
+        assert_eq!((tally.take_bonuses(), tally.next_bonus()), (0, BONUS_EVERY));
+        tally.kill(BONUS_EVERY - 1);
+        assert_eq!(tally.take_bonuses(), 0);
+        tally.end_chain();
+        tally.kill(1);
+        assert_eq!(tally.next_bonus(), BONUS_EVERY * 2);
+        assert_eq!(tally.take_bonuses(), 1);
+        assert_eq!(tally.take_bonuses(), 0, "only once");
+        tally.end_chain();
+        tally.kill(BONUS_EVERY * 2);
+        assert_eq!(tally.take_bonuses(), 2, "both at once");
     }
 
     #[test]

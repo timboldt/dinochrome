@@ -14,6 +14,9 @@ use crate::weapon::Shell;
 /// How many tanks a game starts with.
 pub const TANKS: u32 = 4;
 
+/// The most tanks a player can have, counting the one being driven.
+pub const MOST_TANKS: u32 = 6;
+
 /// How the current game is going.
 #[derive(Resource, Debug)]
 pub struct Run {
@@ -47,6 +50,18 @@ pub fn start(mut run: ResMut<Run>, config: Res<MazeConfig>) {
 pub fn advance(mut run: ResMut<Run>) {
     run.level += 1;
     run.tally.next_sector();
+}
+
+/// Hands out the tanks the score has earned. One earned with no room for it is lost.
+///
+/// The last tank can earn one by going down in a big enough chain, and the game goes
+/// on.
+pub fn award_tanks(mut run: ResMut<Run>) {
+    let earned = run.bypass_change_detection().tally.take_bonuses();
+    if earned > 0 {
+        run.tanks = (run.tanks + earned).min(MOST_TANKS);
+        info!("bonus tank earned, {} now", run.tanks);
+    }
 }
 
 /// Ends the chain once everything has stopped exploding.

@@ -24,8 +24,10 @@ const FADE: f32 = 0.2;
 pub struct BlastParams {
     /// How far the ring spreads, in pixels. It burns away all the armor it covers.
     pub reach: f32,
-    /// Damage it does to the tank. Any drone it touches is destroyed.
+    /// Damage it does to the tank.
     pub damage: i32,
+    /// Damage it does to a drone, which is more than all but the toughest can take.
+    pub force: i32,
 }
 
 impl BlastParams {
@@ -33,18 +35,35 @@ impl BlastParams {
     pub const DRONE: Self = Self {
         reach: 56.0,
         damage: 20,
+        force: 60,
+    };
+
+    /// A swarmer going up.
+    pub const SWARMER: Self = Self {
+        reach: 44.0,
+        damage: 8,
+        force: 60,
+    };
+
+    /// A bulwark going up.
+    pub const BULWARK: Self = Self {
+        reach: 76.0,
+        damage: 30,
+        force: 60,
     };
 
     /// The player's tank going up.
     pub const TANK: Self = Self {
         reach: 72.0,
         damage: 0,
+        force: 60,
     };
 
     /// A factory's core going up.
     pub const CORE: Self = Self {
         reach: 120.0,
         damage: 50,
+        force: 200,
     };
 
     /// One of the smaller explosions that follow a core's.
@@ -54,6 +73,7 @@ impl BlastParams {
     pub const DEBRIS: Self = Self {
         reach: 48.0,
         damage: 3,
+        force: 60,
     };
 }
 

@@ -23,9 +23,10 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
 | Step 5: a full campaign | Started: only faster drones remain |
-| Steps 5b to 7 below | Not started |
+| Step 5b: a bigger drone roster | Started: the powderkeg and mender remain |
+| Steps 6 and 7 below | Not started |
 
-The menu chooses the starting level. The other three drone kinds arrive on levels 2, 3 and 5.
+The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
 
 Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is step 7.
 
@@ -150,8 +151,9 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Factories build faster with the level, from a drone every 6.5 seconds to one every 3.5, and may have more of them alive. (Done)
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
+- A bonus tank every 5,000 points, up to six tanks. (Done)
 - Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done)
-- Make one thing worse at a time: a new kind of drone arrives on levels 2, 3 and 5, rare at first, and a factory may have one more alive on levels 4, 6 and 8. (Done, still being balanced)
+- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4, 7 and 9. (The kinds planned for levels 4 and 7 never attack.) (Done, still being balanced)
 - Make speed part of the difficulty: higher levels build faster versions of each kind. At high levels only, the fastest may match the tank. A test now requires every drone to be slower, so change it.
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
@@ -165,12 +167,12 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram. No gun.
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, nearly as big as a factory's, that cuts armor the same way.
 5. **Hunter:** as now. Drives at the player and shoots.
-6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single explosion.
+6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
 7. **Mender:** unarmed. Heads for the nearest damaged factory and speeds up its armor regrowth, so the player has to pick targets. Wanders when nothing is damaged.
 8. **Assassin:** as now. Always finds a route to the player.
 
 Build it in three PRs:
-- **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion become settings of each kind; all drones share them today.
+- **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion became settings of each kind. (Done)
 - **Powderkeg.**
 - **Mender.**
 
@@ -180,7 +182,7 @@ Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
-- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 8).
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 9).
 - Check the browser frame rate on the largest maze during a long chain.
 
 ### 7. Sound and gamepad
@@ -194,7 +196,7 @@ Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper
 - Walls block explosions, so they work as cover.
 - The basic drone never fires. The original's fired very rarely.
 - Driving is directional: hold a key to go that way. There are no gears.
-- Torpedoes, hunters and assassins are our own additions.
+- Every kind of drone but the drifter is our own invention.
 - Clearing a maze moves on to the next level instead of repeating the same one.
 
 ## Open questions

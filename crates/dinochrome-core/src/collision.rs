@@ -137,6 +137,15 @@ pub struct Sweep {
     pub hit: Option<IVec2>,
 }
 
+/// Whether a circle of `radius` could go straight from `from` to `to` without touching
+/// a wall or a building.
+pub fn is_clear_run(grid: &Grid, buildings: &[Aabb], from: Vec2, radius: f32, to: Vec2) -> bool {
+    let delta = to - from;
+    let hits = |building: &Aabb| hit_box(from, delta, radius, building.min, building.max);
+    !buildings.iter().any(|building| hits(building).is_some())
+        && sweep(grid, from, radius, delta).hit.is_none()
+}
+
 /// Moves a circle of `radius` from `from` by `delta` until a wall stops it.
 ///
 /// This is what a shell does: no sliding, and no substepping either — the impact
