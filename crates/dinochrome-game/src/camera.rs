@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 
 use crate::maze::Maze;
+use crate::panel;
 use crate::player::Tank;
 
 /// How fast the camera closes the gap to the tank, in "e-folds" per second.
@@ -70,11 +71,14 @@ fn aim(maze: &Maze, tank: Query<&Transform, With<Tank>>, mut camera: CameraView,
         return;
     };
 
+    // The panel covers the right-hand side, so the maze is framed in what is left,
+    // whose middle is half a panel to the left of the camera's.
+    let panel = Vec2::X * panel::WIDTH.min(viewport.x);
     let target = frame(
         tank.translation.truncate(),
-        viewport,
+        viewport - panel,
         maze.grid.world_size(),
-    );
+    ) + panel * 0.5;
     let next = transform.translation.truncate().lerp(target, fraction);
     transform.translation.x = next.x;
     transform.translation.y = next.y;

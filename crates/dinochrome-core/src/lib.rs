@@ -14,7 +14,9 @@
 pub mod armor;
 pub mod blast;
 pub mod collision;
+pub mod compass;
 pub mod drone;
+pub mod fuel;
 pub mod grid;
 pub mod health;
 pub mod hull;

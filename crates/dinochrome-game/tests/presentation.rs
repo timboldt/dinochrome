@@ -34,10 +34,12 @@ use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
-use dinochrome_game::player::{Heading, HullArt, Tank};
+use dinochrome_game::palette;
+use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
+use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
 use dinochrome_game::pointer::Pointer;
 use dinochrome_game::turret::{Barrel, Turret};
-use dinochrome_game::weapon::Shell;
+use dinochrome_game::weapon::{Health, Shell};
 use dinochrome_game::{AppState, DinochromePlugin};
 
 /// The whole game, minus a window and a renderer.
@@ -420,6 +422,88 @@ fn an_explosion_is_drawn_as_sparks_that_spread_and_go_away() {
     assert!(early > 0.0 && spread(&mut app) > early);
     step(&mut app, 60);
     assert_eq!(count::<Spark>(&mut app), 0, "sparks left behind");
+}
+
+/// How full a bar is, in percent.
+fn gauge(app: &mut App, which: Gauge) -> f32 {
+    let mut query = app.world_mut().query::<(&Gauge, &Node)>();
+    let (_, node) = query
+        .iter(app.world())
+        .find(|(gauge, _)| **gauge == which)
+        .expect("a bar");
+    match node.width {
+        Val::Percent(width) => width,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_panel_shows_the_state_of_the_tank_and_goes_away_with_the_run() {
+    let mut app = app();
+    assert_eq!(count::<PanelUi>(&mut app), 0, "not over the menu");
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    assert_eq!(count::<PanelUi>(&mut app), 1);
+    assert_eq!(gauge(&mut app, Gauge::Armor), 100.0);
+    assert_eq!(gauge(&mut app, Gauge::Fuel), 100.0);
+
+    let mut tanks = app
+        .world_mut()
+        .query_filtered::<(&mut Health, &mut Fuel), With<Tank>>();
+    let (mut health, mut fuel) = tanks.single_mut(app.world_mut()).expect("a tank");
+    health.damage(25);
+    fuel.burn(1.0, 120.0);
+    step(&mut app, 1);
+    assert_eq!(gauge(&mut app, Gauge::Armor), 75.0);
+    assert!((gauge(&mut app, Gauge::Fuel) - 50.0).abs() < 0.1);
+    // One lamp at least, and never more than there are factories.
+    let factories = count::<Factory>(&mut app);
+    let mut lamps = app
+        .world_mut()
+        .query_filtered::<&BackgroundColor, With<CompassLamp>>();
+    let lit = lamps
+        .iter(app.world())
+        .filter(|color| color.0 != palette::GAUGE_BACK)
+        .count();
+    assert!((1..=factories).contains(&lit), "{lit} of {factories}");
+
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::KeyQ);
+    step(&mut app, 2);
+    assert_eq!(count::<PanelUi>(&mut app), 0);
+}
+
+#[test]
+fn the_tank_flashes_when_it_is_hurt_and_then_looks_as_it_did() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 3);
+    let colors = |app: &mut App| {
+        let mut tanks = app.world_mut().query_filtered::<Entity, With<Tank>>();
+        let tank = tanks.single(app.world()).expect("a tank");
+        let mut children = app.world_mut().query::<&Children>();
+        let children = children.query(app.world());
+        children
+            .iter_descendants(tank)
+            .filter_map(|part| app.world().get::<Sprite>(part))
+            .map(|sprite| sprite.color)
+            .collect::<Vec<_>>()
+    };
+    let before = colors(&mut app);
+    assert!(!before.is_empty());
+    let mut tanks = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    tanks
+        .single_mut(app.world_mut())
+        .expect("a tank")
+        .damage(10);
+    step(&mut app, 1);
+    assert!(
+        colors(&mut app)
+            .iter()
+            .all(|color| *color == palette::FLASH)
+    );
+    step(&mut app, 30);
+    assert_eq!(colors(&mut app), before);
 }
 
 #[test]

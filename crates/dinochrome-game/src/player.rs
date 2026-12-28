@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use dinochrome_core::blast::BlastParams;
-use dinochrome_core::{FIXED_DT, collision, health, hull, turret, weapon};
+use dinochrome_core::{FIXED_DT, collision, fuel, health, hull, turret, weapon};
 
 use crate::blast;
 use crate::factory::{self, Factory};
@@ -38,6 +38,10 @@ pub struct DriveCommand(pub Vec2);
 /// In radians counter-clockwise from +X, like a turret's.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
 pub struct Heading(pub f32);
+
+/// What the tank has left to drive on. Drones never run out.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct Fuel(pub fuel::Fuel);
 
 /// Hull tuning for this entity.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -72,6 +76,7 @@ pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
         Tank,
         Faction::Player,
         Health(health::Health::new(TANK_HEALTH)),
+        Fuel::default(),
         Velocity::default(),
         DriveCommand::default(),
         Hull(hull::HullParams::TANK),
@@ -90,6 +95,21 @@ pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
         FireCommand::default(),
         Transform::from_xyz(at.x, at.y, 0.0),
     ));
+}
+
+/// Burns fuel for however fast the tank is going, and destroys it when it runs dry.
+pub fn burn_fuel(mut tanks: Query<(&Velocity, &Hull, &mut Fuel, &mut Health), With<Tank>>) {
+    for (velocity, hull, mut fuel, mut health) in &mut tanks {
+        let throttle = velocity.length() / hull.max_speed;
+        if throttle > 0.0 {
+            fuel.burn(throttle, FIXED_DT);
+        }
+        if fuel.is_empty() && !health.is_dead() {
+            info!("out of fuel");
+            let left = health.current();
+            health.damage(left);
+        }
+    }
 }
 
 /// Blows the tank up when it is destroyed, which loses the run.

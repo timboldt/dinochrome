@@ -21,6 +21,7 @@
 
 use bevy::prelude::*;
 use dinochrome_core::armor::{self, Armor, Regrowth};
+use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::Production;
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
@@ -28,7 +29,7 @@ use crate::blast;
 use crate::drone::{self, BuiltBy};
 use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
 use crate::palette;
-use crate::player::{GridCollider, Tank};
+use crate::player::{Fuel, GridCollider, Tank};
 use crate::state::Ending;
 use crate::weapon::{Faction, Shell};
 
@@ -218,12 +219,13 @@ pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
         .collect()
 }
 
-/// Blows up the factories whose cores have been hit, and wins the level with the
-/// last of them.
+/// Blows up the factories whose cores have been hit, which refuels the tank, and wins
+/// the level with the last of them.
 pub fn destroy_dead_factories(
     mut commands: Commands,
     mut nav: ResMut<NavGrid>,
     factories: Query<(Entity, &Transform, &FactoryArmor)>,
+    mut tanks: Query<&mut Fuel, With<Tank>>,
     mut ending: ResMut<Ending>,
 ) {
     let mut standing = 0;
@@ -231,6 +233,9 @@ pub fn destroy_dead_factories(
     for (entity, transform, armor) in &factories {
         if armor.is_destroyed() {
             destroyed += 1;
+            for mut fuel in &mut tanks {
+                fuel.refill(FACTORY_REFILL);
+            }
             let at = transform.translation.truncate();
             let cell = nav.cell_at(at);
             nav.set(cell, Cell::Open);
