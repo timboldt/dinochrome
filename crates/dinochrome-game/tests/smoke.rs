@@ -1986,6 +1986,34 @@ fn a_lancer_charges_what_it_sees_and_nothing_else() {
 }
 
 #[test]
+fn a_lancer_beside_a_wall_still_charges() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let grid = app.world().resource::<Maze>().grid.clone();
+    let center = maze_center(&app);
+    let down = Vec2::NEG_Y * 5000.0;
+    let floor = collision::sweep(&grid, center, DRONE_RADIUS, down).position;
+    // Both of them right up against the bottom wall.
+    let tank = Vec2::new(center.x, floor.y + 6.5);
+    place_tank(&mut app, tank);
+    let lancer = place_drone(&mut app, DroneKind::Lancer, floor + Vec2::X * 280.0);
+    let (mut last, mut swings, mut waited) = (Vec2::ZERO, 0, 0);
+    while let Some(drive) = app.world().get::<DriveCommand>(lancer) {
+        let drive = drive.0;
+        // The tank is to its left.
+        assert!(drive.x <= 0.0, "it turned back at {waited}");
+        assert!(waited < 180, "it never arrived");
+        swings += u32::from(drive.y * last.y < 0.0);
+        last = drive;
+        place_tank(&mut app, tank);
+        step(&mut app, 1);
+        waited += 1;
+    }
+    assert!(swings <= 8, "it dithered, swinging {swings} times");
+    assert_eq!(tank_health(&mut app), 50);
+}
+
+#[test]
 fn every_shell_goes_away_at_the_end_of_its_range() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
