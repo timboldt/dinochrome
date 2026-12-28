@@ -113,6 +113,13 @@ pub struct Swarm {
     pace: f32,
 }
 
+/// How far ahead a drone that weaves looks out for walls, in pixels.
+const WEAVE_ROOM: f32 = 20.0;
+
+/// How much narrower a drone that is already charging counts itself, in pixels, so that
+/// brushing against a wall does not make it think its way is blocked.
+const CHARGE_SLACK: f32 = 2.0;
+
 /// How long a drone that weaves has been driving at the tank, in seconds.
 #[derive(Component, Debug, Default)]
 pub struct Charge(f32);
@@ -418,9 +425,14 @@ pub fn steer_drones(
         }
 
         // Close enough to go for the tank, with room to get there?
+        let slack = match &charge {
+            Some(charge) if charge.0 > 0.0 => CHARGE_SLACK,
+            _ => 0.0,
+        };
+        let width = params.radius - slack;
         let lunge = quarry.filter(|quarry| {
             at.distance(*quarry) <= params.lunge
-                && collision::is_clear_run(&maze.grid, &buildings, at, params.radius, *quarry)
+                && collision::is_clear_run(&maze.grid, &buildings, at, width, *quarry)
         });
 
         // Otherwise drive along the lane to the next cell. `normalize_or_zero`
@@ -449,7 +461,21 @@ pub fn steer_drones(
                 // Which side it swings to first depends on its lane, so there is no
                 // telling.
                 let swing = params.weave.copysign(waypoint.lane.x);
-                heading = drone::weave(heading, swing, charge.0, toward.length());
+                let ahead = heading;
+                let weave = |time: f32| drone::weave(ahead, swing, time, toward.length());
+                let has_room = |way: Vec2| {
+                    let to = at + way * WEAVE_ROOM;
+                    collision::is_clear_run(&maze.grid, &buildings, at, width, to)
+                };
+                // About to swing into a wall, it swings the other way. With walls on
+                // both sides, it goes straight.
+                let other_way = charge.0 + drone::WEAVE_PERIOD / 2.0;
+                if has_room(weave(charge.0)) {
+                    heading = weave(charge.0);
+                } else if has_room(weave(other_way)) {
+                    charge.0 = other_way;
+                    heading = weave(other_way);
+                }
                 charge.0 += FIXED_DT;
             } else {
                 charge.0 = 0.0;

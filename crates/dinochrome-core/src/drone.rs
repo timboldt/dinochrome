@@ -446,19 +446,20 @@ pub fn group_roll(group: u64, step: u32) -> f32 {
     SimRng::from_seed(group ^ u64::from(step).wrapping_mul(0x9E37_79B9_7F4A_7C15)).unit()
 }
 
+/// Seconds a weaving drone takes to swing one way, then the other, and back.
+pub const WEAVE_PERIOD: f32 = 1.2;
+
 /// Turns the direction `toward` to weave from side to side.
 ///
 /// `swing` is the most it turns, in radians, and `time` how long the drone has been
 /// at it, in seconds. It straightens up over the last stretch, `distance` pixels from
 /// the end, so that it does not swerve past what it is aiming at.
 pub fn weave(toward: Vec2, swing: f32, time: f32, distance: f32) -> Vec2 {
-    /// Seconds to swing one way, then the other, and back.
-    const PERIOD: f32 = 1.2;
     /// Where it starts to straighten up, in pixels.
     const STRAIGHTEN: f32 = 80.0;
 
     let eased = swing * (distance / STRAIGHTEN).min(1.0);
-    Vec2::from_angle(eased * (time * TAU / PERIOD).cos()).rotate(toward)
+    Vec2::from_angle(eased * (time * TAU / WEAVE_PERIOD).cos()).rotate(toward)
 }
 
 /// Picks the next cell for a wandering drone.

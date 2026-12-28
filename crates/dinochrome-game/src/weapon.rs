@@ -252,7 +252,8 @@ pub fn move_shells(
         let step_length = full_step.length();
         // Range is a distance, so the last tick of a shell's life is a short one
         // rather than a whole one that happens to be the last.
-        let delta = if step_length > shell.range_left {
+        let last = step_length >= shell.range_left;
+        let delta = if last {
             full_step * (shell.range_left / step_length)
         } else {
             full_step
@@ -321,8 +322,10 @@ pub fn move_shells(
             continue;
         }
 
-        shell.range_left -= delta.length();
-        if shell.range_left <= 0.0 {
+        // Not "when there is no range left": rounding can leave a sliver too short to
+        // ever travel, and the shell would hang there for good.
+        shell.range_left -= step_length;
+        if last {
             commands.entity(entity).despawn();
         }
     }
