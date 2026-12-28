@@ -110,7 +110,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 ### 1e. Factories that fight back (done)
 - Armor grows back slowly from the inside out, so digging has to be finished rather than nibbled at. This replaces step 1's rule that chips never come back. A hit pauses the growth for a moment, so steady fire always gets through.
 - The factory's gun is already gone: playtesting found it made the game far too hard. Drones are its only defence.
-- A hit on the armor makes the factory build faster for a while, down to a quarter of its usual interval, before it calms down. The limit on live drones still applies.
+- A hit on the armor makes the factory build faster for a while, down to a quarter of its usual interval, before it calms down. It may also go up to four drones over its usual limit of six, so that a factory already at its limit still reacts.
 - Chips never grow back into a space the tank or a shell occupies, or into the hollow chamber.
 - **Tests:** stripped armor returns to exactly its original shape and no further; steady aimed fire always beats regrowth; a hit shortens the build interval and it recovers.
 

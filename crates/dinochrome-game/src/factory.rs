@@ -43,7 +43,9 @@ pub struct Factory {
     pub built: u32,
 }
 
-/// How many of its own drones a factory may have alive at once.
+/// How many of its own drones a factory may have alive at once, when it is calm.
+///
+/// One that is being shot at gets some [extra room](Production::extra_room).
 ///
 /// The answer to camping from the other direction. A player who parks somewhere
 /// safe and farms a factory should run out of things to shoot, not be buried; six
@@ -126,7 +128,7 @@ pub fn build_drones(
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
         let live = built.iter().filter(|by| by.0 == entity).count();
-        if live >= LIVE_CAP {
+        if live >= LIVE_CAP + factory.line.extra_room() {
             factory.line.hold(CAP_RETRY);
             continue;
         }

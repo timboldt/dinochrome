@@ -10,6 +10,12 @@ pub const INTERVAL: f32 = 3.5;
 /// How many times over a factory can double its rate.
 const MAX_ALARM: u32 = 2;
 
+/// How many drones over its usual limit each doubling lets a factory have.
+///
+/// A factory left alone for a while is already at its limit, and without this it
+/// would have no way of showing that it had been hit.
+const PANIC_ROOM: usize = 2;
+
 /// Seconds without a hit before a factory calms down by one stage.
 const CALM_AFTER: f32 = 4.0;
 
@@ -43,6 +49,11 @@ impl Production {
     /// Seconds between drones at the moment.
     pub fn interval(&self) -> f32 {
         INTERVAL / (1 << self.alarm) as f32
+    }
+
+    /// How many drones over its usual limit the factory may have at the moment.
+    pub fn extra_room(&self) -> usize {
+        self.alarm as usize * PANIC_ROOM
     }
 
     /// Takes a hit on the armor.
@@ -117,6 +128,18 @@ mod tests {
         }
         assert_eq!(line.interval(), before, "past the floor");
         assert!(line.countdown > 0.0, "hits alone never build a drone");
+    }
+
+    #[test]
+    fn there_is_only_extra_room_while_frightened() {
+        let mut line = Production::new();
+        assert_eq!(line.extra_room(), 0);
+        for _ in 0..50 {
+            line.hit();
+        }
+        assert_eq!(line.extra_room(), MAX_ALARM as usize * PANIC_ROOM);
+        built_in(&mut line, CALM_AFTER * (MAX_ALARM + 1) as f32);
+        assert_eq!(line.extra_room(), 0);
     }
 
     #[test]

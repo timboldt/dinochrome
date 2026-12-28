@@ -1231,6 +1231,28 @@ fn a_factory_stops_building_at_its_cap_and_stays_there() {
 }
 
 #[test]
+fn a_factory_already_at_its_cap_still_panics() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    step(&mut app, 1500);
+    assert_eq!(count::<Drone>(&mut app), LIVE_CAP, "at the cap");
+
+    let mut query = app.world_mut().query::<&mut Factory>();
+    let mut factory = query.single_mut(app.world_mut()).expect("one factory");
+    factory.line.hit();
+    factory.line.hit();
+    let room = factory.line.extra_room();
+    step(&mut app, 60);
+    assert!(count::<Drone>(&mut app) > LIVE_CAP, "no sign of panic");
+
+    // Then no more than the extra, even once it has long since calmed down.
+    step(&mut app, 1800);
+    let live = count::<Drone>(&mut app);
+    assert!(live > LIVE_CAP && live <= LIVE_CAP + room, "{live} drones");
+}
+
+#[test]
 fn a_destroyed_drone_makes_room_for_another() {
     // The cap has to count what is alive, not what has ever been built. A factory
     // that stopped for good after six would make clearing a level a matter of
