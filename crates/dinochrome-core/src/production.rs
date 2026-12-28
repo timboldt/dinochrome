@@ -35,6 +35,9 @@ const PANIC_ROOM: usize = 2;
 /// Seconds without a hit before a factory calms down by one stage.
 const CALM_AFTER: f32 = 4.0;
 
+/// The soonest a factory finishes its first drone, in seconds.
+const FIRST_DRONE: f32 = 1.0;
+
 /// One factory's production line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Production {
@@ -58,6 +61,18 @@ impl Production {
             countdown: calm_interval,
             alarm: 0,
             calm: 0.0,
+        }
+    }
+
+    /// The same, but part of the way through its first drone when the level starts.
+    ///
+    /// `share` is how much of the wait is left, from 0 to 1.
+    pub fn part_way(level: u32, share: f32) -> Self {
+        let line = Self::new(level);
+        let left = share.clamp(0.0, 1.0) * (line.calm_interval - FIRST_DRONE);
+        Self {
+            countdown: FIRST_DRONE + left,
+            ..line
         }
     }
 
@@ -129,6 +144,15 @@ mod tests {
     #[test]
     fn a_calm_factory_builds_on_the_interval() {
         assert_eq!(built_in(&mut Production::new(1), INTERVAL * 4.0 + 0.5), 4);
+    }
+
+    #[test]
+    fn a_factory_part_way_through_ships_sooner_but_never_at_once() {
+        assert_eq!(Production::part_way(1, 0.0).countdown, FIRST_DRONE);
+        assert_eq!(Production::part_way(1, 1.0), Production::new(1));
+        let half = Production::part_way(1, 0.5);
+        assert!(half.countdown > FIRST_DRONE && half.countdown < INTERVAL);
+        assert_eq!(half.interval(), INTERVAL, "only the first is sooner");
     }
 
     #[test]

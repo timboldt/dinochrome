@@ -1243,9 +1243,8 @@ fn a_first_level_factory_builds_fewer_drones_and_slower() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
     remove_tank(&mut app);
-    step(&mut app, 380);
-    assert_eq!(count::<Drone>(&mut app), 0, "too early");
-    step(&mut app, 20);
+    // One interval is 390 ticks, and the first drone comes somewhere in the first.
+    step(&mut app, 400);
     assert_eq!(count::<Drone>(&mut app), 1);
     step(&mut app, 1800);
     assert_eq!(count::<Drone>(&mut app), live_cap(1));
@@ -1259,7 +1258,7 @@ fn places(app: &mut App) -> usize {
 }
 
 #[test]
-fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
+fn a_factory_ships_its_first_drone_within_the_interval_but_not_at_once() {
     let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     // Nothing to shoot at and nothing shooting back: this is about the timer.
@@ -1271,14 +1270,29 @@ fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
         "a level should not open with a drone already out"
     );
 
-    // The interval is 3.5 s, which is 210 ticks. Checked either side of it rather
-    // than on it, because a countdown stepped by 1/60 of a second in binary
-    // floating point does not land exactly on zero at the tick you would expect.
-    step(&mut app, 200);
-    assert_eq!(places(&mut app), 0, "too early at 200 ticks");
+    // The interval is 3.5 s, which is 210 ticks, and nothing ships in the first
+    // second.
+    step(&mut app, 50);
+    assert_eq!(places(&mut app), 0, "too early at 50 ticks");
 
-    step(&mut app, 20);
+    step(&mut app, 170);
     assert_eq!(places(&mut app), 1, "should have shipped by 220");
+}
+
+#[test]
+fn the_first_drones_of_a_level_come_one_after_another() {
+    for seed in 0..5 {
+        let mut app = headless_app(real_maze(seed));
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        let factories = factory_centers(&mut app).len();
+        step(&mut app, 130);
+        let early = places(&mut app);
+        assert!(early >= 1, "nothing for over two seconds");
+        assert!(early < factories / 2, "{early} at once");
+        step(&mut app, 270);
+        assert!(places(&mut app) >= factories, "some never started");
+    }
 }
 
 #[test]

@@ -81,15 +81,21 @@ const Z_CORE: f32 = 0.1;
 
 /// Creates a factory on each of the maze's factory cells.
 ///
-/// Every factory starts with a full interval on the clock rather than shipping a
-/// drone the instant the level begins, so the opening seconds are navigation
-/// rather than an ambush.
-pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
-    for &cell in &maze.factories {
+/// Their first drones are spread out over the time it takes to build one, so that the
+/// maze is neither empty for a while nor filled all at once. None comes the instant the
+/// level begins.
+pub fn spawn_factories(
+    mut commands: Commands,
+    maze: Res<Maze>,
+    run: Res<Run>,
+    mut rng: ResMut<SimRandom>,
+) {
+    for (index, &cell) in maze.factories.iter().enumerate() {
+        let share = (index as f32 + rng.unit()) / maze.factories.len() as f32;
         let at = maze.grid.cell_center(cell);
         commands.spawn((
             Factory {
-                line: Production::new(run.level),
+                line: Production::part_way(run.level, share),
                 built: 0,
             },
             Faction::Hostile,
