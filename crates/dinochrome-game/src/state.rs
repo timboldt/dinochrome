@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use dinochrome_core::FIXED_DT;
+use dinochrome_core::{FIXED_DT, MazeParams};
 
 use crate::blast::{Blast, Inferno};
+use crate::maze::MazeConfig;
 use crate::run::Run;
 
 /// The screens the app can be in.
@@ -128,6 +129,39 @@ pub fn end_screen_ready(time: Res<Time>, opened: Res<EndScreenOpened>) -> bool {
 pub fn start_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
     if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
         next.set(AppState::Playing);
+    }
+}
+
+/// The last level a game can start at.
+pub const LAST_START: u32 = 9;
+
+/// Changes the level a game starts at, with up and down, and how much wall its mazes
+/// have, with left and right.
+pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfig>) {
+    let pressed = |key| u32::from(keys.just_pressed(key));
+    let step = |now: u32, up, down, most: u32| {
+        (now + pressed(up))
+            .saturating_sub(pressed(down))
+            .clamp(1, most)
+    };
+    let level = step(
+        config.level,
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+        LAST_START,
+    );
+    if level != config.level && pressed(KeyCode::ArrowUp) + pressed(KeyCode::ArrowDown) > 0 {
+        config.level = level;
+    }
+    let now = config.params.walls();
+    let walls = step(
+        now,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowLeft,
+        MazeParams::MOST_WALLS,
+    );
+    if walls != now {
+        config.params = config.params.with_walls(walls);
     }
 }
 

@@ -22,10 +22,10 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 2: drones that hurt to touch | Done |
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
-| Step 5: a full campaign | Started: spare tanks, levels and scoring are done |
+| Step 5: a full campaign | Started: only faster drones remain |
 | Steps 5b to 7 below | Not started |
 
-Every game starts at level 1. The other three drone kinds unlock at levels 2 to 4.
+The menu chooses the starting level. The other three drone kinds arrive on levels 2, 3 and 5.
 
 Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is step 7.
 
@@ -150,7 +150,8 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Factories build faster with the level, from a drone every 6.5 seconds to one every 3.5, and may have more of them alive. (Done)
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
-- Choose the starting level (1-9) and wall density (1-5) on the menu. Low densities should be very open.
+- Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done)
+- Make one thing worse at a time: a new kind of drone arrives on levels 2, 3 and 5, rare at first, and a factory may have one more alive on levels 4, 6 and 8. (Done, still being balanced)
 - Make speed part of the difficulty: higher levels build faster versions of each kind. At high levels only, the fastest may match the tank. A test now requires every drone to be slower, so change it.
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
@@ -178,7 +179,8 @@ Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper
 - **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mender speeds up regrowth only while it is there; no kind gets stuck in a maze.
 
 ### 6. Balance
-- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 7).
+- Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 8).
 - Check the browser frame rate on the largest maze during a long chain.
 
 ### 7. Sound and gamepad

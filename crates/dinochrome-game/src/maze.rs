@@ -46,13 +46,13 @@ pub struct NavGrid(pub Grid);
 #[derive(Resource, Debug, Deref, DerefMut)]
 pub struct SimRandom(pub SimRng);
 
-/// What a game starts with. Later levels grow from it.
+/// What a game is played with. The menu changes it.
 #[derive(Resource, Debug, Clone)]
 pub struct MazeConfig {
-    /// Size and wall density of the first maze.
+    /// Size and wall density of the maze on level one. Later levels are bigger.
     pub params: MazeParams,
-    /// A fixed seed for the first maze, or `None` to take one from the clock at the
-    /// start of every level. Later levels count up from a fixed one.
+    /// A fixed seed for level one, or `None` to take one from the clock at the start
+    /// of every level. Later levels count up from a fixed one.
     pub seed: Option<u64>,
     /// The level to start at, counting from one. [`Run`] knows the current one.
     ///
@@ -86,7 +86,7 @@ pub fn generate(
     run: Res<Run>,
     real: Res<Time<Real>>,
 ) {
-    let levels = run.level.saturating_sub(config.level);
+    let levels = run.level.saturating_sub(1);
     // Native and wasm share no entropy source that does not drag in a
     // JS-backed `getrandom` — but they do share a clock, and how long the player
     // left the menu up before pressing start is an unpredictable nanosecond

@@ -41,6 +41,8 @@ original where the 1982 version was working around hardware limits.
 | Mouse | Aim the turret |
 | `Left` `Right` | Turn the turret instead (tap to nudge, hold to swing) |
 | Left click / `Space` | Fire (hold; the gun's cooldown is the rate limit) |
+| `Up` `Down` | Choose the level to start at (on the menu) |
+| `Left` `Right` | Choose how much wall the mazes have (on the menu) |
 | `Enter` / `Space` | Start (from the menu), or leave an end screen |
 | `Esc` | Pause / resume |
 | `Q` | Abandon the run (while paused) |

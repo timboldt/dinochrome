@@ -61,7 +61,7 @@ impl DroneKind {
             Self::Drone => 1,
             Self::Torpedo => 2,
             Self::Hunter => 3,
-            Self::Assassin => 4,
+            Self::Assassin => 5,
         }
     }
 
@@ -113,7 +113,7 @@ impl DroneKind {
             },
             Self::Hunter => DroneParams {
                 hull: HullParams {
-                    max_speed: 130.0,
+                    max_speed: 115.0,
                     accel: 440.0,
                     brake: 560.0,
                 },
@@ -124,7 +124,7 @@ impl DroneKind {
                     damage: 10,
                 }),
                 ram: 50,
-                health: 40,
+                health: 20,
                 sight: 320.0,
                 repath: 0.0,
                 pursuit: Pursuit::Greedy,
@@ -193,26 +193,33 @@ pub struct DroneParams {
     pub pursuit: Pursuit,
 }
 
-/// Relative likelihood of each kind at `level`, in [`DroneKind::ALL`] order.
+/// How common each kind is on each of the first levels, dumbest first.
 ///
-/// A kind is unavailable until its level and then ramps in over the next few, to a
-/// ceiling every kind eventually reaches. Two things fall out of that ceiling and
-/// both are deliberate: the mix converges on uniform rather than on all-assassins,
-/// so a late level is *varied* rather than uniformly lethal; and the cheap drones
-/// never disappear, so there is always something on the screen to shoot at between
-/// the things that are actually trying to kill you.
-pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
-    /// Weight a kind reaches three levels after it is unlocked, and never passes.
-    const CEILING: u32 = 3;
+/// A new kind starts rare. Only one thing gets worse from one level to the next: a
+/// new kind arrives on levels 2, 3 and 5, and a factory may have one more drone alive
+/// on levels 4, 6 and 8 (see [`crate::production::live_cap`]). Later levels keep some
+/// of the cheap ones, so that there is always something worth shooting at.
+const MIX: [[u8; KIND_COUNT]; 9] = [
+    [10, 0, 0, 0],
+    [7, 3, 0, 0],
+    [6, 3, 1, 0],
+    [6, 3, 1, 0],
+    [5, 3, 1, 1],
+    [5, 3, 1, 1],
+    [4, 3, 2, 1],
+    [4, 3, 2, 1],
+    [3, 3, 2, 2],
+];
 
-    DroneKind::ALL.map(|kind| {
-        let unlock = kind.unlock_level();
-        if level < unlock {
-            0.0
-        } else {
-            (level - unlock + 1).min(CEILING) as f32
-        }
-    })
+/// How likely a factory on `level` is to build each kind, relative to the others.
+///
+/// All zero for level zero, which builds nothing. Levels past the last of [`MIX`] are
+/// like the last.
+pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
+    let Some(row) = (level as usize).checked_sub(1) else {
+        return [0.0; KIND_COUNT];
+    };
+    MIX[row.min(MIX.len() - 1)].map(f32::from)
 }
 
 /// Picks a kind for `level` from a roll in `0.0..1.0`.
@@ -439,7 +446,7 @@ mod tests {
 
     #[test]
     fn level_one_builds_nothing_but_the_dumbest_kind() {
-        assert_eq!(spawn_weights(1), [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0]);
         for roll in ROLLS {
             assert_eq!(kind_at(1, roll), Some(DroneKind::Drone), "roll {roll}");
         }
@@ -488,29 +495,40 @@ mod tests {
     }
 
     #[test]
-    fn the_mix_settles_on_every_kind_being_equally_likely() {
+    fn the_mix_settles_with_every_kind_still_in_it() {
         // Not on all-assassins. A late level should be varied, and the cheap
         // drones are what keep something on the screen worth shooting at.
-        let settled = spawn_weights(7);
-        assert_eq!(settled, [3.0, 3.0, 3.0, 3.0]);
-        assert_eq!(spawn_weights(40), settled, "the ceiling holds");
+        let settled = spawn_weights(9);
+        assert!(settled.iter().all(|weight| *weight >= 2.0), "{settled:?}");
+        assert_eq!(spawn_weights(40), settled);
+    }
+
+    #[test]
+    fn a_new_kind_starts_rare_and_never_comes_with_more_drones() {
+        use crate::production::live_cap;
+        for level in 2..=9 {
+            let (before, now) = (spawn_weights(level - 1), spawn_weights(level));
+            let total: f32 = now.iter().sum();
+            for (was, is) in before.iter().zip(now) {
+                if *was == 0.0 && is > 0.0 {
+                    assert!(is / total <= 0.3, "level {level}");
+                    assert_eq!(live_cap(level), live_cap(level - 1), "level {level}");
+                }
+            }
+        }
     }
 
     #[test]
     fn the_hardest_kind_gets_commoner_as_the_levels_go_on() {
+        // Not on every level: some of them bring more drones instead.
         let share = |level: u32| {
             let weights = spawn_weights(level);
             weights[KIND_COUNT - 1] / weights.iter().sum::<f32>()
         };
-        for level in 4..6u32 {
-            assert!(
-                share(level + 1) > share(level),
-                "assassins are no commoner at level {} than at {level}",
-                level + 1
-            );
+        for level in 2..=12 {
+            assert!(share(level) >= share(level - 1), "rarer at level {level}");
         }
-        // And then it stops, at the ceiling every kind reaches.
-        assert_eq!(share(6), share(9));
+        assert!(share(9) > share(5));
     }
 
     #[test]

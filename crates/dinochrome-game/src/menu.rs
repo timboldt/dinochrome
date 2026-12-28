@@ -1,10 +1,13 @@
 //! Full-screen text overlays: the main menu and the pause scrim.
 
 use bevy::prelude::*;
+use dinochrome_core::MazeParams;
 use dinochrome_core::score::Report;
 
+use crate::maze::MazeConfig;
 use crate::palette;
 use crate::run::Run;
+use crate::state::LAST_START;
 
 /// Marks entities belonging to the main menu overlay.
 #[derive(Component)]
@@ -67,6 +70,8 @@ pub fn spawn_main_menu(mut commands: Commands) {
         children![
             heading("DINOCHROME", palette::AMBER),
             line("Dinochrome Brigade: armour command", palette::PHOSPHOR_DIM),
+            (GameChoices, line("", palette::AMBER)),
+            line("UP/DOWN and LEFT/RIGHT to change", palette::PHOSPHOR_DIM),
             line("Press ENTER or SPACE to deploy", palette::PHOSPHOR),
             line(
                 "Destroy every drone factory in the sector",
@@ -82,6 +87,25 @@ pub fn spawn_main_menu(mut commands: Commands) {
             ),
         ],
     ));
+}
+
+/// Marks the line of the menu that says what game is about to start.
+#[derive(Component)]
+pub struct GameChoices;
+
+/// Keeps that line up to date.
+pub fn draw_choices(config: Res<MazeConfig>, mut lines: Query<&mut Text, With<GameChoices>>) {
+    for mut text in &mut lines {
+        let now = format!(
+            "Start at level {} of {LAST_START}   Walls {} of {}",
+            config.level,
+            config.params.walls(),
+            MazeParams::MOST_WALLS
+        );
+        if text.0 != now {
+            text.0 = now;
+        }
+    }
 }
 
 pub fn spawn_pause_overlay(mut commands: Commands) {

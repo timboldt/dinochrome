@@ -72,6 +72,29 @@ impl MazeParams {
         factories: 6,
     };
 
+    /// The choices of how much wall to have, most open first.
+    const WALLS: [f32; 5] = [0.18, 0.26, 0.34, 0.38, 0.42];
+
+    /// How many choices of walls there are, counting from one.
+    pub const MOST_WALLS: u32 = Self::WALLS.len() as u32;
+
+    /// The choice of walls nearest to this density.
+    pub fn walls(&self) -> u32 {
+        let off = |walls: &f32| (walls - self.density).abs();
+        let nearest = (0..Self::WALLS.len())
+            .min_by(|a, b| off(&Self::WALLS[*a]).total_cmp(&off(&Self::WALLS[*b])));
+        nearest.unwrap_or(0) as u32 + 1
+    }
+
+    /// The same maze with another choice of walls, from 1 to [`MazeParams::MOST_WALLS`].
+    pub fn with_walls(self, walls: u32) -> Self {
+        let index = walls.clamp(1, Self::MOST_WALLS) as usize - 1;
+        Self {
+            density: Self::WALLS[index],
+            ..self
+        }
+    }
+
     /// The widest and tallest a maze ever grows.
     const LARGEST: IVec2 = IVec2::new(65, 49);
 
@@ -434,10 +457,26 @@ mod tests {
     }
 
     #[test]
+    fn the_wall_choices_run_from_open_to_dense() {
+        let mut before = 0.0;
+        for walls in 1..=MazeParams::MOST_WALLS {
+            let params = MazeParams::LEVEL_ONE.with_walls(walls);
+            assert_eq!(params.walls(), walls);
+            let built = generate(params, 3).wall_density();
+            assert!((built - params.density).abs() < 0.03, "{walls}: {built}");
+            assert!(built > before);
+            before = built;
+        }
+        assert_eq!(MazeParams::LEVEL_ONE.walls(), 3, "the usual one");
+    }
+
+    #[test]
     fn every_level_has_all_its_factories_and_a_way_to_each() {
         for levels in 0..=8 {
             for seed in 0..6 {
-                let m = generate(MazeParams::LEVEL_ONE.grown(levels), seed);
+                let walls = seed as u32 % MazeParams::MOST_WALLS + 1;
+                let params = MazeParams::LEVEL_ONE.with_walls(walls);
+                let m = generate(params.grown(levels), seed);
                 assert_eq!(m.factories.len(), 6, "{levels} levels on, seed {seed}");
                 assert!(m.grid.is_connected(), "{levels} levels on, seed {seed}");
             }
