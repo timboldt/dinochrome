@@ -4,9 +4,9 @@
 //! controls. It has the same [`Velocity`], [`DriveCommand`], [`Hull`] and
 //! [`GridCollider`] the tank does, so it goes through the same
 //! [`player::move_hulls`] and the same collision resolution; it has the same
-//! [`Turret`], [`AimCommand`] and [`Weapon`], so it fires through the same
-//! [`weapon::fire_weapons`]. Everything in this module writes commands. Nothing in
-//! it moves anything.
+//! [`Turret`], [`AimCommand`] and [`Weapon`] if it is armed, so it fires through the
+//! same [`weapon::fire_weapons`]. Steering and aiming only write commands. Nothing
+//! in this module moves anything.
 //!
 //! That is the whole design, and it buys the thing that matters: there is exactly
 //! one implementation of driving a hull through a maze, so a drone can never be
@@ -25,9 +25,11 @@
 //! [`Hull`]: crate::player::Hull
 //! [`GridCollider`]: crate::player::GridCollider
 
+use std::f32::consts::FRAC_PI_4;
+
 use bevy::math::IVec2;
 use bevy::prelude::*;
-use dinochrome_core::drone::{Pursuit, Trigger};
+use dinochrome_core::drone::Pursuit;
 use dinochrome_core::grid::ORTHOGONAL;
 use dinochrome_core::{
     DroneKind, FIXED_DT, Grid, drone, health, hull, los, path, turret as core_turret, weapon,
@@ -87,9 +89,6 @@ pub struct Plan {
 /// difference on screen the thing that tells you which one is you.
 pub const DRONE_RADIUS: f32 = 14.0;
 
-/// Size of a drone's sprite. Matched to the collider.
-const DRONE_SIZE: Vec2 = Vec2::splat(DRONE_RADIUS * 2.0);
-
 /// How far a drone's muzzle sits from its centre, in pixels.
 const DRONE_MUZZLE: f32 = DRONE_RADIUS + 6.0;
 
@@ -129,8 +128,6 @@ pub fn spawn(
     serial: u32,
 ) -> Entity {
     let params = kind.params();
-    // Grouped into what it is, how it moves and how it shoots, because a flat
-    // tuple of all sixteen is one past the longest bundle Bevy implements.
     let mut drone = commands.spawn((
         (
             Drone { kind },
@@ -148,17 +145,19 @@ pub fn spawn(
                 previous: None,
             },
         ),
-        (
-            Turret::default(),
-            Traverse(core_turret::TurretParams::DRONE),
-            AimCommand::default(),
-            Weapon(weapon::Weapon::new(params.weapon)),
-            Muzzle(DRONE_MUZZLE),
-            FireCommand::default(),
-        ),
         Transform::from_xyz(at.x, at.y, Z_DRONE),
     ));
 
+    if let Some(gun) = params.weapon {
+        drone.insert((
+            Turret::default(),
+            Traverse(core_turret::TurretParams::DRONE),
+            AimCommand::default(),
+            Weapon(weapon::Weapon::new(gun)),
+            Muzzle(DRONE_MUZZLE),
+            FireCommand::default(),
+        ));
+    }
     if params.pursuit == Pursuit::Path {
         drone.insert(Plan {
             route: Vec::new(),
@@ -168,27 +167,24 @@ pub fn spawn(
     drone.id()
 }
 
-/// Everything a drone needs to decide what to do this tick.
+/// Everything a drone needs to decide where to go this tick.
 type Steerable<'w, 's> = Query<
     'w,
     's,
     (
         &'static Drone,
         &'static Transform,
-        &'static Turret,
         &'static mut Waypoint,
         Option<&'static mut Plan>,
         &'static mut DriveCommand,
-        &'static mut AimCommand,
-        &'static mut FireCommand,
     ),
     Without<Tank>,
 >;
 
-/// Writes every drone's controls for this tick.
+/// Points every drone where it wants to go.
 ///
 /// One system for all four kinds, because the differences between them are
-/// [`Pursuit`] and [`Trigger`] and nothing else. Splitting it per kind would mean
+/// [`Pursuit`] and nothing else. Splitting it per kind would mean
 /// four copies of the waypoint bookkeeping, which is the part with the edge cases
 /// in it.
 pub fn steer_drones(
@@ -204,8 +200,7 @@ pub fn steer_drones(
     let quarry = tanks.iter().next().map(|at| at.translation.truncate());
     let quarry_cell = quarry.map(|at| maze.grid.cell_at(at));
 
-    for (drone, transform, turret, mut waypoint, plan, mut drive, mut aim, mut fire) in &mut drones
-    {
+    for (drone, transform, mut waypoint, plan, mut drive) in &mut drones {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
         let cell = maze.grid.cell_at(at);
@@ -269,35 +264,86 @@ pub fn steer_drones(
         // one would produce a NaN that would spread into its position.
         let toward = maze.grid.cell_center(waypoint.cell) - at;
         drive.0 = hull::clamp_drive(toward.normalize_or_zero());
+    }
+}
 
-        let seen = quarry.filter(|quarry| los::visible(&maze.grid, at, *quarry, params.sight));
-        match params.trigger {
-            // Points where it is going and fires on the cooldown, at whatever
-            // happens to be in front of it. Menacing by accident, which is the
-            // whole character of the thing.
-            Trigger::Blind => {
-                aim.0 = drive.0;
-                fire.0 = true;
+/// Every drone with a gun.
+type Armed<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Drone,
+        &'static Transform,
+        &'static Turret,
+        &'static DriveCommand,
+        &'static mut AimCommand,
+        &'static mut FireCommand,
+    ),
+    Without<Tank>,
+>;
+
+/// Points every armed drone's gun, and fires it at a player it can see.
+pub fn aim_drones(maze: Res<Maze>, tanks: Query<&Transform, With<Tank>>, mut drones: Armed) {
+    let quarry = tanks.iter().next().map(|at| at.translation.truncate());
+    for (drone, transform, turret, drive, mut aim, mut fire) in &mut drones {
+        let at = transform.translation.truncate();
+        let sight = drone.kind.params().sight;
+        match quarry.filter(|quarry| los::visible(&maze.grid, at, *quarry, sight)) {
+            Some(quarry) => {
+                let bearing = quarry - at;
+                aim.0 = bearing;
+                // Held until the turret has caught up with the bearing, so a
+                // drone never looses a round sideways while still slewing.
+                let off = core_turret::wrap_angle(bearing.to_angle() - turret.0);
+                fire.0 = off.abs() <= AIM_TOLERANCE;
             }
-            Trigger::OnSight => match seen {
-                Some(quarry) => {
-                    let bearing = quarry - at;
-                    aim.0 = bearing;
-                    // Held until the turret has caught up with the bearing, so a
-                    // drone never looses a round sideways while still slewing.
-                    let off = core_turret::wrap_angle(bearing.to_angle() - turret.0);
-                    fire.0 = off.abs() <= AIM_TOLERANCE;
-                }
-                None => {
-                    aim.0 = drive.0;
-                    fire.0 = false;
-                }
-            },
+            None => {
+                aim.0 = drive.0;
+                fire.0 = false;
+            }
         }
     }
 }
 
-/// Clears out the drones that have been shot to pieces.
+/// The tank, as something to run into.
+type Rammed<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Transform,
+        &'static GridCollider,
+        &'static mut Health,
+    ),
+    (With<Tank>, Without<Drone>),
+>;
+
+/// Hurts the tank for every drone touching it, and destroys those drones.
+///
+/// A touch is two round colliders overlapping. Neither is ever inside a wall, and a
+/// wall is thicker than nothing, so there is no touching through one.
+///
+/// The drone is as good as gone the moment it touches, so one bump counts once.
+pub fn ram_tank(
+    mut tanks: Rammed,
+    mut drones: Query<(&Drone, &Transform, &GridCollider, &mut Health), Without<Tank>>,
+) {
+    for (tank_at, tank_radius, mut tank) in &mut tanks {
+        for (drone, at, radius, mut health) in &mut drones {
+            let apart = at
+                .translation
+                .truncate()
+                .distance(tank_at.translation.truncate());
+            if health.is_dead() || apart > tank_radius.0 + radius.0 {
+                continue;
+            }
+            let left = health.current();
+            health.damage(left);
+            tank.damage(drone.kind.params().ram);
+        }
+    }
+}
+
+/// Clears out the drones that have been destroyed.
 pub fn destroy_dead_drones(mut commands: Commands, drones: Query<(Entity, &Health), With<Drone>>) {
     for (entity, health) in &drones {
         if health.is_dead() {
@@ -334,26 +380,93 @@ fn greedy_or_wander(
     }
 }
 
-/// Gives every drone its sprite, in the colour of its kind.
+/// Marks the picture of a drone, which turns to face the way it is going.
+#[derive(Component)]
+pub struct DroneArt;
+
+/// One bar of a drone's shape: its size, where its middle is, and its tilt.
+type Bar = (Vec2, Vec2, f32);
+
+/// What a kind of drone looks like, facing +X.
+///
+/// Every kind has an outline of its own as well as a colour, so how worried to be is
+/// something the player reads off the screen at a glance. All of them fit the round
+/// collider, give or take a pixel.
+fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
+    let bar = |w, h, x, y, tilt| (Vec2::new(w, h), Vec2::new(x, y), tilt);
+    match kind {
+        // A diamond: no front, because it is not going anywhere in particular.
+        DroneKind::Drone => (palette::DRONE, vec![bar(19.0, 19.0, 0.0, 0.0, FRAC_PI_4)]),
+        // A dart, with fins at the back.
+        DroneKind::Torpedo => (
+            palette::DRONE_TORPEDO,
+            vec![
+                bar(28.0, 9.0, 0.0, 0.0, 0.0),
+                bar(6.0, 22.0, -8.0, 0.0, 0.0),
+            ],
+        ),
+        // A body with two claws reaching forward.
+        DroneKind::Hunter => (
+            palette::DRONE_HUNTER,
+            vec![
+                bar(12.0, 22.0, -5.0, 0.0, 0.0),
+                bar(14.0, 6.0, 5.0, 8.0, 0.0),
+                bar(14.0, 6.0, 5.0, -8.0, 0.0),
+            ],
+        ),
+        // An eight-pointed star.
+        DroneKind::Assassin => (
+            palette::DRONE_ASSASSIN,
+            vec![
+                bar(20.0, 20.0, 0.0, 0.0, 0.0),
+                bar(20.0, 20.0, 0.0, 0.0, FRAC_PI_4),
+            ],
+        ),
+    }
+}
+
+/// Gives every drone its picture, and a barrel if it has a gun.
 ///
 /// Presentation, like the tank's: the simulation has to be able to run a firefight
-/// with no renderer attached. The colours run from a dull red for the harmless
-/// kind up to near-gold for the assassin, so how worried to be is something the
-/// player reads off the screen rather than off a legend.
+/// with no renderer attached.
 pub fn attach_drone_sprites(
     mut commands: Commands,
-    drones: Query<(Entity, &Drone), Without<Sprite>>,
+    drones: Query<(Entity, &Drone, Has<Weapon>), Without<Visibility>>,
 ) {
-    for (entity, drone) in &drones {
-        let color = match drone.kind {
-            DroneKind::Drone => palette::DRONE,
-            DroneKind::Torpedo => palette::DRONE_TORPEDO,
-            DroneKind::Hunter => palette::DRONE_HUNTER,
-            DroneKind::Assassin => palette::DRONE_ASSASSIN,
-        };
-        commands.entity(entity).insert((
-            Sprite::from_color(color, DRONE_SIZE),
-            children![crate::turret::barrel_for(DRONE_MUZZLE)],
-        ));
+    for (entity, drone, armed) in &drones {
+        let (color, bars) = shape(drone.kind);
+        commands
+            .entity(entity)
+            .insert(Visibility::default())
+            .with_children(|parts| {
+                parts
+                    .spawn((DroneArt, Transform::default(), Visibility::default()))
+                    .with_children(|art| {
+                        for (size, at, tilt) in bars {
+                            art.spawn((
+                                Sprite::from_color(color, size),
+                                Transform::from_xyz(at.x, at.y, 0.0)
+                                    .with_rotation(Quat::from_rotation_z(tilt)),
+                            ));
+                        }
+                    });
+                if armed {
+                    parts.spawn(crate::turret::barrel_for(DRONE_MUZZLE));
+                }
+            });
+    }
+}
+
+/// Turns every drone's picture to face the way it is going.
+pub fn sync_drone_art(
+    drones: Query<&Velocity, With<Drone>>,
+    mut art: Query<(&ChildOf, &mut Transform), With<DroneArt>>,
+) {
+    for (parent, mut transform) in &mut art {
+        if let Ok(velocity) = drones.get(parent.parent())
+            && velocity.0 != Vec2::ZERO
+        {
+            transform.rotation = Quat::from_rotation_z(velocity.to_angle());
+        }
     }
 }

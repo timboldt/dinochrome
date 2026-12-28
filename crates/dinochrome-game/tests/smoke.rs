@@ -1363,6 +1363,105 @@ fn a_shell_passes_straight_through_its_own_side() {
 }
 
 #[test]
+fn the_basic_drone_never_fires() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    let spot = center + Vec2::new(150.0, 0.0);
+    let drone = place_drone(&mut app, DroneKind::Drone, spot);
+    for _ in 0..600 {
+        place_tank(&mut app, center);
+        place_at(&mut app, drone, spot);
+        step(&mut app, 1);
+        assert_eq!(count::<Shell>(&mut app), 0);
+    }
+    assert_eq!(tank_health(&mut app), 100);
+}
+
+#[test]
+fn bumping_a_drone_destroys_it_and_hurts_the_tank_once() {
+    for kind in DroneKind::ALL {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        // Touching, but only just.
+        place_drone(&mut app, kind, center + Vec2::new(DRONE_RADIUS + 19.0, 0.0));
+        step(&mut app, 1);
+        assert_eq!(count::<Drone>(&mut app), 0, "{kind:?} survived");
+        step(&mut app, 30);
+        assert_eq!(tank_health(&mut app), 100 - kind.params().ram, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_drone_cannot_bump_the_tank_through_a_wall() {
+    // Both pressed flat against opposite sides of a thin wall.
+    let mut app = headless_app(empty_maze(5150));
+    start_playing(&mut app);
+    let grid = app.world().resource::<Maze>().grid.clone();
+    let wall = grid
+        .walls()
+        .find(|cell| {
+            let inside = cell.cmpgt(IVec2::ONE).all()
+                && cell.x < grid.width() - 2
+                && cell.y < grid.height() - 2;
+            inside
+                && grid.is_open(*cell + IVec2::X)
+                && grid.is_open(*cell - IVec2::X)
+                && grid.is_wall(*cell + IVec2::Y)
+                && grid.is_wall(*cell - IVec2::Y)
+        })
+        .expect("an upright piece of wall");
+    let at = grid.cell_center(wall);
+    let half = WALL_THICKNESS * 0.5;
+    let drone_at = at + Vec2::X * (half + DRONE_RADIUS);
+    let drone = place_drone(&mut app, DroneKind::Drone, drone_at);
+    for _ in 0..60 {
+        place_tank(&mut app, at - Vec2::X * (half + 20.0));
+        place_at(&mut app, drone, drone_at);
+        step(&mut app, 1);
+    }
+    assert_eq!(count::<Drone>(&mut app), 1);
+    assert_eq!(tank_health(&mut app), 100);
+}
+
+#[test]
+fn a_factory_does_not_build_on_top_of_the_tank_if_it_has_another_way_out() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let side = (maze_center(&app) - factory).normalize();
+    let side = if side.x.abs() > side.y.abs() {
+        Vec2::new(side.x.signum(), 0.0)
+    } else {
+        Vec2::new(0.0, side.y.signum())
+    };
+    let spot = factory + side * 70.0;
+    let mut built = 0;
+    while built < 12 {
+        place_tank(&mut app, spot);
+        // Kept frightened, so that this does not take all day.
+        let mut works = app.world_mut().query::<&mut Factory>();
+        let mut works = works.single_mut(app.world_mut()).expect("one factory");
+        works.line.hit();
+        step(&mut app, 1);
+        for at in drone_positions(&mut app) {
+            assert!(at.distance(spot) > 60.0, "built at {at}, tank at {spot}");
+            built += 1;
+        }
+        // Gone before it can wander over and do its own damage.
+        let drones: Vec<Entity> = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Drone>>();
+            query.iter(app.world()).collect()
+        };
+        for drone in drones {
+            app.world_mut().despawn(drone);
+        }
+    }
+}
+
+#[test]
 fn a_hunter_closes_on_the_tank() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
@@ -1372,9 +1471,9 @@ fn a_hunter_closes_on_the_tank() {
     let start = center + Vec2::new(400.0, 0.0);
     let hunter = place_drone(&mut app, DroneKind::Hunter, start);
 
-    // Four seconds. A hunter does 130 px/s, so 400 px is well inside what it can
-    // cover — the assertion is about it going the right way, not about its speed.
-    for _ in 0..240 {
+    // Two seconds. A hunter does 130 px/s, so that is far enough to see it coming
+    // and not far enough for it to arrive.
+    for _ in 0..120 {
         place_tank(&mut app, center);
         step(&mut app, 1);
     }
