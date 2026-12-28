@@ -26,7 +26,7 @@ use dinochrome_core::production::{self, Production};
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
 use crate::blast;
-use crate::drone::{self, BuiltBy};
+use crate::drone::{self, BuiltBy, Drone};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
@@ -110,7 +110,7 @@ pub fn build_drones(
     run: Res<Run>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &mut Factory)>,
-    built: Query<&BuiltBy>,
+    built: Query<(&BuiltBy, &Drone)>,
     tanks: Query<&Transform, With<Tank>>,
 ) {
     let tank = tanks.iter().next().map(|at| at.translation.truncate());
@@ -124,7 +124,8 @@ pub fn build_drones(
         // counter that eventually disagrees with the world. At a cap of six or less
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
-        let live = built.iter().filter(|by| by.0 == entity).count();
+        let mine = built.iter().filter(|(by, _)| by.0 == entity);
+        let live = core_drone::places_taken(mine.map(|(_, drone)| drone.kind));
         if live >= production::live_cap(run.level) + factory.line.extra_room() {
             factory.line.hold(CAP_RETRY);
             continue;
@@ -155,13 +156,14 @@ pub fn build_drones(
             factory.line.restart();
             continue;
         };
-        drone::spawn(
+        let center = maze.grid.cell_center(door);
+        drone::spawn_group(
             &mut commands,
             kind,
-            maze.grid.cell_center(door),
-            door,
+            (center, door, (center - at).normalize_or_zero()),
             entity,
             factory.built,
+            u64::from(rng.unit().to_bits()),
         );
         factory.built += 1;
         factory.line.restart();

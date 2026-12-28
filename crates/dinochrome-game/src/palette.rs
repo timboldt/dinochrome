@@ -66,12 +66,18 @@ pub const SPARK_HOT: Color = Color::srgb(1.0, 0.93, 0.62);
 /// without tracing either one back to where it came from.
 pub const HOSTILE_SHELL: Color = Color::srgb(1.0, 0.45, 0.35);
 
-/// The plain wandering drone. Dimmest of the four, because it is the least of
+/// A drifter. Dimmest of them all, because it is the least of
 /// your problems.
-pub const DRONE: Color = Color::srgb(0.72, 0.30, 0.26);
+pub const DRONE_DRIFTER: Color = Color::srgb(0.72, 0.30, 0.26);
 
-/// A torpedo drone.
-pub const DRONE_TORPEDO: Color = Color::srgb(0.90, 0.36, 0.24);
+/// A swarmer.
+pub const DRONE_SWARMER: Color = Color::srgb(0.95, 0.52, 0.60);
+
+/// A bulwark. Heavy, and coloured like it.
+pub const DRONE_BULWARK: Color = Color::srgb(0.62, 0.36, 0.60);
+
+/// A lancer.
+pub const DRONE_LANCER: Color = Color::srgb(0.90, 0.36, 0.24);
 
 /// A hunter.
 pub const DRONE_HUNTER: Color = Color::srgb(1.0, 0.44, 0.18);

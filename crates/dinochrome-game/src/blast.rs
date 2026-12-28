@@ -115,12 +115,7 @@ pub fn spread(
                 continue;
             }
             blast.hit.push(target);
-            let damage = if is_tank {
-                params.damage
-            } else {
-                health.current()
-            };
-            health.damage(damage);
+            health.damage(if is_tank { params.damage } else { params.force });
         }
 
         for (factory, factory_at, mut armor, mut works, mut healing) in &mut buildings {

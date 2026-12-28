@@ -14,7 +14,7 @@
 //!
 //! # Steering by cells
 //!
-//! All four kinds pick a *cell* to head for and then drive at a point in it, and they
+//! All kinds pick a *cell* to head for and then drive at a point in it, and they
 //! differ only in how they pick it — see [`dinochrome_core::drone`]. That way the
 //! dumb kinds and the clever one are the same machinery with a different choice
 //! function, so an assassin is not a second movement system that happens to be
@@ -30,16 +30,16 @@
 //! [`Hull`]: crate::player::Hull
 //! [`GridCollider`]: crate::player::GridCollider
 
-use std::f32::consts::FRAC_PI_4;
+use std::f32::consts::{FRAC_PI_4, TAU};
 
 use bevy::math::IVec2;
 use bevy::prelude::*;
-use dinochrome_core::blast::BlastParams;
+use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::drone::Pursuit;
 use dinochrome_core::fuel::DRONE_REFILL;
 use dinochrome_core::grid::ORTHOGONAL;
 use dinochrome_core::{
-    Aabb, DroneKind, FIXED_DT, Grid, collision, drone, health, hull, los, path,
+    Aabb, CELL_SIZE, DroneKind, FIXED_DT, Grid, collision, drone, health, hull, los, path,
     turret as core_turret, weapon,
 };
 
@@ -55,7 +55,7 @@ use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
 /// Marks a drone, and says which kind it is.
 #[derive(Component, Debug)]
 pub struct Drone {
-    /// Which of the four this is. Everything else about it follows from this.
+    /// Which of them this is. Everything else about it follows from this.
     pub kind: DroneKind,
 }
 
@@ -99,15 +99,23 @@ pub struct Plan {
 #[derive(Component, Debug, Default)]
 pub struct Sighted(f32);
 
-/// Radius of a drone's collider, in pixels.
-///
-/// Small enough that two abreast fit down a corridor, so a corridor with a drone
-/// in it is a fight rather than a wall. Half the tank's, which also makes the size
-/// difference on screen the thing that tells you which one is you.
-pub const DRONE_RADIUS: f32 = 14.0;
+/// What a drone that was built in a group goes by, so that the group stays together.
+/// See [`drone::group_roll`].
+#[derive(Component, Debug)]
+pub struct Swarm {
+    /// The same for the whole group.
+    group: u64,
+    /// How many times it has rolled.
+    step: u32,
+    /// Where in the group's lane it drives, so that they are not all on one spot.
+    spread: Vec2,
+}
 
-/// How far a drone's muzzle sits from its centre, in pixels.
-const DRONE_MUZZLE: f32 = DRONE_RADIUS + 6.0;
+/// How far a drone's muzzle sticks out past its collider, in pixels.
+const MUZZLE_LENGTH: f32 = 6.0;
+
+/// How far apart a group spreads out from its middle, in pixels.
+const GROUP_SPREAD: f32 = 7.0;
 
 /// How near a drone must get to a cell's centre to count as having arrived, in
 /// pixels.
@@ -124,9 +132,6 @@ const LANE_WIDTH: f32 = 30.0;
 
 /// The chance of a drone changing lane at each cell, when it is not turning.
 const LANE_CHANGE: f32 = 0.25;
-
-/// How near the tank a drone that hunts must be to drive straight at it, in pixels.
-const LUNGE: f32 = 128.0;
 
 /// How far off the bearing a turret may be and still be allowed to fire, in
 /// radians.
@@ -167,7 +172,7 @@ pub fn spawn(
             Velocity::default(),
             DriveCommand::default(),
             Hull(params.hull),
-            GridCollider(DRONE_RADIUS),
+            GridCollider(params.radius),
             Waypoint {
                 cell,
                 previous: None,
@@ -183,7 +188,7 @@ pub fn spawn(
             Traverse(core_turret::TurretParams::DRONE),
             AimCommand::default(),
             Weapon(weapon::Weapon::new(gun)),
-            Muzzle(DRONE_MUZZLE),
+            Muzzle(params.radius + MUZZLE_LENGTH),
             FireCommand::default(),
             Sighted::default(),
         ));
@@ -197,6 +202,38 @@ pub fn spawn(
     drone.id()
 }
 
+/// Creates as many drones of `kind` as a factory builds at once, in one of its doorways.
+///
+/// `out` is the direction from the factory to the doorway, and `group` is any number
+/// that differs from one group to the next.
+pub fn spawn_group(
+    commands: &mut Commands,
+    kind: DroneKind,
+    (door, cell, out): (Vec2, IVec2, Vec2),
+    factory: Entity,
+    serial: u32,
+    group: u64,
+) {
+    let params = kind.params();
+    // A wide drone starts a little further out, so as not to be inside the building.
+    let at = door + out * (HALF_SIZE + params.radius - CELL_SIZE).max(0.0);
+    if params.group == 1 {
+        spawn(commands, kind, at, cell, factory, serial);
+        return;
+    }
+    for index in 0..params.group {
+        let bearing = Vec2::from_angle(TAU * index as f32 / params.group as f32);
+        let spread = bearing * GROUP_SPREAD;
+        let at = at + spread;
+        let member = spawn(commands, kind, at, cell, factory, serial);
+        commands.entity(member).insert(Swarm {
+            group,
+            step: 0,
+            spread,
+        });
+    }
+}
+
 /// Everything a drone needs to decide where to go this tick.
 type Steerable<'w, 's> = Query<
     'w,
@@ -206,6 +243,7 @@ type Steerable<'w, 's> = Query<
         &'static Transform,
         &'static mut Waypoint,
         Option<&'static mut Plan>,
+        Option<&'static mut Swarm>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -213,9 +251,9 @@ type Steerable<'w, 's> = Query<
 
 /// Points every drone where it wants to go.
 ///
-/// One system for all four kinds, because the differences between them are
-/// [`Pursuit`] and nothing else. Splitting it per kind would mean
-/// four copies of the waypoint bookkeeping, which is the part with the edge cases
+/// One system for every kind, because the differences between them are
+/// [`Pursuit`] and a few numbers. Splitting it per kind would mean
+/// many copies of the waypoint bookkeeping, which is the part with the edge cases
 /// in it.
 pub fn steer_drones(
     maze: Res<Maze>,
@@ -232,7 +270,7 @@ pub fn steer_drones(
     let quarry = tanks.iter().next().map(|at| at.translation.truncate());
     let quarry_cell = quarry.map(|at| nav.open_cell_at(at));
 
-    for (drone, transform, mut waypoint, plan, mut drive) in &mut drones {
+    for (drone, transform, mut waypoint, plan, mut swarm, mut drive) in &mut drones {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
         let cell = nav.open_cell_at(at);
@@ -264,10 +302,21 @@ pub fn steer_drones(
 
         // Arrived, so choose the next cell. Everything above is upkeep; this is
         // the decision that makes a drone the kind of drone it is.
-        if at.distance(lane_point(&nav, &buildings, &waypoint)) <= ARRIVED {
+        if at.distance(lane_point(&nav, &buildings, &waypoint, params.radius)) <= ARRIVED {
             let from = waypoint.cell;
             let came_from = waypoint.previous;
-            let roll = rng.unit();
+            // A swarm rolls its dice together, or its members would soon lose each
+            // other: which way to go, and which lane to go there in.
+            let mut roll_next = || match swarm.as_deref_mut() {
+                Some(swarm) => {
+                    swarm.step += 1;
+                    drone::group_roll(swarm.group, swarm.step)
+                }
+                None => rng.unit(),
+            };
+            let roll = roll_next();
+            let change = roll_next() < LANE_CHANGE;
+            let lane = Vec2::new(roll_next(), roll_next()) * 2.0 - 1.0;
 
             let planned = plan
                 .as_deref_mut()
@@ -286,11 +335,9 @@ pub fn steer_drones(
 
             if let Some(next) = chosen {
                 let turning = came_from.is_none_or(|before| next - from != from - before);
-                if turning || rng.chance(LANE_CHANGE) {
-                    waypoint.lane = Vec2::new(
-                        rng.range(-LANE_WIDTH, LANE_WIDTH),
-                        rng.range(-LANE_WIDTH, LANE_WIDTH),
-                    );
+                if turning || change {
+                    let spread = swarm.as_ref().map_or(Vec2::ZERO, |swarm| swarm.spread);
+                    waypoint.lane = lane * (LANE_WIDTH - spread.length()) + spread;
                 }
                 waypoint.previous = Some(from);
                 waypoint.cell = next;
@@ -299,29 +346,27 @@ pub fn steer_drones(
 
         // Close enough to go for the tank, with room to get there?
         let lunge = quarry.filter(|quarry| {
-            params.pursuit != Pursuit::Wander
-                && at.distance(*quarry) <= LUNGE
-                && collision::sweep(&maze.grid, at, DRONE_RADIUS, *quarry - at)
-                    .hit
-                    .is_none()
+            at.distance(*quarry) <= params.lunge
+                && collision::is_clear_run(&maze.grid, &buildings, at, params.radius, *quarry)
         });
 
         // Otherwise drive along the lane to the next cell. `normalize_or_zero`
         // rather than an unchecked normalize because a drone sitting exactly on
         // the centre of its own waypoint has no direction to go in, and asking for
         // one would produce a NaN that would spread into its position.
-        let goal = lunge.unwrap_or_else(|| lane_point(&nav, &buildings, &waypoint));
-        let toward = goal - at;
-        drive.0 = hull::clamp_drive(toward.normalize_or_zero());
+        let lane = lane_point(&nav, &buildings, &waypoint, params.radius);
+        let toward = lunge.unwrap_or(lane) - at;
+        let throttle = if lunge.is_some() { 1.0 } else { params.cruise };
+        drive.0 = hull::clamp_drive(toward.normalize_or_zero() * throttle);
     }
 }
 
 /// The point a drone is driving at: its lane in the cell it is headed for, or the
 /// middle of that cell if there is a factory in the way of the lane.
-fn lane_point(nav: &NavGrid, buildings: &[Aabb], waypoint: &Waypoint) -> Vec2 {
+fn lane_point(nav: &NavGrid, buildings: &[Aabb], waypoint: &Waypoint, radius: f32) -> Vec2 {
     let middle = nav.cell_center(waypoint.cell);
     let point = middle + waypoint.lane;
-    let fits = |building: &Aabb| building.nearest(point).distance(point) > DRONE_RADIUS;
+    let fits = |building: &Aabb| building.nearest(point).distance(point) > radius;
     if buildings.iter().all(fits) {
         point
     } else {
@@ -444,7 +489,7 @@ pub fn destroy_dead_drones(
                 }
             }
             let at = transform.translation.truncate();
-            blast::set_off(&mut commands, BlastParams::DRONE, at, spared);
+            blast::set_off(&mut commands, drone.kind.params().blast, at, spared);
             commands.entity(entity).despawn();
         }
     }
@@ -494,10 +539,18 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
     let bar = |w, h, x, y, tilt| (Vec2::new(w, h), Vec2::new(x, y), tilt);
     match kind {
         // A diamond: no front, because it is not going anywhere in particular.
-        DroneKind::Drone => (palette::DRONE, vec![bar(19.0, 19.0, 0.0, 0.0, FRAC_PI_4)]),
+        DroneKind::Drifter => (
+            palette::DRONE_DRIFTER,
+            vec![bar(19.0, 19.0, 0.0, 0.0, FRAC_PI_4)],
+        ),
+        // A small cross.
+        DroneKind::Swarmer => (
+            palette::DRONE_SWARMER,
+            vec![bar(16.0, 5.0, 0.0, 0.0, 0.0), bar(5.0, 16.0, 0.0, 0.0, 0.0)],
+        ),
         // A dart, with fins at the back.
-        DroneKind::Torpedo => (
-            palette::DRONE_TORPEDO,
+        DroneKind::Lancer => (
+            palette::DRONE_LANCER,
             vec![
                 bar(28.0, 9.0, 0.0, 0.0, 0.0),
                 bar(6.0, 22.0, -8.0, 0.0, 0.0),
@@ -510,6 +563,14 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
                 bar(12.0, 22.0, -5.0, 0.0, 0.0),
                 bar(14.0, 6.0, 5.0, 8.0, 0.0),
                 bar(14.0, 6.0, 5.0, -8.0, 0.0),
+            ],
+        ),
+        // A block behind a broad plate.
+        DroneKind::Bulwark => (
+            palette::DRONE_BULWARK,
+            vec![
+                bar(26.0, 28.0, -5.0, 0.0, 0.0),
+                bar(7.0, 40.0, 13.0, 0.0, 0.0),
             ],
         ),
         // An eight-pointed star.
@@ -549,7 +610,9 @@ pub fn attach_drone_sprites(
                         }
                     });
                 if armed {
-                    parts.spawn(crate::turret::barrel_for(DRONE_MUZZLE));
+                    parts.spawn(crate::turret::barrel_for(
+                        drone.kind.params().radius + MUZZLE_LENGTH,
+                    ));
                 }
             });
     }

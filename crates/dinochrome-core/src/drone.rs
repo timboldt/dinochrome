@@ -1,4 +1,4 @@
-//! The four kinds of drone: what they are made of, and how each one thinks.
+//! The kinds of drone: what they are made of, and how each one thinks.
 //!
 //! This is the difficulty curve made explicit. A factory on level one builds
 //! nothing but the dumbest kind; each level unlocks the next one up and shifts the
@@ -14,10 +14,10 @@
 //! tank goes through — a drone is not a special case of movement, it just has
 //! something other than a keyboard deciding where it wants to go.
 //!
-//! Any of them does damage by running into the tank, and is destroyed doing it. The
-//! dumbest kind has no gun and no other way to hurt anyone.
+//! Any of them does damage by running into the tank, and is destroyed doing it. Half
+//! of them have no gun and no other way to hurt anyone.
 //!
-//! All four are slower than the player's tank. Being able to break contact and
+//! All of them are slower than the player's tank. Being able to break contact and
 //! come back on your own terms is most of what makes the maze a place to fight in
 //! rather than a place to be cornered in, so nothing chases you down by simply
 //! being quicker; an assassin gets you because it knows the way, not because it
@@ -25,12 +25,14 @@
 
 use glam::IVec2;
 
+use crate::blast::BlastParams;
 use crate::grid::Grid;
 use crate::hull::HullParams;
+use crate::rng::SimRng;
 use crate::weapon::WeaponParams;
 
 /// How many drone kinds there are. The spawn table is indexed by this.
-pub const KIND_COUNT: usize = 4;
+pub const KIND_COUNT: usize = 6;
 
 /// The kinds of drone a factory can build, dumbest first.
 ///
@@ -40,12 +42,18 @@ pub const KIND_COUNT: usize = 4;
 pub enum DroneKind {
     /// Wanders at random, unarmed, with no idea you are there. Dangerous only in
     /// the way a loose wire is: do not touch it.
-    Drone,
-    /// Wanders too, but quicker, and shoots when it has a shot.
-    Torpedo,
+    Drifter,
+    /// Tiny, quick and unarmed, and never alone: they come in groups that stay
+    /// together. One explosion does for the lot.
+    Swarmer,
+    /// Unarmed. Wanders until it has a clear run at you, and then takes it.
+    Lancer,
     /// Drives straight at you, taking whichever opening leads that way. Loses you
     /// to any wall it cannot see round, which is the whole of its weakness.
     Hunter,
+    /// Slow, armed and armored. It takes a lot of shells, and is a lot of corridor to
+    /// get past.
+    Bulwark,
     /// Pathfinds. There is no corner it does not know the way around; the only
     /// thing that beats it is killing it.
     Assassin,
@@ -53,24 +61,35 @@ pub enum DroneKind {
 
 impl DroneKind {
     /// Every kind, in difficulty order.
-    pub const ALL: [Self; KIND_COUNT] = [Self::Drone, Self::Torpedo, Self::Hunter, Self::Assassin];
+    pub const ALL: [Self; KIND_COUNT] = [
+        Self::Drifter,
+        Self::Swarmer,
+        Self::Lancer,
+        Self::Hunter,
+        Self::Bulwark,
+        Self::Assassin,
+    ];
 
     /// The level at which factories start building this kind.
     pub const fn unlock_level(self) -> u32 {
         match self {
-            Self::Drone => 1,
-            Self::Torpedo => 2,
-            Self::Hunter => 3,
-            Self::Assassin => 5,
+            Self::Drifter => 1,
+            Self::Swarmer => 2,
+            Self::Lancer => 3,
+            Self::Hunter => 5,
+            Self::Bulwark => 6,
+            Self::Assassin => 8,
         }
     }
 
     /// What destroying one is worth.
     pub const fn points(self) -> u32 {
         match self {
-            Self::Drone => 25,
-            Self::Torpedo => 50,
+            Self::Swarmer => 15,
+            Self::Drifter => 25,
+            Self::Lancer => 50,
             Self::Hunter => 100,
+            Self::Bulwark => 150,
             Self::Assassin => 200,
         }
     }
@@ -78,38 +97,60 @@ impl DroneKind {
     /// Everything that makes this kind what it is.
     pub const fn params(self) -> DroneParams {
         match self {
-            Self::Drone => DroneParams {
+            Self::Drifter => DroneParams {
                 hull: HullParams {
                     max_speed: 70.0,
                     accel: 240.0,
                     brake: 320.0,
                 },
                 weapon: None,
+                cruise: 1.0,
+                radius: 14.0,
+                group: 1,
                 ram: 50,
                 health: 20,
                 sight: 0.0,
+                lunge: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
+                blast: BlastParams::DRONE,
             },
-            Self::Torpedo => DroneParams {
+            Self::Swarmer => DroneParams {
                 hull: HullParams {
                     max_speed: 110.0,
+                    accel: 500.0,
+                    brake: 600.0,
+                },
+                weapon: None,
+                cruise: 1.0,
+                radius: 8.0,
+                group: 3,
+                ram: 20,
+                health: 10,
+                sight: 0.0,
+                lunge: 0.0,
+                repath: 0.0,
+                pursuit: Pursuit::Wander,
+                blast: BlastParams::SWARMER,
+            },
+            Self::Lancer => DroneParams {
+                hull: HullParams {
+                    max_speed: 150.0,
                     accel: 380.0,
                     brake: 480.0,
                 },
-                weapon: Some(WeaponParams {
-                    shell_speed: 240.0,
-                    cooldown: 3.0,
-                    range: 320.0,
-                    damage: 10,
-                }),
+                weapon: None,
+                // Ambles about, and saves its speed for the charge.
+                cruise: 0.5,
+                radius: 14.0,
+                group: 1,
                 ram: 50,
                 health: 20,
-                // Exactly its shell's range: it never takes a shot that gives out
-                // in mid-air, and never declines one it could have landed.
-                sight: 320.0,
+                sight: 0.0,
+                lunge: 320.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
+                blast: BlastParams::DRONE,
             },
             Self::Hunter => DroneParams {
                 hull: HullParams {
@@ -123,11 +164,43 @@ impl DroneKind {
                     range: 320.0,
                     damage: 10,
                 }),
+                // Exactly its shell's range: it never takes a shot that gives out
+                // in mid-air, and never declines one it could have landed.
+                cruise: 1.0,
+                radius: 14.0,
+                group: 1,
                 ram: 50,
                 health: 20,
                 sight: 320.0,
+                lunge: 128.0,
                 repath: 0.0,
                 pursuit: Pursuit::Greedy,
+                blast: BlastParams::DRONE,
+            },
+            Self::Bulwark => DroneParams {
+                hull: HullParams {
+                    max_speed: 45.0,
+                    accel: 160.0,
+                    brake: 240.0,
+                },
+                weapon: Some(WeaponParams {
+                    shell_speed: 220.0,
+                    cooldown: 2.6,
+                    range: 320.0,
+                    damage: 12,
+                }),
+                // Wide enough to fill most of a corridor, and just narrow enough to
+                // fit past a factory's wall.
+                cruise: 1.0,
+                radius: 20.0,
+                group: 1,
+                ram: 50,
+                health: 100,
+                sight: 320.0,
+                lunge: 128.0,
+                repath: 0.0,
+                pursuit: Pursuit::Greedy,
+                blast: BlastParams::BULWARK,
             },
             Self::Assassin => DroneParams {
                 hull: HullParams {
@@ -141,15 +214,19 @@ impl DroneKind {
                     range: 320.0,
                     damage: 12,
                 }),
+                // Routes twice a second. Fast enough that dodging round one cell does
+                // not shake it; slow enough that a dozen of them are a rounding error
+                // in the frame budget. Callers stagger the phase: see [`repath_phase`].
+                cruise: 1.0,
+                radius: 14.0,
+                group: 1,
                 ram: 50,
                 health: 40,
                 sight: 320.0,
-                // Twice a second. Fast enough that dodging round one cell does not
-                // shake it; slow enough that a dozen of them are a rounding error
-                // in the frame budget. Callers stagger the phase — see
-                // [`repath_phase`].
+                lunge: 128.0,
                 repath: 0.5,
                 pursuit: Pursuit::Path,
+                blast: BlastParams::DRONE,
             },
         }
     }
@@ -181,34 +258,46 @@ pub struct DroneParams {
     /// What it fires, if it has a gun. It fires only with the player in range and
     /// in plain sight.
     pub weapon: Option<WeaponParams>,
+    /// How much of its top speed it uses when it is not going straight for the player.
+    pub cruise: f32,
+    /// Radius of its collider, in pixels.
+    pub radius: f32,
+    /// How many a factory builds at once. A group counts as one drone toward how many
+    /// it may have alive.
+    pub group: usize,
     /// Damage it does to the tank by running into it.
     pub ram: i32,
     /// Hit points. The tank's shell does twenty, so this is a shell count.
     pub health: i32,
     /// How far it can see to shoot, in world units. Zero for an unarmed kind.
     pub sight: f32,
+    /// How near the player it must be, with a clear run, to drop everything and drive
+    /// straight at them. Zero for a kind that never does.
+    pub lunge: f32,
     /// Seconds between route recomputes. Zero for a kind that does not path.
     pub repath: f32,
     /// How it chooses where to go.
     pub pursuit: Pursuit,
+    /// What it does when it is destroyed.
+    pub blast: BlastParams,
 }
 
 /// How common each kind is on each of the first levels, dumbest first.
 ///
 /// A new kind starts rare. Only one thing gets worse from one level to the next: a
-/// new kind arrives on levels 2, 3 and 5, and a factory may have one more drone alive
-/// on levels 4, 6 and 8 (see [`crate::production::live_cap`]). Later levels keep some
+/// new kind arrives on levels 2, 3, 5, 6 and 8, and a factory may have one more drone
+/// alive on levels 4, 7 and 9 (see [`crate::production::live_cap`]). Later levels keep some
 /// of the cheap ones, so that there is always something worth shooting at.
 const MIX: [[u8; KIND_COUNT]; 9] = [
-    [10, 0, 0, 0],
-    [7, 3, 0, 0],
-    [6, 3, 1, 0],
-    [6, 3, 1, 0],
-    [5, 3, 1, 1],
-    [5, 3, 1, 1],
-    [4, 3, 2, 1],
-    [4, 3, 2, 1],
-    [3, 3, 2, 2],
+    [10, 0, 0, 0, 0, 0],
+    [7, 3, 0, 0, 0, 0],
+    [7, 2, 1, 0, 0, 0],
+    [7, 2, 1, 0, 0, 0],
+    [5, 2, 2, 1, 0, 0],
+    [4, 2, 2, 1, 1, 0],
+    [4, 2, 2, 1, 1, 0],
+    [3, 2, 2, 1, 1, 1],
+    [2, 2, 2, 1, 1, 1],
 ];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
@@ -275,6 +364,28 @@ pub fn repath_phase(interval: f32, serial: u32) -> f32 {
     interval * (serial % SLICES) as f32 / SLICES as f32
 }
 
+/// How many drones' worth of a factory's limit these live ones take up.
+///
+/// A group counts as one until the last of it is gone.
+pub fn places_taken(live: impl IntoIterator<Item = DroneKind>) -> usize {
+    let mut counts = [0usize; KIND_COUNT];
+    for kind in live {
+        counts[kind as usize] += 1;
+    }
+    DroneKind::ALL
+        .iter()
+        .map(|kind| counts[*kind as usize].div_ceil(kind.params().group))
+        .sum()
+}
+
+/// A roll that comes out the same for every member of a group at the same `step`.
+///
+/// It is what keeps a swarm together: wandering is a pure function of where a drone is
+/// and what it rolls, so drones that start together and roll alike go the same way.
+pub fn group_roll(group: u64, step: u32) -> f32 {
+    SimRng::from_seed(group ^ u64::from(step).wrapping_mul(0x9E37_79B9_7F4A_7C15)).unit()
+}
+
 /// Picks the next cell for a wandering drone.
 ///
 /// Doubling back is a last resort rather than a one-in-four chance, which is what
@@ -336,7 +447,6 @@ mod tests {
     use crate::grid::ORTHOGONAL;
     use crate::hull::HullParams;
     use crate::maze::{self, MazeParams};
-    use crate::rng::SimRng;
 
     /// Rolls spread across the unit interval, including both ends.
     const ROLLS: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 0.999];
@@ -373,15 +483,32 @@ mod tests {
     }
 
     #[test]
-    fn each_kind_is_faster_than_the_one_below_it() {
-        for pair in DroneKind::ALL.windows(2) {
-            let (slower, quicker) = (pair[0].params(), pair[1].params());
-            assert!(
-                quicker.hull.max_speed > slower.hull.max_speed,
-                "{:?} is not quicker than {:?}",
-                pair[1],
-                pair[0]
-            );
+    fn a_group_takes_one_place_until_the_last_of_it_is_gone() {
+        use DroneKind::{Drifter, Swarmer};
+        assert_eq!(places_taken([]), 0);
+        assert_eq!(places_taken([Drifter, Drifter]), 2);
+        assert_eq!(places_taken([Swarmer]), 1);
+        assert_eq!(places_taken([Swarmer, Swarmer, Swarmer]), 1);
+        assert_eq!(
+            places_taken([Swarmer, Drifter, Swarmer, Swarmer, Swarmer]),
+            3
+        );
+    }
+
+    #[test]
+    fn a_group_rolls_alike_and_differently_each_step() {
+        assert_eq!(group_roll(7, 3), group_roll(7, 3));
+        assert_ne!(group_roll(7, 3), group_roll(7, 4));
+        assert_ne!(group_roll(7, 3), group_roll(8, 3));
+    }
+
+    #[test]
+    fn only_a_bulwark_survives_a_drone_going_up_beside_it() {
+        for kind in DroneKind::ALL {
+            let health = kind.params().health;
+            let survives = health > BlastParams::DRONE.force;
+            assert_eq!(survives, kind == DroneKind::Bulwark, "{kind:?}");
+            assert!(health <= BlastParams::CORE.force, "{kind:?}");
         }
     }
 
@@ -424,12 +551,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_dumbest_kind_is_unarmed_and_every_kind_hurts_to_touch() {
+    fn half_the_kinds_are_unarmed_and_every_kind_hurts_to_touch() {
         for kind in DroneKind::ALL {
             let params = kind.params();
-            assert_eq!(params.weapon.is_none(), kind == DroneKind::Drone);
             assert!(params.ram > 0, "{kind:?}");
         }
+        let unarmed = |kind: &&DroneKind| kind.params().weapon.is_none();
+        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 3);
     }
 
     #[test]
@@ -446,9 +574,9 @@ mod tests {
 
     #[test]
     fn level_one_builds_nothing_but_the_dumbest_kind() {
-        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0]);
+        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         for roll in ROLLS {
-            assert_eq!(kind_at(1, roll), Some(DroneKind::Drone), "roll {roll}");
+            assert_eq!(kind_at(1, roll), Some(DroneKind::Drifter), "roll {roll}");
         }
     }
 
@@ -499,7 +627,7 @@ mod tests {
         // Not on all-assassins. A late level should be varied, and the cheap
         // drones are what keep something on the screen worth shooting at.
         let settled = spawn_weights(9);
-        assert!(settled.iter().all(|weight| *weight >= 2.0), "{settled:?}");
+        assert!(settled.iter().all(|weight| *weight >= 1.0), "{settled:?}");
         assert_eq!(spawn_weights(40), settled);
     }
 
@@ -528,7 +656,7 @@ mod tests {
         for level in 2..=12 {
             assert!(share(level) >= share(level - 1), "rarer at level {level}");
         }
-        assert!(share(9) > share(5));
+        assert!(share(9) > share(7));
     }
 
     #[test]

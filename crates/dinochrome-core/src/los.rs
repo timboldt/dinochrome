@@ -1,6 +1,6 @@
 //! Line of sight through the maze.
 //!
-//! "Can this thing see that thing" is the question a torpedo drone asks before
+//! "Can this thing see that thing" is the question an armed drone asks before
 //! firing, and the answer has to agree
 //! with what a shell would actually do — a drone that fires at a player it cannot
 //! hit is just noise on the screen.

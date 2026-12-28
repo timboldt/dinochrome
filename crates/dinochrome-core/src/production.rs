@@ -15,11 +15,12 @@ const SHORTEST_INTERVAL: f32 = 3.5;
 
 /// How many of its own drones a factory may have alive at once, when it is calm.
 ///
-/// Three on the first three levels, then one more every other level, up to six. A player who parks
+/// Three on the first three levels, then one more on levels 4, 7 and 9, between the
+/// ones on which a new kind of drone turns up. A player who parks
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
-    3 + (level.saturating_sub(2) / 2).min(3) as usize
+    3 + [4, 7, 9].iter().filter(|more| level >= **more).count()
 }
 
 /// How many times over a factory can double its rate.
@@ -191,7 +192,7 @@ mod tests {
             assert!(live_cap(level + 1) >= live_cap(level));
         }
         assert_eq!((live_cap(0), live_cap(3), live_cap(4)), (3, 3, 4));
-        assert_eq!((live_cap(8), live_cap(u32::MAX)), (6, 6));
+        assert_eq!((live_cap(9), live_cap(u32::MAX)), (6, 6));
         assert_eq!(Production::new(9).interval(), SHORTEST_INTERVAL);
         assert_eq!(Production::new(u32::MAX).interval(), SHORTEST_INTERVAL);
     }

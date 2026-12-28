@@ -22,16 +22,17 @@ use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::BlastParams;
+use dinochrome_core::drone::places_taken;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::production::live_cap;
 use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno};
-use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
+use dinochrome_game::drone::{self, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
-use dinochrome_game::player::{DriveCommand, Fuel, Heading, Tank, Velocity};
+use dinochrome_game::player::{DriveCommand, Fuel, GridCollider, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
@@ -1251,6 +1252,12 @@ fn a_first_level_factory_builds_fewer_drones_and_slower() {
     assert!(live_cap(1) < LIVE_CAP);
 }
 
+/// How many places the living drones take up between them.
+fn places(app: &mut App) -> usize {
+    let mut query = app.world_mut().query::<&Drone>();
+    places_taken(query.iter(app.world()).map(|drone| drone.kind))
+}
+
 #[test]
 fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
     let mut app = headless_app(busy_factory());
@@ -1259,7 +1266,7 @@ fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
     remove_tank(&mut app);
 
     assert_eq!(
-        count::<Drone>(&mut app),
+        places(&mut app),
         0,
         "a level should not open with a drone already out"
     );
@@ -1268,10 +1275,10 @@ fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
     // than on it, because a countdown stepped by 1/60 of a second in binary
     // floating point does not land exactly on zero at the tick you would expect.
     step(&mut app, 200);
-    assert_eq!(count::<Drone>(&mut app), 0, "too early at 200 ticks");
+    assert_eq!(places(&mut app), 0, "too early at 200 ticks");
 
     step(&mut app, 20);
-    assert_eq!(count::<Drone>(&mut app), 1, "should have shipped by 220");
+    assert_eq!(places(&mut app), 1, "should have shipped by 220");
 }
 
 #[test]
@@ -1286,7 +1293,7 @@ fn a_factory_stops_building_at_its_cap_and_stays_there() {
     let mut peak = 0;
     for tick in 0..1800 {
         step(&mut app, 1);
-        let live = count::<Drone>(&mut app);
+        let live = places(&mut app);
         peak = peak.max(live);
         assert!(
             live <= LIVE_CAP,
@@ -1302,7 +1309,7 @@ fn a_factory_already_at_its_cap_still_panics() {
     start_playing(&mut app);
     remove_tank(&mut app);
     step(&mut app, 1500);
-    assert_eq!(count::<Drone>(&mut app), LIVE_CAP, "at the cap");
+    assert_eq!(places(&mut app), LIVE_CAP, "at the cap");
 
     let mut query = app.world_mut().query::<&mut Factory>();
     let mut factory = query.single_mut(app.world_mut()).expect("one factory");
@@ -1310,11 +1317,11 @@ fn a_factory_already_at_its_cap_still_panics() {
     factory.line.hit();
     let room = factory.line.extra_room();
     step(&mut app, 60);
-    assert!(count::<Drone>(&mut app) > LIVE_CAP, "no sign of panic");
+    assert!(places(&mut app) > LIVE_CAP, "no sign of panic");
 
     // Then no more than the extra, even once it has long since calmed down.
     step(&mut app, 1800);
-    let live = count::<Drone>(&mut app);
+    let live = places(&mut app);
     assert!(live > LIVE_CAP && live <= LIVE_CAP + room, "{live} drones");
 }
 
@@ -1328,21 +1335,19 @@ fn a_destroyed_drone_makes_room_for_another() {
     remove_tank(&mut app);
 
     step(&mut app, 1400);
-    assert_eq!(count::<Drone>(&mut app), LIVE_CAP, "at the cap");
+    assert_eq!(places(&mut app), LIVE_CAP, "at the cap");
 
     let doomed: Vec<Entity> = {
         let mut query = app.world_mut().query_filtered::<Entity, With<Drone>>();
-        query.iter(app.world()).take(2).collect()
+        query.iter(app.world()).collect()
     };
     for drone in doomed {
         app.world_mut().despawn(drone);
     }
-    assert_eq!(count::<Drone>(&mut app), LIVE_CAP - 2);
+    assert_eq!(places(&mut app), 0);
 
-    // The factory is at its cap and retrying every half second, so two more are
-    // due within a couple of intervals of the room appearing.
-    step(&mut app, 480);
-    assert_eq!(count::<Drone>(&mut app), LIVE_CAP, "back up to the cap");
+    step(&mut app, 1400);
+    assert_eq!(places(&mut app), LIVE_CAP, "back up to the cap");
 }
 
 #[test]
@@ -1355,7 +1360,7 @@ fn one_shell_from_the_tank_destroys_a_drone() {
 
     // Straight out along +X, near enough that the shell arrives before the drone
     // has drifted far, and further than the muzzle so the shell has to fly.
-    place_drone(&mut app, DroneKind::Drone, center + Vec2::new(120.0, 0.0));
+    place_drone(&mut app, DroneKind::Drifter, center + Vec2::new(120.0, 0.0));
 
     press(&mut app, KeyCode::Space);
     step(&mut app, 1);
@@ -1376,9 +1381,9 @@ fn a_drone_shoots_the_tank_and_takes_health_off_it() {
     place_tank(&mut app, center);
     assert_eq!(tank_health(&mut app), 100, "a fresh tank is at full health");
 
-    // A torpedo drone: it holds its fire until it has a shot, so this also proves
+    // A hunter: it holds its fire until it has a shot, so this also proves
     // it takes one when it has.
-    let drone = place_drone(&mut app, DroneKind::Torpedo, center + Vec2::new(220.0, 0.0));
+    let drone = place_drone(&mut app, DroneKind::Hunter, center + Vec2::new(220.0, 0.0));
 
     // Both held still, so the only thing that has to happen is the drone slewing
     // onto the bearing and firing. Half a turn of traverse is a second, and the
@@ -1406,8 +1411,8 @@ fn a_shell_passes_straight_through_its_own_side() {
     let bystander_at = center + Vec2::new(125.0, 0.0);
 
     place_tank(&mut app, center);
-    let shooter = place_drone(&mut app, DroneKind::Torpedo, shooter_at);
-    let bystander = place_drone(&mut app, DroneKind::Torpedo, bystander_at);
+    let shooter = place_drone(&mut app, DroneKind::Hunter, shooter_at);
+    let bystander = place_drone(&mut app, DroneKind::Hunter, bystander_at);
     let bystander_health = health_of(&app, bystander);
 
     for _ in 0..240 {
@@ -1435,7 +1440,7 @@ fn a_drone_takes_a_moment_to_open_fire() {
     let center = maze_center(&app);
     // To the left, so that its gun is already pointing the right way.
     let spot = center - Vec2::X * 200.0;
-    let drone = place_drone(&mut app, DroneKind::Torpedo, spot);
+    let drone = place_drone(&mut app, DroneKind::Hunter, spot);
     let mut waited = 0;
     while count::<Shell>(&mut app) == 0 {
         assert!(waited < 60, "it never fired");
@@ -1453,7 +1458,7 @@ fn the_basic_drone_never_fires() {
     start_playing(&mut app);
     let center = maze_center(&app);
     let spot = center + Vec2::new(150.0, 0.0);
-    let drone = place_drone(&mut app, DroneKind::Drone, spot);
+    let drone = place_drone(&mut app, DroneKind::Drifter, spot);
     for _ in 0..600 {
         place_tank(&mut app, center);
         place_at(&mut app, drone, spot);
@@ -1471,13 +1476,20 @@ fn bumping_a_drone_destroys_it_and_hurts_the_tank_once() {
         let center = maze_center(&app);
         place_tank(&mut app, center);
         // Touching, but only just.
-        place_drone(&mut app, kind, center + Vec2::new(DRONE_RADIUS + 19.0, 0.0));
+        place_drone(
+            &mut app,
+            kind,
+            center + Vec2::X * (kind.params().radius + 19.0),
+        );
         step(&mut app, 1);
         assert_eq!(count::<Drone>(&mut app), 0, "{kind:?} survived");
         step(&mut app, 30);
         assert_eq!(tank_health(&mut app), 100 - kind.params().ram, "{kind:?}");
     }
 }
+
+/// Radius of the plainest drone.
+const DRONE_RADIUS: f32 = 14.0;
 
 #[test]
 fn a_drone_cannot_bump_the_tank_through_a_wall() {
@@ -1501,7 +1513,7 @@ fn a_drone_cannot_bump_the_tank_through_a_wall() {
     let at = grid.cell_center(wall);
     let half = WALL_THICKNESS * 0.5;
     let drone_at = at + Vec2::X * (half + DRONE_RADIUS);
-    let drone = place_drone(&mut app, DroneKind::Drone, drone_at);
+    let drone = place_drone(&mut app, DroneKind::Drifter, drone_at);
     for _ in 0..60 {
         place_tank(&mut app, at - Vec2::X * (half + 20.0));
         place_at(&mut app, drone, drone_at);
@@ -1521,7 +1533,7 @@ fn chain(gap: f32, drones: usize) -> (Vec<u32>, usize) {
     let line: Vec<(Entity, Vec2)> = (0..drones)
         .map(|index| {
             let at = first + Vec2::X * gap * index as f32;
-            (place_drone(&mut app, DroneKind::Drone, at), at)
+            (place_drone(&mut app, DroneKind::Drifter, at), at)
         })
         .collect();
     app.world_mut()
@@ -1562,7 +1574,7 @@ fn score(app: &App) -> u32 {
 
 #[test]
 fn a_chain_scores_more_for_every_drone_in_it() {
-    let points = DroneKind::Drone.points();
+    let points = DroneKind::Drifter.points();
     // Close enough to set each other off, and then too far apart to.
     for (gap, expected) in [(50.0, points * (1 + 2 + 3 + 4)), (90.0, points)] {
         let mut app = headless_app(arena());
@@ -1572,7 +1584,7 @@ fn a_chain_scores_more_for_every_drone_in_it() {
         let line: Vec<(Entity, Vec2)> = (0..4)
             .map(|index| {
                 let at = first + Vec2::X * gap * index as f32;
-                (place_drone(&mut app, DroneKind::Drone, at), at)
+                (place_drone(&mut app, DroneKind::Drifter, at), at)
             })
             .collect();
         app.world_mut()
@@ -1611,7 +1623,7 @@ fn a_drone_going_up_close_by_hurts_the_tank_once() {
     start_playing(&mut app);
     let center = maze_center(&app);
     place_tank(&mut app, center);
-    let drone = place_drone(&mut app, DroneKind::Drone, center + Vec2::X * 50.0);
+    let drone = place_drone(&mut app, DroneKind::Drifter, center + Vec2::X * 50.0);
     app.world_mut()
         .get_mut::<Health>(drone)
         .expect("a drone")
@@ -1632,7 +1644,7 @@ fn a_drone_going_up_beside_a_factory_cuts_a_circle_out_of_it() {
     let factory = factory_centers(&mut app)[0];
     let local = Vec2::X * (maze_center(&app) - factory).x.signum() * 64.0;
     let blow_up = |app: &mut App| {
-        let drone = place_drone(app, DroneKind::Drone, factory + local);
+        let drone = place_drone(app, DroneKind::Drifter, factory + local);
         app.world_mut()
             .get_mut::<Health>(drone)
             .expect("a drone")
@@ -1893,12 +1905,12 @@ fn shooting_things_earns_fuel_and_running_into_them_does_not() {
     use_fuel(&mut app, 120.0);
     let before = fuel_left(&mut app);
 
-    place_drone(&mut app, DroneKind::Drone, center + Vec2::X * 20.0);
+    place_drone(&mut app, DroneKind::Drifter, center + Vec2::X * 20.0);
     step(&mut app, 2);
     assert_eq!(count::<Drone>(&mut app), 0);
     assert_eq!(fuel_left(&mut app), before);
 
-    let drone = place_drone(&mut app, DroneKind::Drone, center + Vec2::X * 200.0);
+    let drone = place_drone(&mut app, DroneKind::Drifter, center + Vec2::X * 200.0);
     app.world_mut()
         .get_mut::<Health>(drone)
         .expect("a drone")
@@ -1920,6 +1932,98 @@ fn destroying_a_factory_refuels_the_tank() {
     shell_to_pieces(&mut app, factory);
     assert_eq!(count::<Factory>(&mut app), 1);
     assert!(fuel_left(&mut app) > before + 0.25);
+}
+
+#[test]
+fn a_lancer_charges_what_it_sees_and_nothing_else() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 300.0);
+    let mut waited = 0;
+    while count::<Drone>(&mut app) == 1 {
+        assert!(waited < 240, "it never arrived");
+        place_tank(&mut app, center);
+        step(&mut app, 1);
+        waited += 1;
+    }
+    assert_eq!(tank_health(&mut app), 50);
+
+    // Behind a factory, with nowhere to go but round it, it does not push at it.
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let side = Vec2::X * (maze_center(&app) - factory).x.signum();
+    place_tank(&mut app, factory + side * 128.0);
+    let lancer = place_drone(&mut app, DroneKind::Lancer, factory - side * 128.0);
+    step(&mut app, 60);
+    let commanded = app.world().get::<DriveCommand>(lancer).expect("alive").0;
+    assert!(commanded.length() < 0.9, "it is charging the factory");
+}
+
+#[test]
+fn a_swarm_is_built_together_and_stays_together() {
+    let mut app = headless_app(real_maze(4242));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let maze = app.world().resource::<Maze>();
+    let (cell, at) = (maze.spawn, maze.grid.cell_center(maze.spawn));
+    {
+        let mut commands = app.world_mut().commands();
+        drone::spawn_group(
+            &mut commands,
+            DroneKind::Swarmer,
+            (at, cell, Vec2::X),
+            Entity::PLACEHOLDER,
+            0,
+            99,
+        );
+    }
+    step(&mut app, 1);
+    let swarm: Vec<Entity> = {
+        let mut query = app.world_mut().query::<(Entity, &Drone)>();
+        query
+            .iter(app.world())
+            .filter(|(_, drone)| drone.kind == DroneKind::Swarmer)
+            .map(|(entity, _)| entity)
+            .collect()
+    };
+    assert_eq!(swarm.len(), 3);
+    let start = position_of(&app, swarm[0]);
+    let mut roamed = 0.0f32;
+    for _ in 0..1200 {
+        step(&mut app, 1);
+        let lead = position_of(&app, swarm[0]);
+        roamed = roamed.max(lead.distance(start));
+        for &other in &swarm[1..] {
+            let apart = lead.distance(position_of(&app, other));
+            assert!(apart < CELL_SIZE * 2.0, "{apart} apart");
+        }
+    }
+    assert!(roamed > CELL_SIZE * 3.0, "it went nowhere");
+}
+
+#[test]
+fn a_bulwark_shrugs_off_a_drone_going_up_beside_it() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let center = maze_center(&app);
+    let bulwark = place_drone(&mut app, DroneKind::Bulwark, center);
+    for standing in [1, 0] {
+        let drifter = place_drone(&mut app, DroneKind::Drifter, center + Vec2::X * 40.0);
+        app.world_mut()
+            .get_mut::<Health>(drifter)
+            .expect("a drone")
+            .damage(1000);
+        place_at(&mut app, bulwark, center);
+        step(&mut app, 30);
+        assert_eq!(count::<Drone>(&mut app), standing);
+    }
 }
 
 #[test]
@@ -1973,9 +2077,13 @@ fn no_drone_ever_ends_up_inside_a_wall() {
 
     for tick in 0..1200 {
         step(&mut app, 1);
-        for at in drone_positions(&mut app) {
+        let mut drones = app
+            .world_mut()
+            .query_filtered::<(&Transform, &GridCollider), With<Drone>>();
+        for (at, radius) in drones.iter(app.world()) {
+            let at = at.translation.truncate();
             assert!(
-                collision::is_clear(&grid, at, DRONE_RADIUS),
+                collision::is_clear(&grid, at, radius.0),
                 "tick {tick}: a drone is inside a wall at {at:?}"
             );
         }
@@ -2012,11 +2120,12 @@ fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
             step(&mut app, 1);
             for (index, &drone) in drones.iter().enumerate() {
                 let at = position_of(&app, drone);
+                let radius = app.world().get::<GridCollider>(drone).expect("a drone").0;
                 furthest[index] = furthest[index].max(at.distance(before[index]));
                 for factory in &factories {
                     let near = at.clamp(*factory - HALF_SIZE, *factory + HALF_SIZE);
                     assert!(
-                        at.distance(near) >= DRONE_RADIUS - 0.1,
+                        at.distance(near) >= radius - 0.1,
                         "a drone is inside the factory at {factory:?}"
                     );
                 }
@@ -2249,12 +2358,12 @@ fn the_level_decides_which_kinds_get_built() {
     step(&mut app, 1400);
     assert_eq!(
         drone_kinds(&mut app),
-        vec![DroneKind::Drone],
+        vec![DroneKind::Drifter],
         "level one has unlocked nothing else"
     );
 
     let mut later = headless_app(MazeConfig {
-        level: 5,
+        level: 6,
         ..arena_with_factories(4)
     });
     start_playing(&mut later);
@@ -2263,10 +2372,10 @@ fn the_level_decides_which_kinds_get_built() {
     let kinds = drone_kinds(&mut later);
     assert!(
         kinds.len() > 1,
-        "level five should be building a mix, got {kinds:?}"
+        "level six should be building a mix, got {kinds:?}"
     );
     assert!(
-        kinds.iter().all(|kind| kind.unlock_level() <= 5),
+        kinds.iter().all(|kind| kind.unlock_level() <= 6),
         "nothing should be built before its level: {kinds:?}"
     );
 }
