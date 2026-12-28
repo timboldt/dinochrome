@@ -12,6 +12,7 @@
 //! [`Vec2`]: glam::Vec2
 
 pub mod armor;
+pub mod blast;
 pub mod collision;
 pub mod drone;
 pub mod grid;

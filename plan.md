@@ -20,7 +20,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 1d: mouse aiming | Done |
 | Step 1e: factories that fight back | Done |
 | Step 2: drones that hurt to touch | Done |
-| Steps 3 to 7 below | Not started |
+| Step 3: cascading explosions | Done |
+| Steps 4 to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -123,16 +124,17 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Give each kind its own original shape, so players can read the danger at a glance.
 - **Tests:** the basic drone never fires; one bump does damage exactly once; nothing can bump the tank through a wall.
 
-### 3. Cascading explosions
+### 3. Cascading explosions (done)
 - Anything destroyed sets off an explosion: a ring of sparks that expands quickly and fades. A drone makes one. A factory core sets off a series of them around itself for a second or two.
 - Anything a ring touches is hit in turn. A drone explodes, so blowing up a factory in a crowd sets off a chain.
-- Explosions don't take sides. They damage the tank and eat factory armor, and can reach a core.
+- Explosions don't take sides. They damage the tank and cut a circle out of a factory's armor, exactly as wide as the ring. Standing armor shields the core from that same explosion, so it takes a second one to destroy it.
+- Drones use the whole width of a corridor, and the kinds that hunt drive straight at a tank they are close to, so hugging a wall is not a safe place.
 - Unlike the original, walls block them, so cover matters.
 - A drone that bumps the tank does not also hurt it with its own explosion.
 - Because rings take time to expand, chains visibly ripple outward.
 - Rings are circles checked with exact geometry. Pixel-perfect collision is not a goal.
 - Chains must end: each thing explodes once, and one explosion hurts any one target at most once.
-- Let the chain finish before showing "SECTOR CLEAR".
+- Let the chain finish before showing "SECTOR CLEAR" or "UNIT LOST". Being destroyed by the last explosion loses the run.
 - **Tests:** a packed crowd chains; a spread-out one does not; walls block explosions; the same seed gives the same chain.
 
 ### 4. Instruments and fuel
@@ -173,4 +175,4 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 Each has a default to use until someone decides otherwise.
 
 - **What happens when fuel runs out?** Default: lose a tank, as in the original.
-- **How dangerous is a factory's explosion?** Default: up close it badly damages a healthy tank but doesn't destroy it.
+- **How dangerous is a factory's explosion?** Default: up close it badly damages a healthy tank but doesn't destroy it. (Built this way; drones caught in it can still finish the tank off.)

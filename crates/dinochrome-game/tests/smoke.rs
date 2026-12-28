@@ -21,9 +21,11 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
+use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
+use dinochrome_game::blast::{self, Blast, Inferno};
 use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
@@ -330,7 +332,24 @@ fn shell_to_pieces(app: &mut App, target: Vec2) {
     press(app, KeyCode::Space);
     step(app, 120);
     release(app, KeyCode::Space);
-    step(app, 2);
+    // From this close the explosion hurts, and these tests have more to do.
+    burn_out(app);
+}
+
+/// Waits for everything to finish exploding, keeping the tank in one piece.
+fn burn_out(app: &mut App) {
+    for _ in 0..240 {
+        repair_tank(app);
+        step(app, 1);
+    }
+}
+
+/// Puts the tank back to full health.
+fn repair_tank(app: &mut App) {
+    let mut query = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    for mut health in query.iter_mut(app.world_mut()) {
+        *health = Health(dinochrome_core::health::Health::new(100));
+    }
 }
 
 #[test]
@@ -1426,6 +1445,189 @@ fn a_drone_cannot_bump_the_tank_through_a_wall() {
     assert_eq!(tank_health(&mut app), 100);
 }
 
+/// How long, in ticks, it takes a line of drones spaced `gap` apart to go off after
+/// the first is shot, and how many are left after four seconds.
+fn chain(gap: f32, drones: usize) -> (Vec<u32>, usize) {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let first = maze_center(&app) - Vec2::X * 300.0;
+    let line: Vec<(Entity, Vec2)> = (0..drones)
+        .map(|index| {
+            let at = first + Vec2::X * gap * index as f32;
+            (place_drone(&mut app, DroneKind::Drone, at), at)
+        })
+        .collect();
+    app.world_mut()
+        .get_mut::<Health>(line[0].0)
+        .expect("a drone")
+        .damage(1000);
+
+    let mut fell = vec![0; drones];
+    for tick in 1..=240 {
+        // Held still, so that it is the spacing being tested.
+        for (index, &(drone, at)) in line.iter().enumerate() {
+            if app.world().get_entity(drone).is_ok() {
+                place_at(&mut app, drone, at);
+            } else if fell[index] == 0 {
+                fell[index] = tick;
+            }
+        }
+        step(&mut app, 1);
+    }
+    (fell, count::<Drone>(&mut app))
+}
+
+#[test]
+fn a_packed_crowd_goes_up_one_after_another_and_a_spread_out_one_does_not() {
+    let (fell, left) = chain(50.0, 8);
+    assert_eq!(left, 0, "the chain broke");
+    for pair in fell.windows(2) {
+        assert!(pair[1] > pair[0], "no ripple: {fell:?}");
+    }
+    let (_, left) = chain(90.0, 6);
+    assert_eq!(left, 5, "only the one that was shot");
+}
+
+#[test]
+fn a_drone_going_up_close_by_hurts_the_tank_once() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let drone = place_drone(&mut app, DroneKind::Drone, center + Vec2::X * 50.0);
+    app.world_mut()
+        .get_mut::<Health>(drone)
+        .expect("a drone")
+        .damage(1000);
+    step(&mut app, 60);
+    assert_eq!(tank_health(&mut app), 100 - BlastParams::DRONE.damage);
+    assert_eq!(count::<Blast>(&mut app), 0, "it should be over");
+}
+
+#[test]
+fn a_drone_going_up_beside_a_factory_cuts_a_circle_out_of_it() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let local = Vec2::X * (maze_center(&app) - factory).x.signum() * 64.0;
+    let blow_up = |app: &mut App| {
+        let drone = place_drone(app, DroneKind::Drone, factory + local);
+        app.world_mut()
+            .get_mut::<Health>(drone)
+            .expect("a drone")
+            .damage(1000);
+        step(app, 20);
+    };
+
+    // Everything inside the ring goes, and nothing outside it.
+    blow_up(&mut app);
+    let mut expected = Armor::new();
+    expected.burn(local, BlastParams::DRONE.reach);
+    let mut armor = app.world_mut().query::<&FactoryArmor>();
+    let armor = armor.single(app.world()).expect("it should still stand");
+    assert_eq!(armor.0, expected);
+    let mut works = app.world_mut().query::<&Factory>();
+    let line = works.single(app.world()).expect("one factory").line;
+    assert!(line.extra_room() > 0, "it should be frightened");
+}
+
+#[test]
+fn an_explosion_gets_through_a_hole_to_the_core() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let local = Vec2::X * (maze_center(&app) - factory).x.signum() * 56.0;
+    // The same explosion twice: the first opens the factory, the second destroys it.
+    for standing in [1, 0] {
+        {
+            let mut commands = app.world_mut().commands();
+            blast::set_off(&mut commands, BlastParams::DRONE, factory + local, None);
+        }
+        step(&mut app, 30);
+        assert_eq!(count::<Factory>(&mut app), standing);
+    }
+}
+
+#[test]
+fn a_factory_going_up_hurts_but_does_not_kill_a_healthy_tank() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    take_aim_at(&mut app, factory);
+    let spot = tank_position(&mut app);
+    press(&mut app, KeyCode::Space);
+    for _ in 0..400 {
+        if state(&app) != AppState::Playing {
+            break;
+        }
+        place_tank(&mut app, spot);
+        step(&mut app, 1);
+        if count::<Factory>(&mut app) == 0 && count::<Inferno>(&mut app) > 0 {
+            assert_eq!(state(&app), AppState::Playing, "cut short");
+        }
+    }
+    assert_eq!(state(&app), AppState::LevelComplete);
+    assert_eq!(count::<Blast>(&mut app), 0, "it should have waited");
+    let left = tank_health(&mut app);
+    assert!((1..=50).contains(&left), "{left} left");
+}
+
+#[test]
+fn losing_the_tank_to_the_last_explosion_loses_the_run() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    take_aim_at(&mut app, factory);
+    let mut tanks = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    tanks
+        .single_mut(app.world_mut())
+        .expect("one tank")
+        .damage(60);
+    press(&mut app, KeyCode::Space);
+    step(&mut app, 400);
+    assert_eq!(count::<Factory>(&mut app), 0);
+    assert_eq!(state(&app), AppState::GameOver);
+}
+
+#[test]
+fn the_same_seed_gives_the_same_chain() {
+    let run = || {
+        let mut app = headless_app(real_maze(4242));
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        step(&mut app, 900);
+        let mut armor = app.world_mut().query::<&mut FactoryArmor>();
+        let mut armor = armor.iter_mut(app.world_mut()).next().expect("a factory");
+        while !armor.is_destroyed() {
+            armor.burn_core(Vec2::ZERO, 10.0);
+        }
+        let mut history = Vec::new();
+        for _ in 0..180 {
+            step(&mut app, 1);
+            history.push((count::<Blast>(&mut app), drone_positions(&mut app)));
+        }
+        history
+    };
+    let first = run();
+    assert!(first.iter().any(|(blasts, _)| *blasts > 1));
+    assert_eq!(first, run());
+}
+
 #[test]
 fn a_factory_does_not_build_on_top_of_the_tank_if_it_has_another_way_out() {
     let mut app = headless_app(arena_with_factories(1));
@@ -1458,6 +1660,65 @@ fn a_factory_does_not_build_on_top_of_the_tank_if_it_has_another_way_out() {
         for drone in drones {
             app.world_mut().despawn(drone);
         }
+    }
+}
+
+#[test]
+fn drones_use_the_whole_width_of_the_corridor() {
+    // The middle of a corridor is just out of reach of a tank against its wall.
+    let mut app = headless_app(real_maze(77));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let (mut left, mut right, mut seen) = (0, 0, 0);
+    for _ in 0..3000 {
+        step(&mut app, 1);
+        let mut drones = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Velocity), With<Drone>>();
+        let grid = app.world().resource::<NavGrid>();
+        for (at, velocity) in drones.iter(app.world()) {
+            let at = at.translation.truncate();
+            // Along a horizontal corridor, not turning.
+            if velocity.x.abs() < 60.0 || velocity.y.abs() > 10.0 {
+                continue;
+            }
+            let aside = at.y - grid.cell_center(grid.open_cell_at(at)).y;
+            seen += 1;
+            left += u32::from(aside > 10.0);
+            right += u32::from(aside < -10.0);
+        }
+    }
+    assert!(seen > 500, "only {seen} sightings");
+    assert!(
+        left * 6 > seen && right * 6 > seen,
+        "{left}, {right} of {seen}"
+    );
+}
+
+#[test]
+fn hugging_a_wall_does_not_hide_the_tank_from_a_drone_that_hunts() {
+    for kind in [DroneKind::Hunter, DroneKind::Assassin] {
+        let mut app = headless_app(empty_maze(5150));
+        start_playing(&mut app);
+        let spawn = app.world().resource::<Maze>().spawn;
+        let grid = app.world().resource::<Maze>().grid.clone();
+        // Against whichever side of the tank's first room has a wall.
+        let side = [IVec2::X, IVec2::Y, -IVec2::X, -IVec2::Y]
+            .into_iter()
+            .find(|side| grid.is_wall(spawn + *side))
+            .expect("a wall beside the start");
+        let spot = grid.cell_center(spawn) + side.as_vec2() * 36.0;
+        let door = grid.open_neighbours(spawn).next().expect("a way in");
+        place_tank(&mut app, spot);
+        place_drone(&mut app, kind, grid.cell_center(door));
+        let mut rammed = false;
+        for _ in 0..180 {
+            place_tank(&mut app, spot);
+            repair_tank(&mut app);
+            step(&mut app, 1);
+            rammed |= count::<Drone>(&mut app) == 0;
+        }
+        assert!(rammed, "{kind:?} never touched it");
     }
 }
 
@@ -1577,7 +1838,7 @@ fn lose_the_tank(app: &mut App) {
     let mut health = query.single_mut(app.world_mut()).expect("one tank");
     let left = health.current();
     health.damage(left);
-    step(app, 2);
+    step(app, 60);
 }
 
 #[test]
@@ -1697,7 +1958,7 @@ fn an_assassin_finds_its_way_to_the_tank_across_a_real_maze() {
         place_tank(&mut app, tank_at);
         step(&mut app, 1);
         if let Some(at) = drone_positions(&mut app).first() {
-            closest = closest.min(steps_home(grid.cell_at(*at)));
+            closest = closest.min(steps_home(grid.open_cell_at(*at)));
         }
     }
 

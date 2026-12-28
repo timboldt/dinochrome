@@ -197,6 +197,49 @@ impl Armor {
         }
     }
 
+    /// The nearest point of the whole building to a local position.
+    pub fn nearest(&self, local: Vec2) -> Vec2 {
+        local.clamp(Vec2::splat(-HALF_SIZE), Vec2::splat(HALF_SIZE))
+    }
+
+    /// Whether nothing stands between a local position and the core.
+    pub fn is_open_from(&self, at: Vec2) -> bool {
+        self.core_intact
+            && !matches!(
+                self.contact(at, -at, 0.0),
+                Some(Contact {
+                    struck: Struck::Chip(_),
+                    ..
+                })
+            )
+    }
+
+    /// Burns away every chip within `radius` of a local position, and returns
+    /// whether there were any.
+    pub fn burn(&mut self, at: Vec2, radius: f32) -> bool {
+        let before = self.rows;
+        let low = chip_at(at - radius).max(IVec2::ZERO);
+        let high = chip_at(at + radius).min(IVec2::splat(SPAN - 1));
+        for y in low.y..=high.y {
+            for x in low.x..=high.x {
+                if chip_box(IVec2::new(x, y)).center().distance(at) <= radius {
+                    self.rows[y as usize] &= !(1 << x);
+                }
+            }
+        }
+        self.rows != before
+    }
+
+    /// Destroys the core if it is within `radius` of a local position, and returns
+    /// whether that was what destroyed it.
+    pub fn burn_core(&mut self, at: Vec2, radius: f32) -> bool {
+        let reached = self.core_intact && at.length() <= radius + CORE_RADIUS;
+        if reached {
+            self.core_intact = false;
+        }
+        reached
+    }
+
     /// Grows back the missing chips whose `turn` it is. Returns whether any did.
     ///
     /// A chip needs the one behind it, on the chamber's side, to grow from; the
@@ -542,6 +585,41 @@ mod tests {
         let wreck = armor.clone();
         heal(&mut armor, &mut Regrowth::default(), 30.0);
         assert_eq!(armor, wreck);
+    }
+
+    #[test]
+    fn an_explosion_burns_the_chips_it_covers_and_no_others() {
+        let mut armor = Armor::new();
+        let at = Vec2::new(HALF_SIZE + 16.0, 0.0);
+        assert!(armor.burn(at, 28.0));
+        for y in 0..SPAN {
+            for x in 0..SPAN {
+                let chip = IVec2::new(x, y);
+                let covered = chip_box(chip).center().distance(at) <= 28.0;
+                assert_eq!(armor.has_chip(chip), !is_chamber(chip) && !covered);
+            }
+        }
+        assert!(!armor.is_destroyed());
+        assert!(!armor.burn(at, 28.0), "nothing left there to burn");
+    }
+
+    #[test]
+    fn the_core_is_open_only_from_where_there_is_a_hole() {
+        let mut armor = Armor::new();
+        let outside = Vec2::new(HALF_SIZE + 16.0, 0.0);
+        assert!(!armor.is_open_from(outside));
+        armor.burn(outside, 56.0);
+        assert!(armor.is_open_from(outside));
+        assert!(!armor.is_open_from(-outside), "the far side still stands");
+    }
+
+    #[test]
+    fn an_explosion_destroys_the_core_only_if_it_gets_that_far() {
+        let mut armor = Armor::new();
+        assert!(!armor.burn_core(Vec2::new(30.0, 0.0), 20.0));
+        assert!(!armor.is_destroyed());
+        assert!(armor.burn_core(Vec2::new(30.0, 0.0), 25.0));
+        assert!(armor.is_destroyed());
     }
 
     #[test]
