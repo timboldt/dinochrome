@@ -62,8 +62,8 @@ pub enum DroneKind {
     /// Unarmed, and in no hurry to meet you. It leaves mines behind it: see
     /// [`crate::mine`].
     Sapper,
-    /// Pathfinds. There is no corner it does not know the way around; the only
-    /// thing that beats it is killing it.
+    /// Pathfinds, and fires missiles that bend toward you. There is no corner it does
+    /// not know the way around; the only thing that beats it is killing it.
     Assassin,
 }
 
@@ -199,6 +199,7 @@ impl DroneKind {
                     cooldown: 2.6,
                     range: 320.0,
                     damage: 10,
+                    homing: 0.0,
                 }),
                 // Exactly its shell's range: it never takes a shot that gives out
                 // in mid-air, and never declines one it could have landed.
@@ -225,6 +226,7 @@ impl DroneKind {
                     cooldown: 2.6,
                     range: 320.0,
                     damage: 12,
+                    homing: 0.0,
                 }),
                 // Wide enough to fill most of a corridor, and just narrow enough to
                 // fit past a factory's wall.
@@ -266,10 +268,13 @@ impl DroneKind {
                     brake: 640.0,
                 },
                 weapon: Some(WeaponParams {
-                    shell_speed: 300.0,
-                    cooldown: 2.0,
-                    range: 320.0,
-                    damage: 12,
+                    // A missile. It goes on well past where it was fired from, so
+                    // that backing away does not lose it. Turning a corner does.
+                    shell_speed: 210.0,
+                    cooldown: 3.5,
+                    range: 560.0,
+                    damage: 20,
+                    homing: 1.5,
                 }),
                 // Routes twice a second. Fast enough that dodging round one cell does
                 // not shake it; slow enough that a dozen of them are a rounding error

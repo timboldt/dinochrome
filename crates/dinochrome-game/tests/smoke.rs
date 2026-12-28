@@ -39,7 +39,7 @@ use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
-use dinochrome_game::weapon::{Faction, Health, SHELL_RADIUS, Shell};
+use dinochrome_game::weapon::{Faction, Health, Homing, MISSILE_RADIUS, SHELL_RADIUS, Shell};
 use dinochrome_game::{AppState, SimPlugin};
 
 /// The tank's collider radius, as `player` sets it.
@@ -2011,6 +2011,127 @@ fn a_lancer_beside_a_wall_still_charges() {
     }
     assert!(swings <= 8, "it dithered, swinging {swings} times");
     assert_eq!(tank_health(&mut app), 50);
+}
+
+/// The assassin's gun.
+fn launcher() -> WeaponParams {
+    DroneKind::Assassin.params().weapon.expect("it is armed")
+}
+
+/// Fires a missile at `velocity` from a world position.
+fn launch(app: &mut App, at: Vec2, velocity: Vec2) -> Entity {
+    let gun = launcher();
+    app.world_mut()
+        .spawn((
+            Shell {
+                damage: gun.damage,
+                range_left: gun.range,
+            },
+            Homing(gun.homing),
+            Faction::Hostile,
+            Velocity(velocity),
+            GridCollider(MISSILE_RADIUS),
+            Transform::from_translation(at.extend(1.0)),
+        ))
+        .id()
+}
+
+#[test]
+fn an_assassin_fires_missiles_and_nothing_else_does() {
+    for kind in DroneKind::ALL {
+        let homing = kind.params().weapon.map_or(0.0, |gun| gun.homing);
+        assert_eq!(homing > 0.0, kind == DroneKind::Assassin, "{kind:?}");
+    }
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    let spot = center - Vec2::X * 250.0;
+    let drone = place_drone(&mut app, DroneKind::Assassin, spot);
+    for _ in 0..60 {
+        place_tank(&mut app, center);
+        place_at(&mut app, drone, spot);
+        step(&mut app, 1);
+    }
+    assert_eq!(count::<Homing>(&mut app), 1);
+}
+
+#[test]
+fn a_missile_bends_into_a_tank_it_was_not_quite_aimed_at() {
+    // Half a radian off, from 300 pixels away, misses by a long way unless it turns.
+    for homing in [true, false] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        let from = center - Vec2::X * 300.0;
+        let velocity = Vec2::from_angle(0.5) * launcher().shell_speed;
+        let missile = launch(&mut app, from, velocity);
+        if !homing {
+            app.world_mut().entity_mut(missile).remove::<Homing>();
+        }
+        for _ in 0..180 {
+            place_tank(&mut app, center);
+            step(&mut app, 1);
+        }
+        let expected = if homing { 100 - launcher().damage } else { 100 };
+        assert_eq!(tank_health(&mut app), expected);
+        assert_eq!(count::<Shell>(&mut app), 0);
+    }
+}
+
+#[test]
+fn a_tank_that_sidesteps_late_enough_escapes_a_missile() {
+    // Driving across its path once it is close: it cannot turn sharply enough.
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let speed = launcher().shell_speed;
+    let missile = launch(&mut app, center - Vec2::X * 300.0, Vec2::X * speed);
+    let mut dodging = false;
+    for _ in 0..200 {
+        if !dodging
+            && app.world().get::<Transform>(missile).is_some()
+            && position_of(&app, missile).distance(tank_position(&mut app)) < 100.0
+        {
+            press(&mut app, KeyCode::KeyW);
+            dodging = true;
+        }
+        step(&mut app, 1);
+    }
+    assert!(dodging);
+    assert_eq!(tank_health(&mut app), 100);
+    assert_eq!(count::<Shell>(&mut app), 0, "it should be spent");
+}
+
+#[test]
+fn a_wall_stops_a_missile() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let grid = app.world().resource::<Maze>().grid.clone();
+    let center = maze_center(&app);
+    let wall = collision::sweep(&grid, center, MISSILE_RADIUS, Vec2::X * 5000.0).position;
+    let speed = launcher().shell_speed;
+    launch(&mut app, wall - Vec2::X * 100.0, Vec2::X * speed);
+    // Long enough to get there, and not to run out of range.
+    step(&mut app, 40);
+    assert_eq!(count::<Shell>(&mut app), 0);
+}
+
+#[test]
+fn a_missile_can_be_shot_down() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let speed = launcher().shell_speed;
+    launch(&mut app, center + Vec2::X * 300.0, Vec2::NEG_X * speed);
+    press(&mut app, KeyCode::Space);
+    step(&mut app, 2);
+    release(&mut app, KeyCode::Space);
+    step(&mut app, 120);
+    assert_eq!(count::<Shell>(&mut app), 0);
+    assert_eq!(tank_health(&mut app), 100);
 }
 
 #[test]

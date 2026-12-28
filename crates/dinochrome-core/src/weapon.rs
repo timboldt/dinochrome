@@ -5,6 +5,27 @@
 //! down in fixed ticks, so the same held trigger produces the same shells at the
 //! same moments regardless of frame rate.
 
+use glam::Vec2;
+
+use crate::turret::wrap_angle;
+
+/// How far off its nose a missile can still see its target, in radians.
+///
+/// One that has been sidestepped flies on instead of coming round again.
+const SEEKER: f32 = 1.2;
+
+/// Turns the velocity of a missile toward its target, which is `toward` away from it.
+///
+/// It turns at `rate` radians per second and never changes speed.
+pub fn home_in(velocity: Vec2, toward: Vec2, rate: f32, dt: f32) -> Vec2 {
+    let off = wrap_angle(toward.to_angle() - velocity.to_angle());
+    if toward == Vec2::ZERO || off.abs() > SEEKER {
+        return velocity;
+    }
+    let most = rate * dt;
+    Vec2::from_angle(off.clamp(-most, most)).rotate(velocity)
+}
+
 /// Tunable weapon characteristics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeaponParams {
@@ -16,6 +37,9 @@ pub struct WeaponParams {
     pub range: f32,
     /// Damage one shell does on impact.
     pub damage: i32,
+    /// How fast what it fires turns toward the player, in radians per second. Zero for
+    /// a plain shell.
+    pub homing: f32,
 }
 
 impl WeaponParams {
@@ -31,6 +55,7 @@ impl WeaponParams {
         cooldown: 0.45,
         range: 576.0,
         damage: 20,
+        homing: 0.0,
     };
 }
 
@@ -195,10 +220,39 @@ mod tests {
             cooldown: 1.0,
             range: 200.0,
             damage: 3,
+            homing: 0.0,
         };
         let mut weapon = Weapon::new(params);
         assert_eq!(weapon.params(), params);
         weapon.fire();
         assert_eq!(weapon.cooldown(), 1.0);
+    }
+
+    const TICK: f32 = 1.0 / 60.0;
+
+    #[test]
+    fn a_missile_turns_no_faster_than_its_rate_and_keeps_its_speed() {
+        let velocity = Vec2::X * 200.0;
+        let turned = home_in(velocity, Vec2::new(1.0, 1.0), 1.2, TICK);
+        assert!((turned.to_angle() - 1.2 * TICK).abs() < 1e-5);
+        assert!((turned.length() - 200.0).abs() < 1e-2);
+        let other = home_in(velocity, Vec2::new(1.0, -1.0), 1.2, TICK);
+        assert!((other.to_angle() + 1.2 * TICK).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_missile_does_not_turn_past_its_target() {
+        let velocity = Vec2::X * 200.0;
+        let toward = Vec2::from_angle(0.001);
+        let turned = home_in(velocity, toward, 1.2, TICK);
+        assert!((turned.to_angle() - 0.001).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_missile_that_has_been_sidestepped_flies_on() {
+        let velocity = Vec2::X * 200.0;
+        for toward in [Vec2::NEG_X, Vec2::Y, Vec2::new(-1.0, 1.0), Vec2::ZERO] {
+            assert_eq!(home_in(velocity, toward, 1.2, TICK), velocity);
+        }
     }
 }
