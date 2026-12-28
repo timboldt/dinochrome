@@ -9,9 +9,10 @@ use bevy::prelude::*;
 use dinochrome_core::compass::{self, LAMPS, Lamp};
 
 use crate::factory::Factory;
-use crate::maze::{Maze, MazeConfig};
+use crate::maze::Maze;
 use crate::palette;
 use crate::player::{Fuel, Tank};
+use crate::run::Run;
 use crate::weapon::Health;
 
 /// Width of the panel, in pixels.
@@ -47,6 +48,10 @@ pub enum Gauge {
     /// What is left to drive on.
     Fuel,
 }
+
+/// The count of tanks left.
+#[derive(Component)]
+pub struct TankCount;
 
 /// The count of factories still standing.
 #[derive(Component)]
@@ -93,7 +98,7 @@ fn gauge(which: Gauge) -> impl Bundle {
 }
 
 /// Puts the panel up as a level starts.
-pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, config: Res<MazeConfig>) {
+pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
     let world = maze.grid.world_size();
     let map = Vec2::new(INNER, INNER * world.y / world.x);
     commands
@@ -115,7 +120,8 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, config: Res<MazeConf
             BackgroundColor(palette::PANEL),
         ))
         .with_children(|panel| {
-            panel.spawn(label(format!("LEVEL {}", config.level), palette::AMBER));
+            panel.spawn(label(format!("LEVEL {}", run.level), palette::AMBER));
+            panel.spawn((TankCount, label("TANKS", palette::PHOSPHOR)));
             panel.spawn(label("ARMOR", palette::PHOSPHOR_DIM));
             panel.spawn(gauge(Gauge::Armor));
             panel.spawn(label("FUEL", palette::PHOSPHOR_DIM));
@@ -202,6 +208,20 @@ pub fn draw_gauges(
     }
 }
 
+/// Counts the tanks left, including the one being driven.
+pub fn draw_tanks(run: Res<Run>, mut counts: Query<&mut Text, With<TankCount>>) {
+    for mut text in &mut counts {
+        set_text(&mut text, format!("TANKS {}", run.tanks));
+    }
+}
+
+/// Changes some text, if it is not what it says already: laying text out is work.
+fn set_text(text: &mut Mut<Text>, now: String) {
+    if text.0 != now {
+        text.0 = now;
+    }
+}
+
 /// Counts the factories and lights the lamps toward them.
 pub fn draw_compass(
     tanks: Query<&Transform, With<Tank>>,
@@ -214,10 +234,7 @@ pub fn draw_compass(
         .map(|at| at.translation.truncate())
         .collect();
     for mut text in &mut counts {
-        let now = format!("FACTORIES {}", standing.len());
-        if text.0 != now {
-            text.0 = now;
-        }
+        set_text(&mut text, format!("FACTORIES {}", standing.len()));
     }
     let Some(tank) = tanks.iter().next() else {
         return;

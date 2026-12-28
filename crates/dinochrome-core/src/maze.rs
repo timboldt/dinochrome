@@ -69,8 +69,23 @@ impl MazeParams {
         cols: 33,
         rows: 25,
         density: 0.34,
-        factories: 4,
+        factories: 6,
     };
+
+    /// The widest and tallest a maze ever grows.
+    const LARGEST: IVec2 = IVec2::new(65, 49);
+
+    /// The same maze `levels` levels further on: bigger, up to a limit, which it
+    /// reaches eight levels after the first.
+    pub fn grown(self, levels: u32) -> Self {
+        // Beyond this there is no more growing to do, and nothing to overflow.
+        let levels = levels.min(100) as i32;
+        Self {
+            cols: (self.cols + 4 * levels).min(self.cols.max(Self::LARGEST.x)),
+            rows: (self.rows + 3 * levels).min(self.rows.max(Self::LARGEST.y)),
+            ..self
+        }
+    }
 
     /// Clamps the dimensions to what the carve can actually work with.
     ///
@@ -402,6 +417,31 @@ mod tests {
             },
             seed,
         )
+    }
+
+    #[test]
+    fn mazes_grow_with_the_level_and_then_stop() {
+        let first = MazeParams::LEVEL_ONE;
+        assert_eq!(first.grown(0), first);
+        let mut before = first;
+        for level in 1..=8 {
+            let params = first.grown(level);
+            assert!(params.cols > before.cols && params.rows > before.rows);
+            before = params;
+        }
+        assert_eq!((before.cols, before.rows), (65, 49));
+        assert_eq!(first.grown(u32::MAX), before);
+    }
+
+    #[test]
+    fn every_level_has_all_its_factories_and_a_way_to_each() {
+        for levels in 0..=8 {
+            for seed in 0..6 {
+                let m = generate(MazeParams::LEVEL_ONE.grown(levels), seed);
+                assert_eq!(m.factories.len(), 6, "{levels} levels on, seed {seed}");
+                assert!(m.grid.is_connected(), "{levels} levels on, seed {seed}");
+            }
+        }
     }
 
     #[test]

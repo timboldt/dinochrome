@@ -31,6 +31,7 @@ use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::player::{DriveCommand, Fuel, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
+use dinochrome_game::run::{Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon::{Faction, Health, SHELL_RADIUS, Shell};
@@ -925,7 +926,7 @@ fn clearing_every_factory_ends_the_level_and_nothing_less_does() {
 }
 
 #[test]
-fn a_cleared_level_stands_down_to_the_menu_with_nothing_left_behind() {
+fn a_cleared_level_leads_on_to_the_next_with_nothing_left_behind() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
     let factory = factory_centers(&mut app)[0];
@@ -935,15 +936,29 @@ fn a_cleared_level_stands_down_to_the_menu_with_nothing_left_behind() {
 
     wait_out_end_screen(&mut app);
     tap(&mut app, KeyCode::Enter);
-    assert_eq!(state(&app), AppState::MainMenu);
-    assert_eq!(tank_count(&mut app), 0);
+    assert_eq!(state(&app), AppState::Playing);
+    let run = app.world().resource::<Run>();
+    assert_eq!((run.level, run.tanks), (2, TANKS));
+    assert_eq!(tank_count(&mut app), 1);
+    assert_eq!(tank_health(&mut app), 100);
+    assert_eq!(fuel_left(&mut app), 1.0);
+    assert_eq!(count::<Drone>(&mut app), 0);
+    assert_eq!(count::<Blast>(&mut app), 0);
     assert_eq!(count::<Shell>(&mut app), 0, "shells belong to the run");
-    assert_eq!(count::<Factory>(&mut app), 0);
+    assert_eq!(count::<Factory>(&mut app), 1);
+    let maze = app.world().resource::<Maze>();
+    assert!(
+        maze.grid.width() > MazeParams::LEVEL_ONE.cols,
+        "it should grow"
+    );
 }
 
 #[test]
 fn tapping_fire_does_not_skip_an_end_screen_the_player_has_not_seen() {
-    for end in [AppState::LevelComplete, AppState::GameOver] {
+    for (end, after) in [
+        (AppState::LevelComplete, AppState::Playing),
+        (AppState::GameOver, AppState::MainMenu),
+    ] {
         let mut app = headless_app(arena());
         start_playing(&mut app);
         app.world_mut()
@@ -962,7 +977,7 @@ fn tapping_fire_does_not_skip_an_end_screen_the_player_has_not_seen() {
         wait_out_end_screen(&mut app);
         assert_eq!(state(&app), end, "it waits for a key, not for a timer");
         tap(&mut app, KeyCode::Space);
-        assert_eq!(state(&app), AppState::MainMenu, "and then Space works");
+        assert_eq!(state(&app), after, "and then Space works");
     }
 }
 
@@ -1585,12 +1600,13 @@ fn a_factory_going_up_hurts_but_does_not_kill_a_healthy_tank() {
 }
 
 #[test]
-fn losing_the_tank_to_the_last_explosion_loses_the_run() {
+fn losing_the_last_tank_to_the_last_explosion_loses_the_run() {
     let mut app = headless_app(MazeConfig {
         level: 0,
         ..arena_with_factories(1)
     });
     start_playing(&mut app);
+    down_to_the_last_tank(&mut app);
     let factory = factory_centers(&mut app)[0];
     take_aim_at(&mut app, factory);
     let mut tanks = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
@@ -1753,6 +1769,7 @@ fn driving_burns_fuel_and_standing_still_does_not() {
 fn running_dry_loses_the_tank() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
+    down_to_the_last_tank(&mut app);
     use_fuel(&mut app, 239.0);
     step(&mut app, 60);
     assert_eq!(
@@ -1923,6 +1940,98 @@ fn lose_the_tank(app: &mut App) {
     step(app, 60);
 }
 
+/// Uses up all the spare tanks.
+fn down_to_the_last_tank(app: &mut App) {
+    app.world_mut().resource_mut::<Run>().tanks = 1;
+}
+
+#[test]
+fn losing_a_tank_brings_up_the_next_in_the_same_maze() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(2)
+    });
+    start_playing(&mut app);
+    let factories = factory_centers(&mut app);
+    shell_to_pieces(&mut app, factories[0]);
+    use_fuel(&mut app, 100.0);
+    let grid = app.world().resource::<Maze>().grid.clone();
+
+    lose_the_tank(&mut app);
+    assert_eq!(tank_count(&mut app), 0, "it should take a moment");
+    assert_eq!(state(&app), AppState::Playing);
+    step(&mut app, 60);
+    assert_eq!(tank_count(&mut app), 1);
+    assert_eq!(app.world().resource::<Run>().tanks, TANKS - 1);
+    assert_eq!(tank_health(&mut app), 100);
+    assert_eq!(fuel_left(&mut app), 1.0);
+    assert!(app.world().resource::<Maze>().grid == grid, "a new maze");
+    assert_eq!(factory_centers(&mut app), vec![factories[1]]);
+}
+
+#[test]
+fn a_game_lasts_exactly_as_many_tanks_as_it_starts_with() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    for left in (1..TANKS).rev() {
+        lose_the_tank(&mut app);
+        step(&mut app, 60);
+        assert_eq!(state(&app), AppState::Playing);
+        assert_eq!(app.world().resource::<Run>().tanks, left);
+    }
+    lose_the_tank(&mut app);
+    assert_eq!(state(&app), AppState::GameOver);
+
+    // And the next game starts afresh.
+    wait_out_end_screen(&mut app);
+    tap(&mut app, KeyCode::Enter);
+    start_playing(&mut app);
+    let run = app.world().resource::<Run>();
+    assert_eq!((run.level, run.tanks), (1, TANKS));
+}
+
+#[test]
+fn the_next_tank_starts_away_from_trouble() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    let maze = app.world().resource::<Maze>();
+    let start = maze.grid.cell_center(maze.spawn);
+    // Waiting where the first tank started.
+    let ambush = place_drone(&mut app, DroneKind::Hunter, start + Vec2::X * 200.0);
+    lose_the_tank(&mut app);
+    for _ in 0..120 {
+        if tank_count(&mut app) == 1 {
+            break;
+        }
+        place_at(&mut app, ambush, start);
+        step(&mut app, 1);
+    }
+    let at = tank_position(&mut app);
+    assert!(at.distance(start) > 450.0, "it started at {at}");
+    let nearest = factory_centers(&mut app)[0].distance(at);
+    assert!(nearest > 450.0, "{nearest} from a factory");
+}
+
+#[test]
+fn a_spare_tank_lost_to_the_last_explosion_still_clears_the_sector() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    take_aim_at(&mut app, factory);
+    let mut tanks = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    tanks
+        .single_mut(app.world_mut())
+        .expect("one tank")
+        .damage(60);
+    press(&mut app, KeyCode::Space);
+    step(&mut app, 400);
+    assert_eq!(state(&app), AppState::LevelComplete);
+    assert_eq!(app.world().resource::<Run>().tanks, TANKS - 1);
+}
+
 #[test]
 fn a_factory_never_shoots() {
     // Level zero builds no drones, so any shell or damage would be the factory's.
@@ -1943,9 +2052,10 @@ fn a_factory_never_shoots() {
 }
 
 #[test]
-fn the_tank_running_out_of_health_ends_the_run() {
+fn losing_the_last_tank_ends_the_run() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
+    down_to_the_last_tank(&mut app);
     lose_the_tank(&mut app);
     assert_eq!(state(&app), AppState::GameOver);
     assert_eq!(tank_count(&mut app), 0, "the tank does not outlive the run");
@@ -1955,6 +2065,7 @@ fn the_tank_running_out_of_health_ends_the_run() {
 fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     let mut app = headless_app(arena_with_factories(1));
     start_playing(&mut app);
+    down_to_the_last_tank(&mut app);
     // Long enough for the factory to have built something.
     step(&mut app, 240);
     assert!(count::<Drone>(&mut app) > 0);

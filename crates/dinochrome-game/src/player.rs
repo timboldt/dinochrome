@@ -11,9 +11,11 @@ use dinochrome_core::blast::BlastParams;
 use dinochrome_core::{FIXED_DT, collision, fuel, health, hull, turret, weapon};
 
 use crate::blast;
+use crate::drone::Drone;
 use crate::factory::{self, Factory};
-use crate::maze::Maze;
+use crate::maze::{Maze, NavGrid};
 use crate::palette;
+use crate::run::Run;
 use crate::state::Ending;
 use crate::turret::{AimCommand, MUZZLE_OFFSET, Traverse, TurnCommand, Turret};
 use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
@@ -71,7 +73,52 @@ const TANK_HEALTH: i32 = 100;
 
 /// Creates the tank on the maze's spawn cell.
 pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
-    let at = maze.grid.cell_center(maze.spawn);
+    put_tank(&mut commands, maze.grid.cell_center(maze.spawn));
+}
+
+/// How far from every drone and factory the next tank tries to start, in pixels.
+/// Further than a drone can see.
+const SAFE_DISTANCE: f32 = 480.0;
+
+/// What the next tank should keep away from.
+type Threat = Or<(With<Drone>, With<Factory>)>;
+
+/// Creates the next tank, when one is due, somewhere it has a chance.
+///
+/// That is as near to where the first one started as is clear of trouble, or the
+/// quietest spot in the maze if nowhere is.
+pub fn respawn_tank(
+    mut commands: Commands,
+    mut ending: ResMut<Ending>,
+    maze: Res<Maze>,
+    nav: Res<NavGrid>,
+    threats: Query<&Transform, Threat>,
+) {
+    if !ending.take_respawn() {
+        return;
+    }
+    let start = maze.grid.cell_center(maze.spawn);
+    let quiet = |at: Vec2| {
+        threats
+            .iter()
+            .map(|threat| threat.translation.truncate().distance(at))
+            .fold(SAFE_DISTANCE, f32::min)
+    };
+    // The quietest first, and of those the nearest to the start. Everywhere clear of
+    // trouble counts as equally quiet.
+    let at = nav
+        .open()
+        .map(|cell| nav.cell_center(cell))
+        .max_by(|a, b| {
+            let nearer = b.distance(start).total_cmp(&a.distance(start));
+            quiet(*a).total_cmp(&quiet(*b)).then(nearer)
+        })
+        .unwrap_or(start);
+    put_tank(&mut commands, at);
+}
+
+/// Creates a tank, fully armored and fuelled.
+fn put_tank(commands: &mut Commands, at: Vec2) {
     commands.spawn((
         Tank,
         Faction::Player,
@@ -112,32 +159,27 @@ pub fn burn_fuel(mut tanks: Query<(&Velocity, &Hull, &mut Fuel, &mut Health), Wi
     }
 }
 
-/// Blows the tank up when it is destroyed, which loses the run.
+/// Blows the tank up when it is destroyed, which costs one of the player's tanks.
 ///
 /// The tank is despawned here rather than left as a wreck, so that nothing keeps
 /// shooting at a corpse and no system has to learn the difference between a live
-/// tank and a dead one. What the player sees is the [`AppState::GameOver`](crate::state::AppState::GameOver) screen,
-/// which the camera stays put behind.
-pub fn end_run_when_the_tank_dies(
+/// tank and a dead one. [`state::conclude`](crate::state::conclude) decides what
+/// happens then.
+pub fn lose_the_tank_when_it_dies(
     mut commands: Commands,
     tanks: Query<(Entity, &Transform, &Health), With<Tank>>,
+    mut run: ResMut<Run>,
     mut ending: ResMut<Ending>,
 ) {
     for (entity, transform, health) in &tanks {
         if health.is_dead() {
-            info!("unit lost");
+            run.tanks = run.tanks.saturating_sub(1);
+            info!("unit lost, {} left", run.tanks);
             let at = transform.translation.truncate();
             blast::set_off(&mut commands, BlastParams::TANK, at, None);
             commands.entity(entity).despawn();
             ending.lose();
         }
-    }
-}
-
-/// Removes the tank when the run ends.
-pub fn despawn_tank(mut commands: Commands, tanks: Query<Entity, With<Tank>>) {
-    for entity in &tanks {
-        commands.entity(entity).despawn();
     }
 }
 

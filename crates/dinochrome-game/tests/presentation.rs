@@ -534,7 +534,7 @@ fn a_shell_is_drawn_on_the_frame_it_is_fired() {
 }
 
 #[test]
-fn the_cleared_sector_overlay_comes_and_goes_over_a_field_that_stays_drawn() {
+fn the_cleared_sector_overlay_shows_the_field_and_gives_way_to_the_next() {
     // `tests/smoke.rs` proves the win condition actually fires; what is being
     // checked here is what happens on the way into and out of the state, so the
     // state is entered directly rather than by fighting through a whole level.
@@ -557,9 +557,17 @@ fn the_cleared_sector_overlay_comes_and_goes_over_a_field_that_stays_drawn() {
     // The screen ignores the keyboard for its first half second.
     step(&mut app, 35);
     tap(&mut app, KeyCode::Enter);
-    assert_eq!(state(&app), AppState::MainMenu);
+    assert_eq!(state(&app), AppState::Playing);
     assert_eq!(count::<LevelCompleteUi>(&mut app), 0);
-    assert_eq!(count::<MainMenuUi>(&mut app), 1);
+    assert_eq!(count::<PanelUi>(&mut app), 1, "one panel, not two");
+
+    // The old walls are gone, and the new maze is drawn in full.
+    let grid = &app.world().resource::<Maze>().grid;
+    let boxes: usize = grid
+        .walls()
+        .map(|cell| grid.wall_boxes(cell).iter().count())
+        .sum();
+    assert_eq!(count::<MazeWall>(&mut app), boxes);
 }
 
 #[test]
