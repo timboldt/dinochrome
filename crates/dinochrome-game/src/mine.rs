@@ -124,7 +124,7 @@ pub struct Light {
 }
 
 /// Seconds from one blink of a mine's light to the next.
-const BLINK: f32 = 4.0;
+const BLINK: f32 = 2.0;
 
 /// How much further ahead each mine blinks than the last, as a share of [`BLINK`]. The
 /// golden ratio keeps any number of them spread out.

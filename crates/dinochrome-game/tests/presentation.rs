@@ -375,7 +375,7 @@ fn mines_blink_now_and_then_and_not_together() {
     );
     let mut blinked = [false; 4];
     // A little over one round.
-    for _ in 0..250 {
+    for _ in 0..130 {
         step(&mut app, 1);
         let mut lights = app.world_mut().query::<(&mine::Light, &Visibility)>();
         let lit: Vec<bool> = lights
