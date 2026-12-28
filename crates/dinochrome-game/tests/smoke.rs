@@ -23,12 +23,13 @@ use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_core::production::live_cap;
 use dinochrome_core::score::{FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno};
 use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
-use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
+use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::player::{DriveCommand, Fuel, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
@@ -1222,9 +1223,37 @@ fn drone_positions(app: &mut App) -> Vec<Vec2> {
         .collect()
 }
 
+/// The level by which factories are as busy as they get.
+const BUSY_LEVEL: u32 = 7;
+
+/// How many drones a factory may have alive by then.
+const LIVE_CAP: usize = 6;
+
+/// One factory, as busy as they get.
+fn busy_factory() -> MazeConfig {
+    MazeConfig {
+        level: BUSY_LEVEL,
+        ..arena_with_factories(1)
+    }
+}
+
+#[test]
+fn a_first_level_factory_builds_fewer_drones_and_slower() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    step(&mut app, 380);
+    assert_eq!(count::<Drone>(&mut app), 0, "too early");
+    step(&mut app, 20);
+    assert_eq!(count::<Drone>(&mut app), 1);
+    step(&mut app, 1800);
+    assert_eq!(count::<Drone>(&mut app), live_cap(1));
+    assert!(live_cap(1) < LIVE_CAP);
+}
+
 #[test]
 fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     // Nothing to shoot at and nothing shooting back: this is about the timer.
     remove_tank(&mut app);
@@ -1247,7 +1276,7 @@ fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
 
 #[test]
 fn a_factory_stops_building_at_its_cap_and_stays_there() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     remove_tank(&mut app);
 
@@ -1269,7 +1298,7 @@ fn a_factory_stops_building_at_its_cap_and_stays_there() {
 
 #[test]
 fn a_factory_already_at_its_cap_still_panics() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     remove_tank(&mut app);
     step(&mut app, 1500);
@@ -1294,7 +1323,7 @@ fn a_destroyed_drone_makes_room_for_another() {
     // The cap has to count what is alive, not what has ever been built. A factory
     // that stopped for good after six would make clearing a level a matter of
     // waiting rather than fighting.
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     remove_tank(&mut app);
 
@@ -2140,7 +2169,7 @@ fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     start_playing(&mut app);
     down_to_the_last_tank(&mut app);
     // Long enough for the factory to have built something.
-    step(&mut app, 240);
+    step(&mut app, 420);
     assert!(count::<Drone>(&mut app) > 0);
     lose_the_tank(&mut app);
     assert_eq!(state(&app), AppState::GameOver);

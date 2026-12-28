@@ -147,6 +147,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 ### 5. A full campaign
 - Four tanks per game, counted on the panel. Losing one respawns the player in the same maze, with factory damage kept, away from drones and factories. (Done)
 - With spare tanks to lose, consider making any bump fatal, as in the original.
+- Factories build faster with the level, from a drone every 6.5 seconds to one every 3.5, and may have more of them alive. (Done)
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
 - Choose the starting level (1-9) and wall density (1-5) on the menu. Low densities should be very open.
@@ -159,7 +160,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes them all. Each must be recognizable at a glance and make the player play differently. If two feel the same in playtesting, one goes. All names, shapes and colors are our own.
 
 1. **Drifter:** today's basic drone, renamed. Wanders, unarmed.
-2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of six live drones.
+2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of live drones.
 3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram. No gun.
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, nearly as big as a factory's, that cuts armor the same way.
 5. **Hunter:** as now. Drives at the player and shoots.
@@ -177,7 +178,7 @@ Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper
 - **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mender speeds up regrowth only while it is there; no kind gets stuck in a maze.
 
 ### 6. Balance
-- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit of six live drones per factory.
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 7).
 - Check the browser frame rate on the largest maze during a long chain.
 
 ### 7. Sound and gamepad
