@@ -29,7 +29,7 @@ use dinochrome_game::blast::{self, Blast, Inferno};
 use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
-use dinochrome_game::player::{DriveCommand, Heading, Tank, Velocity};
+use dinochrome_game::player::{DriveCommand, Fuel, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
@@ -1720,6 +1720,88 @@ fn hugging_a_wall_does_not_hide_the_tank_from_a_drone_that_hunts() {
         }
         assert!(rammed, "{kind:?} never touched it");
     }
+}
+
+/// How much fuel the tank has.
+fn fuel_left(app: &mut App) -> f32 {
+    let mut query = app.world_mut().query::<&Fuel>();
+    query.single(app.world()).expect("one tank").fraction()
+}
+
+/// Uses up some of the tank's fuel, in seconds at top speed.
+fn use_fuel(app: &mut App, seconds: f32) {
+    let mut query = app.world_mut().query::<&mut Fuel>();
+    query
+        .single_mut(app.world_mut())
+        .expect("one tank")
+        .burn(1.0, seconds);
+}
+
+#[test]
+fn driving_burns_fuel_and_standing_still_does_not() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    step(&mut app, 120);
+    assert_eq!(fuel_left(&mut app), 1.0);
+    press(&mut app, KeyCode::KeyD);
+    step(&mut app, 120);
+    let left = fuel_left(&mut app);
+    assert!((0.98..1.0).contains(&left), "{left} left after two seconds");
+}
+
+#[test]
+fn running_dry_loses_the_tank() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    use_fuel(&mut app, 239.0);
+    step(&mut app, 60);
+    assert_eq!(
+        tank_count(&mut app),
+        1,
+        "it can sit there as long as it likes"
+    );
+    press(&mut app, KeyCode::KeyD);
+    step(&mut app, 180);
+    assert_eq!(tank_count(&mut app), 0);
+    assert_eq!(state(&app), AppState::GameOver);
+}
+
+#[test]
+fn shooting_things_earns_fuel_and_running_into_them_does_not() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    use_fuel(&mut app, 120.0);
+    let before = fuel_left(&mut app);
+
+    place_drone(&mut app, DroneKind::Drone, center + Vec2::X * 20.0);
+    step(&mut app, 2);
+    assert_eq!(count::<Drone>(&mut app), 0);
+    assert_eq!(fuel_left(&mut app), before);
+
+    let drone = place_drone(&mut app, DroneKind::Drone, center + Vec2::X * 200.0);
+    app.world_mut()
+        .get_mut::<Health>(drone)
+        .expect("a drone")
+        .damage(1000);
+    step(&mut app, 2);
+    assert!(fuel_left(&mut app) > before);
+}
+
+#[test]
+fn destroying_a_factory_refuels_the_tank() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(2)
+    });
+    start_playing(&mut app);
+    use_fuel(&mut app, 180.0);
+    let before = fuel_left(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    shell_to_pieces(&mut app, factory);
+    assert_eq!(count::<Factory>(&mut app), 1);
+    assert!(fuel_left(&mut app) > before + 0.25);
 }
 
 #[test]

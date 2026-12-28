@@ -36,6 +36,7 @@ use bevy::math::IVec2;
 use bevy::prelude::*;
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::drone::Pursuit;
+use dinochrome_core::fuel::DRONE_REFILL;
 use dinochrome_core::grid::ORTHOGONAL;
 use dinochrome_core::{
     Aabb, DroneKind, FIXED_DT, Grid, collision, drone, health, hull, los, path,
@@ -46,7 +47,7 @@ use crate::blast;
 use crate::factory::{self, Factory};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
-use crate::player::{DriveCommand, GridCollider, Hull, Tank, Velocity};
+use crate::player::{DriveCommand, Fuel, GridCollider, Hull, Tank, Velocity};
 use crate::turret::{AimCommand, Traverse, Turret};
 use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
 
@@ -410,15 +411,24 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
     }
 }
 
-/// Blows up the drones that have been destroyed.
+/// Blows up the drones that have been destroyed, which earns the tank a little fuel.
+///
+/// Not for one that it ran into: that is no way to fill up.
 pub fn destroy_dead_drones(
     mut commands: Commands,
     drones: Query<(Entity, &Transform, &Health, Has<blast::Rammed>), With<Drone>>,
-    tanks: Query<Entity, With<Tank>>,
+    mut tanks: Query<(Entity, &mut Fuel), With<Tank>>,
 ) {
     for (entity, transform, health, rammed) in &drones {
         if health.is_dead() {
-            let spared = tanks.iter().next().filter(|_| rammed);
+            let mut spared = None;
+            for (tank, mut fuel) in &mut tanks {
+                if rammed {
+                    spared = Some(tank);
+                } else {
+                    fuel.refill(DRONE_REFILL);
+                }
+            }
             let at = transform.translation.truncate();
             blast::set_off(&mut commands, BlastParams::DRONE, at, spared);
             commands.entity(entity).despawn();

@@ -21,11 +21,12 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 1e: factories that fight back | Done |
 | Step 2: drones that hurt to touch | Done |
 | Step 3: cascading explosions | Done |
-| Steps 4 to 7 below | Not started |
+| Step 4: instruments and fuel | Done |
+| Steps 5 to 7 below | Not started |
 
-There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
+A game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
-Some code comments mention M4 and M5. M4 (HUD, level progression) is now steps 4 and 5. M5 (sound, gamepad) is step 7.
+Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is step 7.
 
 ## Reference: the 1982 game
 
@@ -137,12 +138,13 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Let the chain finish before showing "SECTOR CLEAR" or "UNIT LOST". Being destroyed by the last explosion loses the run.
 - **Tests:** a packed crowd chains; a spread-out one does not; walls block explosions; the same seed gives the same chain.
 
-### 4. Instruments and fuel
-- Add a side panel: score, tanks left, level, armor, fuel, direction of the remaining factories, hull and turret headings, and position in the maze.
-- Driving burns fuel in proportion to speed. Destroying a factory refills a good part of it, and each drone a little. This rewards attacking over hiding.
+### 4. Instruments and fuel (done)
+- Add a side panel: level, armor, fuel, direction of the remaining factories, hull and turret headings, and position in the maze. Score and tanks left join it in step 5, when there are such things.
+- Driving burns fuel in proportion to speed: four minutes at top speed. Destroying a factory refills 30% of it, and each drone 1%, but not one that the tank ran into. This rewards attacking over hiding.
 - Flash the tank and drones when they are hit.
 
 ### 5. A full campaign
+- Show the score and tanks left on the panel.
 - Four tanks per game. Losing one respawns the player in the same maze, with factory damage kept.
 - With spare tanks to lose, consider making any bump fatal, as in the original.
 - Six factories per maze (four now). Clearing them starts the next level, and mazes grow with the level.
@@ -174,5 +176,5 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 
 Each has a default to use until someone decides otherwise.
 
-- **What happens when fuel runs out?** Default: lose a tank, as in the original.
+- **What happens when fuel runs out?** Default: lose a tank, as in the original. (Built this way.)
 - **How dangerous is a factory's explosion?** Default: up close it badly damages a healthy tank but doesn't destroy it. (Built this way; drones caught in it can still finish the tank off.)

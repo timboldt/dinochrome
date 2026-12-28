@@ -13,9 +13,11 @@ pub mod blast;
 pub mod camera;
 pub mod drone;
 pub mod factory;
+pub mod flash;
 pub mod maze;
 pub mod menu;
 pub mod palette;
+pub mod panel;
 pub mod player;
 pub mod pointer;
 pub mod state;
@@ -127,6 +129,7 @@ impl Plugin for SimPlugin {
                     drone::steer_drones,
                     drone::aim_drones,
                     player::move_hulls,
+                    player::burn_fuel,
                     drone::ram_tank,
                     turret::slew_turrets,
                     weapon::move_shells,
@@ -169,10 +172,14 @@ impl Plugin for PresentationPlugin {
                     // both have to be ordered against it explicitly — a
                     // different plugin, but the same schedule.
                     maze::render_walls.after(maze::generate),
+                    panel::spawn_panel.after(maze::generate),
                     camera::snap_to_tank.after(player::spawn_tank),
                 ),
             )
-            .add_systems(OnEnter(AppState::MainMenu), despawn_all::<maze::MazeWall>)
+            .add_systems(
+                OnEnter(AppState::MainMenu),
+                (despawn_all::<maze::MazeWall>, despawn_all::<panel::PanelUi>),
+            )
             .add_systems(OnEnter(AppState::Paused), menu::spawn_pause_overlay)
             .add_systems(OnExit(AppState::Paused), despawn_all::<menu::PauseUi>)
             .add_systems(
@@ -196,6 +203,12 @@ impl Plugin for PresentationPlugin {
                     (factory::attach_factory_sprites, factory::draw_armor).chain(),
                     player::sync_hull_art,
                     turret::sync_barrels,
+                    (flash::end_flashes, flash::start_flashes).chain(),
+                    (
+                        panel::draw_gauges,
+                        panel::draw_compass,
+                        panel::draw_position,
+                    ),
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.
                     camera::follow_tank

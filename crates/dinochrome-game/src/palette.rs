@@ -14,6 +14,18 @@ pub const PHOSPHOR_DIM: Color = Color::srgb(0.20, 0.55, 0.28);
 /// Wash drawn over the play field while paused.
 pub const SCRIM: Color = Color::srgba(0.03, 0.04, 0.03, 0.78);
 
+/// Behind the instruments.
+pub const PANEL: Color = Color::srgb(0.05, 0.08, 0.06);
+
+/// The empty part of a gauge, and a lamp that is off.
+pub const GAUGE_BACK: Color = Color::srgb(0.08, 0.17, 0.10);
+
+/// A lamp that is on. Red like a factory, and duller than the amber of the nearest.
+pub const LAMP: Color = Color::srgb(0.70, 0.24, 0.18);
+
+/// Something that has just been hit.
+pub const FLASH: Color = Color::WHITE;
+
 /// Maze walls. Darker than [`PHOSPHOR_DIM`] on purpose: walls cover something
 /// like half the screen, and at text brightness that is all you would see.
 pub const WALL: Color = Color::srgb(0.09, 0.24, 0.13);
