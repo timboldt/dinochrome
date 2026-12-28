@@ -18,17 +18,20 @@
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::asset::AssetPlugin;
+use bevy::camera::RenderTargetInfo;
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
+use bevy::window::PrimaryWindow;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::player::{Heading, HullArt, Tank};
+use dinochrome_game::pointer::Pointer;
 use dinochrome_game::turret::{Barrel, Turret};
 use dinochrome_game::weapon::Shell;
 use dinochrome_game::{AppState, DinochromePlugin};
@@ -275,6 +278,76 @@ fn the_tank_gets_one_barrel_and_it_points_where_the_turret_does() {
         (showing - FRAC_PI_2).abs() < 1e-4,
         "the barrel is showing {showing}, not the {FRAC_PI_2} the turret is at"
     );
+}
+
+/// Moves the mouse to a place in the window, measured from its top left.
+fn move_mouse(app: &mut App, to: Vec2) {
+    let mut windows = app
+        .world_mut()
+        .query_filtered::<&mut Window, With<PrimaryWindow>>();
+    windows
+        .single_mut(app.world_mut())
+        .expect("one window")
+        .set_cursor_position(Some(to));
+}
+
+#[test]
+fn the_mouse_points_into_the_world_and_only_takes_over_when_moved() {
+    let mut app = app();
+    let size = Vec2::new(1280.0, 720.0);
+    app.world_mut().spawn((
+        Window {
+            resolution: (1280, 720).into(),
+            ..default()
+        },
+        PrimaryWindow,
+    ));
+    // What the renderer would have worked out about the camera.
+    let mut cameras = app.world_mut().query::<&mut Camera>();
+    let mut camera = cameras.single_mut(app.world_mut()).expect("one camera");
+    camera.computed.target_info = Some(RenderTargetInfo {
+        physical_size: size.as_uvec2(),
+        scale_factor: 1.0,
+    });
+    camera.computed.clip_from_view = Mat4::orthographic_rh(
+        -size.x / 2.0,
+        size.x / 2.0,
+        -size.y / 2.0,
+        size.y / 2.0,
+        1000.0,
+        -1000.0,
+    );
+    move_mouse(&mut app, size / 2.0);
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 60);
+    assert!(
+        !app.world().resource::<Pointer>().in_use(),
+        "a mouse lying still has not asked for the turret"
+    );
+
+    // Up and to the right of the middle of the screen is that much up and to the
+    // right of the camera, with the window's downward Y turned over.
+    move_mouse(&mut app, size / 2.0 + Vec2::new(200.0, -100.0));
+    step(&mut app, 1);
+    let mut views = app.world_mut().query_filtered::<&Transform, With<Camera>>();
+    let camera = views.single(app.world()).expect("one camera").translation;
+    let target = app
+        .world()
+        .resource::<Pointer>()
+        .target()
+        .expect("a target");
+    let expected = camera.truncate() + Vec2::new(200.0, 100.0);
+    assert!(target.distance(expected) < 1.0, "{target} not {expected}");
+
+    // An arrow key takes over, and a nudge of the desk does not take it back.
+    tap(&mut app, KeyCode::ArrowLeft);
+    step(&mut app, 2);
+    move_mouse(&mut app, size / 2.0 + Vec2::new(202.0, -100.0));
+    step(&mut app, 2);
+    assert!(!app.world().resource::<Pointer>().in_use());
+    move_mouse(&mut app, size / 2.0 + Vec2::new(230.0, -100.0));
+    step(&mut app, 2);
+    assert!(app.world().resource::<Pointer>().in_use());
 }
 
 #[test]

@@ -17,7 +17,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 1: factories you dig into | Done |
 | Step 1b: mazes without stray posts | Done |
 | Step 1c: a tank with a front, finer turret control | Done |
-| Steps 1d to 7 below | Not started |
+| Step 1d: mouse aiming | Done |
+| Steps 1e to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -100,9 +101,9 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Drones keep their current aiming.
 - **Tests:** reversing doesn't spin the hull; the arrows turn the right way; a tap moves the turret under 2°; the turret keeps its bearing when the hull turns.
 
-### 1d. Mouse aiming (experiment)
-- The turret tracks the pointer at its normal turning speed, and clicking fires. Pressing an arrow key returns to keyboard aiming.
-- Drop it if it isn't fun. If it works, touch controls can build on it later.
+### 1d. Mouse aiming (done)
+- The turret tracks the pointer at its normal turning speed, and clicking fires. Pressing an arrow key returns to keyboard aiming, and moving or clicking the mouse takes over again.
+- Touch controls can build on it later.
 - **Tests:** the turret keeps tracking the pointer while the tank and camera move; keyboard and mouse never fight over it.
 
 ### 1e. Factories that fight back

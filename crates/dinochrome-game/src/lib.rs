@@ -16,6 +16,7 @@ pub mod maze;
 pub mod menu;
 pub mod palette;
 pub mod player;
+pub mod pointer;
 pub mod state;
 pub mod turret;
 pub mod weapon;
@@ -35,6 +36,7 @@ impl Plugin for SimPlugin {
             .init_state::<AppState>()
             .init_resource::<maze::MazeConfig>()
             .init_resource::<state::EndScreenOpened>()
+            .init_resource::<pointer::Pointer>()
             // The maze, the tank and the factories outlive the pause state, so
             // their lifetime is tied to leaving and re-entering the menu rather
             // than to `Playing`. M4 hands this over to level progression.
@@ -134,7 +136,14 @@ pub struct PresentationPlugin;
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(palette::VOID))
-            .add_systems(Startup, camera::spawn)
+            .add_systems(Startup, (camera::spawn, pointer::show_crosshair))
+            .add_systems(
+                RunFixedMainLoop,
+                pointer::track_pointer
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                    .before(turret::sample_aim_input)
+                    .run_if(in_state(AppState::Playing)),
+            )
             .add_systems(OnEnter(AppState::MainMenu), menu::spawn_main_menu)
             .add_systems(
                 OnExit(AppState::MainMenu),

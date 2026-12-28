@@ -14,6 +14,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
+use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
@@ -27,6 +28,7 @@ use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::player::{DriveCommand, Heading, Tank, Velocity};
+use dinochrome_game::pointer::Pointer;
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon::{Faction, Health, SHELL_RADIUS, Shell};
@@ -602,6 +604,84 @@ fn tapping_an_arrow_key_only_nudges_the_turret() {
         nudged > 0.0 && nudged < 2.0,
         "a tap moved it {nudged} degrees"
     );
+}
+
+#[test]
+fn the_turret_stays_on_what_the_mouse_points_at_while_the_tank_drives() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    aim_turret(&mut app, 0.0);
+    let target = center + Vec2::new(-150.0, 200.0);
+    app.world_mut()
+        .resource_mut::<Pointer>()
+        .point_at(Some(target));
+
+    // It swings there at the turret's own rate rather than snapping.
+    step(&mut app, 1);
+    assert!(turret_angle(&mut app).abs() < 0.1);
+    step(&mut app, 60);
+    press(&mut app, KeyCode::KeyD);
+    for _ in 0..90 {
+        step(&mut app, 1);
+        let wanted = (target - tank_position(&mut app)).to_angle();
+        let off = (turret_angle(&mut app) - wanted).abs();
+        assert!(off < 0.05, "off target by {off}");
+    }
+}
+
+#[test]
+fn an_arrow_key_takes_the_turret_from_the_mouse_and_keeps_it() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    aim_turret(&mut app, 0.0);
+    app.world_mut()
+        .resource_mut::<Pointer>()
+        .point_at(Some(center + Vec2::NEG_X * 300.0));
+    step(&mut app, 60);
+    let mouse_had_it = turret_angle(&mut app);
+
+    press(&mut app, KeyCode::ArrowRight);
+    step(&mut app, 20);
+    release(&mut app, KeyCode::ArrowRight);
+    step(&mut app, 1);
+    let keys_left_it = turret_angle(&mut app);
+    assert_ne!(keys_left_it, mouse_had_it);
+    step(&mut app, 60);
+    assert_eq!(
+        turret_angle(&mut app),
+        keys_left_it,
+        "the mouse took it back"
+    );
+}
+
+#[test]
+fn pointing_at_the_tank_itself_leaves_the_turret_alone() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let at = tank_position(&mut app);
+    aim_turret(&mut app, 1.0);
+    app.world_mut()
+        .resource_mut::<Pointer>()
+        .point_at(Some(at + Vec2::NEG_X * 3.0));
+    step(&mut app, 30);
+    assert_eq!(turret_angle(&mut app), 1.0);
+}
+
+#[test]
+fn holding_the_left_mouse_button_fires() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    app.world_mut().write_message(MouseButtonInput {
+        button: MouseButton::Left,
+        state: ButtonState::Pressed,
+        window: Entity::PLACEHOLDER,
+    });
+    step(&mut app, 3);
+    assert_eq!(player_shells(&mut app), 1);
 }
 
 /// Which way the tank's front is facing.
