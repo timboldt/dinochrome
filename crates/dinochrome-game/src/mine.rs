@@ -118,10 +118,17 @@ pub fn blow_up_mines(
 
 /// The light in the middle of a mine.
 #[derive(Component)]
-pub struct Light;
+pub struct Light {
+    /// How far ahead of the clock it blinks, in seconds.
+    ahead: f32,
+}
 
 /// Seconds from one blink of a mine's light to the next.
-const BLINK: f32 = 1.8;
+const BLINK: f32 = 4.0;
+
+/// How much further ahead each mine blinks than the last, as a share of [`BLINK`]. The
+/// golden ratio keeps any number of them spread out.
+const STAGGER: f32 = 0.618;
 
 /// How long each blink lasts, in seconds.
 const LIT: f32 = 0.2;
@@ -130,8 +137,11 @@ const LIT: f32 = 0.2;
 pub fn attach_mine_sprites(
     mut commands: Commands,
     mines: Query<Entity, (With<Mine>, Without<Sprite>)>,
+    mut ahead: Local<f32>,
 ) {
     for entity in &mines {
+        *ahead = (*ahead + STAGGER * BLINK) % BLINK;
+        let ahead = *ahead;
         let side = mine::RADIUS * 2.0;
         commands
             .entity(entity)
@@ -142,7 +152,7 @@ pub fn attach_mine_sprites(
                     Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_4)),
                 ));
                 mine.spawn((
-                    Light,
+                    Light { ahead },
                     Sprite::from_color(palette::MINE_LIGHT, Vec2::splat(4.0)),
                     Transform::from_xyz(0.0, 0.0, 0.1),
                 ));
@@ -150,12 +160,12 @@ pub fn attach_mine_sprites(
     }
 }
 
-/// Blinks the lights, all together. In between, a mine is only a dark shape on the
+/// Blinks the lights, each in its own time. In between, a mine is only a dark shape on the
 /// floor.
-pub fn blink_mines(time: Res<Time>, mut lights: Query<&mut Visibility, With<Light>>) {
-    let on = time.elapsed_secs_wrapped() % BLINK < LIT;
-    for mut light in &mut lights {
-        light.set_if_neq(if on {
+pub fn blink_mines(time: Res<Time>, mut lights: Query<(&Light, &mut Visibility)>) {
+    for (light, mut shown) in &mut lights {
+        let on = (time.elapsed_secs_wrapped() + light.ahead) % BLINK < LIT;
+        shown.set_if_neq(if on {
             Visibility::Inherited
         } else {
             Visibility::Hidden

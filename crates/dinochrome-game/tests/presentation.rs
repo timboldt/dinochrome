@@ -358,31 +358,37 @@ fn the_mouse_points_into_the_world_and_only_takes_over_when_moved() {
 }
 
 #[test]
-fn a_mine_is_drawn_with_a_light_that_blinks() {
+fn mines_blink_now_and_then_and_not_together() {
     let mut app = app();
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
     let at = Vec2::splat(-500.0);
-    let mine = mine::spawn(&mut app.world_mut().commands(), at);
+    let mines: Vec<Entity> = (0..4)
+        .map(|_| mine::spawn(&mut app.world_mut().commands(), at))
+        .collect();
     app.world_mut().flush();
-    let mut seen = Vec::new();
-    for _ in 0..130 {
+    step(&mut app, 2);
+    assert!(
+        mines
+            .iter()
+            .all(|mine| app.world().get::<Sprite>(*mine).is_some())
+    );
+    let mut blinked = [false; 4];
+    // A little over one round.
+    for _ in 0..250 {
         step(&mut app, 1);
-        let mut lights = app
-            .world_mut()
-            .query_filtered::<&Visibility, With<mine::Light>>();
-        if let Ok(light) = lights.single(app.world())
-            && !seen.contains(light)
-        {
-            seen.push(*light);
+        let mut lights = app.world_mut().query::<(&mine::Light, &Visibility)>();
+        let lit: Vec<bool> = lights
+            .iter(app.world())
+            .map(|(_, shown)| *shown != Visibility::Hidden)
+            .collect();
+        assert_eq!(lit.len(), 4);
+        assert!(lit.iter().filter(|lit| **lit).count() <= 1, "together");
+        for (blinked, lit) in blinked.iter_mut().zip(lit) {
+            *blinked |= lit;
         }
     }
-    assert!(app.world().get::<Sprite>(mine).is_some());
-    assert!(seen.contains(&Visibility::Hidden), "always on: {seen:?}");
-    assert!(
-        seen.contains(&Visibility::Inherited),
-        "always off: {seen:?}"
-    );
+    assert_eq!(blinked, [true; 4]);
 }
 
 #[test]
