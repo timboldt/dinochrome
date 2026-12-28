@@ -1349,8 +1349,8 @@ fn a_drone_shoots_the_tank_and_takes_health_off_it() {
     let drone = place_drone(&mut app, DroneKind::Torpedo, center + Vec2::new(220.0, 0.0));
 
     // Both held still, so the only thing that has to happen is the drone slewing
-    // onto the bearing and firing. Half a turn of traverse is a second, the
-    // cooldown another 1.4, and the flight is a handful of ticks.
+    // onto the bearing and firing. Half a turn of traverse is a second, and the
+    // flight about another.
     for _ in 0..240 {
         place_tank(&mut app, center);
         place_at(&mut app, drone, center + Vec2::new(220.0, 0.0));
@@ -1394,6 +1394,25 @@ fn a_shell_passes_straight_through_its_own_side() {
         bystander_health,
         "and should not have touched the drone standing in the way"
     );
+}
+
+#[test]
+fn a_drone_takes_a_moment_to_open_fire() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    // To the left, so that its gun is already pointing the right way.
+    let spot = center - Vec2::X * 200.0;
+    let drone = place_drone(&mut app, DroneKind::Torpedo, spot);
+    let mut waited = 0;
+    while count::<Shell>(&mut app) == 0 {
+        assert!(waited < 60, "it never fired");
+        place_tank(&mut app, center);
+        place_at(&mut app, drone, spot);
+        step(&mut app, 1);
+        waited += 1;
+    }
+    assert!(waited >= 30, "it fired after {waited} ticks");
 }
 
 #[test]

@@ -88,16 +88,16 @@ impl DroneKind {
                     brake: 480.0,
                 },
                 weapon: Some(WeaponParams {
-                    shell_speed: 520.0,
-                    cooldown: 1.4,
-                    range: 448.0,
+                    shell_speed: 240.0,
+                    cooldown: 3.0,
+                    range: 320.0,
                     damage: 10,
                 }),
                 ram: 50,
                 health: 20,
                 // Exactly its shell's range: it never takes a shot that gives out
                 // in mid-air, and never declines one it could have landed.
-                sight: 448.0,
+                sight: 320.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
             },
@@ -108,8 +108,8 @@ impl DroneKind {
                     brake: 560.0,
                 },
                 weapon: Some(WeaponParams {
-                    shell_speed: 440.0,
-                    cooldown: 1.8,
+                    shell_speed: 260.0,
+                    cooldown: 2.6,
                     range: 320.0,
                     damage: 10,
                 }),
@@ -126,14 +126,14 @@ impl DroneKind {
                     brake: 640.0,
                 },
                 weapon: Some(WeaponParams {
-                    shell_speed: 520.0,
-                    cooldown: 1.2,
-                    range: 384.0,
+                    shell_speed: 300.0,
+                    cooldown: 2.0,
+                    range: 320.0,
                     damage: 12,
                 }),
                 ram: 50,
                 health: 40,
-                sight: 384.0,
+                sight: 320.0,
                 // Twice a second. Fast enough that dodging round one cell does not
                 // shake it; slow enough that a dozen of them are a rounding error
                 // in the frame budget. Callers stagger the phase — see
@@ -144,6 +144,12 @@ impl DroneKind {
         }
     }
 }
+
+/// How long a drone must have the player in sight before it opens fire, in seconds.
+///
+/// Without it, coming round a corner into a drone's view would be punished before
+/// there was anything the player could do about it.
+pub const REACTION_TIME: f32 = 0.6;
 
 /// How a drone decides which cell to head for next.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -376,6 +382,27 @@ mod tests {
                     weapon.range
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_shell_from_the_far_end_of_its_range_can_be_dodged() {
+        // Time enough for the tank to get well clear of where it was aimed.
+        const CLEAR: f32 = 60.0;
+        for kind in DroneKind::ALL {
+            if let Some(weapon) = kind.params().weapon {
+                let flight = weapon.range / weapon.shell_speed;
+                let covered = flight * HullParams::TANK.max_speed;
+                assert!(covered > 2.0 * CLEAR, "{kind:?} gives {covered} pixels");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_shoots_from_off_the_screen() {
+        // Half the height of the window the game opens.
+        for kind in DroneKind::ALL {
+            assert!(kind.params().sight < 360.0, "{kind:?}");
         }
     }
 
