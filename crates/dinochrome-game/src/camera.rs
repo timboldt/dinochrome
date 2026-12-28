@@ -19,10 +19,10 @@ const FOLLOW_RATE: f32 = 12.0;
 
 /// The camera's transform, plus the framing information on the camera itself.
 ///
-/// Aliased because it appears in three signatures. The `Without<Tank>` is what
+/// Aliased because it appears in several signatures. The `Without<Tank>` is what
 /// proves to Bevy that this `&mut Transform` and the tank's `&Transform` can
 /// never be the same entity; without it, the two queries conflict.
-type CameraView<'w, 's> =
+pub type CameraView<'w, 's> =
     Query<'w, 's, (&'static mut Transform, &'static Camera), (With<Camera2d>, Without<Tank>)>;
 
 /// Creates the one camera.

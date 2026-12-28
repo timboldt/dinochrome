@@ -71,7 +71,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
                 palette::PHOSPHOR
             ),
             line(
-                "WASD to drive · LEFT/RIGHT to aim · SPACE to fire · ESC to pause",
+                "WASD to drive · MOUSE or LEFT/RIGHT to aim · CLICK or SPACE to fire · ESC to pause",
                 palette::PHOSPHOR_DIM,
             ),
         ],

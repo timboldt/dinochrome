@@ -15,6 +15,7 @@ use dinochrome_core::{FIXED_DT, turret};
 
 use crate::palette;
 use crate::player::Tank;
+use crate::pointer::Pointer;
 
 /// Which way a turret points, in radians counter-clockwise from +X.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -57,6 +58,9 @@ pub const MUZZLE_OFFSET: f32 = 28.0;
 /// reaches to.
 const BARREL_WIDTH: f32 = 6.0;
 
+/// How near the tank's centre the mouse stops meaning a direction, in pixels.
+const POINTER_DEAD_ZONE: f32 = 16.0;
+
 /// Draw order for the barrel, relative to the hull it is a child of.
 const Z_BARREL: f32 = 0.1;
 
@@ -81,25 +85,39 @@ pub fn barrel_for(length: f32) -> impl Bundle {
     )
 }
 
-/// Samples the left and right arrow keys into the tank's turn command.
+/// Samples the arrow keys and the mouse into the tank's turret commands.
+///
+/// Left and right turn the turret by hand, and take it from the mouse if the mouse
+/// had it. Otherwise it follows the [`Pointer`].
 pub fn sample_aim_input(
     keys: Res<ButtonInput<KeyCode>>,
-    mut turrets: Query<&mut TurnCommand, With<Tank>>,
+    mut pointer: ResMut<Pointer>,
+    mut turrets: Query<(&Transform, &mut AimCommand, &mut TurnCommand), With<Tank>>,
 ) {
-    let mut turn = 0.0;
-    if keys.pressed(KeyCode::ArrowLeft) {
-        turn += 1.0;
+    let left = keys.pressed(KeyCode::ArrowLeft);
+    let right = keys.pressed(KeyCode::ArrowRight);
+    if pointer.in_use() && (left || right) {
+        pointer.release();
     }
-    if keys.pressed(KeyCode::ArrowRight) {
-        turn -= 1.0;
-    }
-    for mut command in &mut turrets {
-        command.turn = turn;
+    for (transform, mut aim, mut command) in &mut turrets {
+        command.turn = f32::from(left) - f32::from(right);
+        aim.0 = pointer
+            .target()
+            .map(|target| target - transform.translation.truncate())
+            // On top of the tank there is no telling which way is meant, and a
+            // pixel either way would spin the turret round.
+            .filter(|bearing| bearing.length() > POINTER_DEAD_ZONE)
+            .unwrap_or(Vec2::ZERO);
     }
 }
 
 /// Clears every aim command, so a turret cannot keep slewing on stale input.
-pub fn clear_aim_input(mut aims: Query<&mut AimCommand>, mut turns: Query<&mut TurnCommand>) {
+pub fn clear_aim_input(
+    mut pointer: ResMut<Pointer>,
+    mut aims: Query<&mut AimCommand>,
+    mut turns: Query<&mut TurnCommand>,
+) {
+    pointer.release();
     for mut command in &mut aims {
         command.0 = Vec2::ZERO;
     }

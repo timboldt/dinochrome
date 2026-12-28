@@ -6,7 +6,7 @@ A top-down 2D tank game in Rust and [Bevy](https://bevy.org). You command a lone
 hover tank in a large procedurally generated maze, hunting down the drone
 factories hidden in it.
 
-**Status: step 1c of the plan (a tank with a front).** A procedurally generated maze, a tank that drives around
+**Status: step 1d of the plan (mouse aiming, an experiment).** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
 gun. Scattered through the maze are factories that build drones. Shoot a hole through a factory's armor and hit the core to
 destroy it. Destroy every factory and the sector is clear; lose all
@@ -37,14 +37,18 @@ original where the 1982 version was working around hardware limits.
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` | Drive the hull |
-| `Left` `Right` | Turn the turret (tap to nudge, hold to swing) |
-| `Space` | Fire (hold; the gun's cooldown is the rate limit) |
+| Mouse | Aim the turret |
+| `Left` `Right` | Turn the turret instead (tap to nudge, hold to swing) |
+| Left click / `Space` | Fire (hold; the gun's cooldown is the rate limit) |
 | `Enter` / `Space` | Start (from the menu), or leave an end screen |
 | `Esc` | Pause / resume |
 | `Q` | Abandon the run (while paused) |
 
 The hull swings round to face the way it is driving, and backs up rather than
 spinning when it reverses. The turret keeps its own bearing while the hull turns.
+
+The mouse and the arrow keys take turns with the turret: an arrow key takes it over,
+and moving or clicking the mouse takes it back.
 
 ## Building
 

@@ -100,15 +100,16 @@ const SHELL_SIZE: Vec2 = Vec2::splat(SHELL_RADIUS * 2.0);
 /// Draw order for shells: over everything, so a shot is never lost behind a tank.
 const Z_SHELL: f32 = 1.0;
 
-/// Samples the keyboard into each weapon's trigger.
+/// Samples the space bar and the left mouse button into the tank's trigger.
 ///
 /// Held rather than tapped: the cooldown is the rate limit, so there is nothing to
-/// gain from mashing the key and no reason to make the player do it.
+/// gain from mashing it and no reason to make the player do it.
 pub fn sample_fire_input(
     keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
     mut shooters: Query<&mut FireCommand, With<player::Tank>>,
 ) {
-    let firing = keys.pressed(KeyCode::Space);
+    let firing = keys.pressed(KeyCode::Space) || buttons.pressed(MouseButton::Left);
     for mut command in &mut shooters {
         command.0 = firing;
     }
