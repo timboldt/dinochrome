@@ -145,7 +145,7 @@ impl DroneKind {
             },
             Self::Lancer => DroneParams {
                 hull: HullParams {
-                    max_speed: 170.0,
+                    max_speed: 150.0,
                     accel: 700.0,
                     brake: 700.0,
                 },

@@ -32,7 +32,11 @@ pub struct Blast {
 
 /// A destroyed factory, still going up.
 #[derive(Component, Debug, Default)]
-pub struct Inferno(blast::Inferno);
+pub struct Inferno {
+    burn: blast::Inferno,
+    /// What it leaves alone, if anything.
+    spared: Option<Entity>,
+}
 
 /// Marks a drone that was destroyed by running into the tank.
 ///
@@ -53,12 +57,13 @@ pub fn set_off(commands: &mut Commands, params: BlastParams, at: Vec2, spared: O
         },
         Transform::from_xyz(at.x, at.y, Z_BLAST),
     ));
-}
-
-/// Sets off a destroyed factory: one great explosion, and a string of small ones.
-pub fn set_off_factory(commands: &mut Commands, at: Vec2) {
-    set_off(commands, BlastParams::CORE, at, None);
-    commands.spawn((Inferno::default(), Transform::from_xyz(at.x, at.y, 0.0)));
+    if params.secondary {
+        let burn = blast::Inferno::default();
+        commands.spawn((
+            Inferno { burn, spared },
+            Transform::from_xyz(at.x, at.y, 0.0),
+        ));
+    }
 }
 
 /// The tank and the drones, as things to be caught in an explosion.
@@ -162,15 +167,15 @@ pub fn feed_infernos(
     mut infernos: Query<(Entity, &Transform, &mut Inferno)>,
 ) {
     for (entity, transform, mut inferno) in &mut infernos {
-        if inferno.0.tick(FIXED_DT) {
+        if inferno.burn.tick(FIXED_DT) {
             let bearing = Vec2::from_angle(rng.range(0.0, TAU));
             let offset = bearing * rng.range(0.0, blast::DEBRIS_SCATTER);
             let from = transform.translation.truncate();
             // Swept, so that it cannot come up on the far side of a wall.
             let at = collision::sweep(&maze.grid, from, SPARK_SIZE, offset).position;
-            set_off(&mut commands, BlastParams::DEBRIS, at, None);
+            set_off(&mut commands, BlastParams::DEBRIS, at, inferno.spared);
         }
-        if inferno.0.is_over() {
+        if inferno.burn.is_over() {
             commands.entity(entity).despawn();
         }
     }

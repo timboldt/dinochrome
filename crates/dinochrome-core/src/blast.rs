@@ -26,6 +26,8 @@ pub struct BlastParams {
     pub reach: f32,
     /// Damage it does to the tank.
     pub damage: i32,
+    /// Whether it goes on setting off smaller explosions around itself: an [`Inferno`].
+    pub secondary: bool,
     /// Damage it does to a drone, which is more than all but the toughest can take.
     pub force: i32,
 }
@@ -35,6 +37,7 @@ impl BlastParams {
     pub const DRONE: Self = Self {
         reach: 56.0,
         damage: 20,
+        secondary: false,
         force: 60,
     };
 
@@ -42,6 +45,7 @@ impl BlastParams {
     pub const SWARMER: Self = Self {
         reach: 44.0,
         damage: 8,
+        secondary: false,
         force: 60,
     };
 
@@ -49,13 +53,16 @@ impl BlastParams {
     pub const BULWARK: Self = Self {
         reach: 76.0,
         damage: 30,
+        secondary: false,
         force: 60,
     };
 
-    /// A powderkeg going up: nearly as bad as a factory.
+    /// A powderkeg going up. It spreads even wider than a factory, but hurts a little
+    /// less.
     pub const POWDERKEG: Self = Self {
-        reach: 100.0,
+        reach: 130.0,
         damage: 40,
+        secondary: true,
         force: 200,
     };
 
@@ -63,6 +70,7 @@ impl BlastParams {
     pub const TANK: Self = Self {
         reach: 72.0,
         damage: 0,
+        secondary: false,
         force: 60,
     };
 
@@ -70,6 +78,7 @@ impl BlastParams {
     pub const CORE: Self = Self {
         reach: 120.0,
         damage: 50,
+        secondary: true,
         force: 200,
     };
 
@@ -80,6 +89,7 @@ impl BlastParams {
     pub const DEBRIS: Self = Self {
         reach: 48.0,
         damage: 3,
+        secondary: false,
         force: 60,
     };
 }
@@ -131,16 +141,16 @@ impl Blast {
     }
 }
 
-/// How long a destroyed factory goes on exploding, in seconds.
+/// How long a factory or a powderkeg goes on exploding, in seconds.
 const INFERNO_TIME: f32 = 1.5;
 
 /// Seconds between the explosions that follow the first.
 const DEBRIS_INTERVAL: f32 = 0.125;
 
-/// How far from the middle of a factory those can be, in pixels.
+/// How far from the first those can be, in pixels.
 pub const DEBRIS_SCATTER: f32 = 90.0;
 
-/// The string of smaller explosions a destroyed factory sets off around itself.
+/// The string of smaller explosions a factory or a powderkeg sets off around itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Inferno {
     age: f32,

@@ -21,6 +21,7 @@
 
 use bevy::prelude::*;
 use dinochrome_core::armor::{self, Armor, Regrowth};
+use dinochrome_core::blast::BlastParams;
 use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::{self, Production};
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
@@ -240,7 +241,7 @@ pub fn destroy_dead_factories(
             let at = transform.translation.truncate();
             let cell = nav.cell_at(at);
             nav.set(cell, Cell::Open);
-            blast::set_off_factory(&mut commands, at);
+            blast::set_off(&mut commands, BlastParams::CORE, at, None);
             commands.entity(entity).despawn();
         } else {
             standing += 1;

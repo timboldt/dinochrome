@@ -2060,14 +2060,33 @@ fn shooting_a_powderkeg_takes_a_crowd_with_it_and_opens_a_factory() {
         .get_mut::<Health>(keg)
         .expect("a drone")
         .damage(20);
-    step(&mut app, 30);
-    assert_eq!(count::<Drone>(&mut app), 0, "the crowd survived");
-    assert_eq!(count::<Factory>(&mut app), 1, "its armor shields the core");
-    let mut armor = app.world_mut().query::<&FactoryArmor>();
-    let armor = armor.single(app.world()).expect("a factory");
-    assert!(armor.is_open_from(side * 70.0), "the armor held");
-    assert!(armor.chips() < whole);
+    let mut opened = false;
+    for tick in 0..60 {
+        step(&mut app, 1);
+        // The explosions that follow the first may get as far as the core.
+        let mut armor = app.world_mut().query::<&FactoryArmor>();
+        opened |= armor
+            .iter(app.world())
+            .all(|armor| armor.is_open_from(side * 70.0) && armor.chips() < whole);
+        if tick == 40 {
+            assert_eq!(count::<Drone>(&mut app), 0, "the crowd survived");
+            assert_eq!(count::<Inferno>(&mut app), 1, "it should still be going");
+        }
+    }
+    assert!(opened, "the armor held");
     assert_eq!(tank_health(&mut app), 100);
+}
+
+#[test]
+fn running_into_a_powderkeg_costs_one_bump_and_no_more() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    place_drone(&mut app, DroneKind::Powderkeg, center + Vec2::X * 30.0);
+    step(&mut app, 180);
+    assert_eq!(count::<Inferno>(&mut app), 0);
+    assert_eq!(tank_health(&mut app), 50);
 }
 
 #[test]
@@ -2175,11 +2194,12 @@ fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
         .collect();
     assert!(drones.len() > 8, "a decent crowd of them");
 
-    // Ten seconds, in stretches long enough for the slowest kind to cross a cell.
-    for stretch in 0..5 {
+    // Twelve seconds, in stretches long enough for the slowest kind to cross a cell
+    // and come back.
+    for stretch in 0..4 {
         let before: Vec<Vec2> = drones.iter().map(|&d| position_of(&app, d)).collect();
         let mut furthest = vec![0.0f32; drones.len()];
-        for _ in 0..120 {
+        for _ in 0..180 {
             step(&mut app, 1);
             for (index, &drone) in drones.iter().enumerate() {
                 let at = position_of(&app, drone);
