@@ -1,0 +1,146 @@
+//! A factory's production line: how often it builds, and how it takes being shot.
+//!
+//! Shooting at a factory frightens it. Each hit on its armor doubles how fast it
+//! builds, up to a limit, and it calms down in stages once it is left alone. An
+//! attack that is not finished therefore leaves things worse than before it.
+
+/// Seconds between drones for a factory nobody is bothering.
+pub const INTERVAL: f32 = 3.5;
+
+/// How many times over a factory can double its rate.
+const MAX_ALARM: u32 = 2;
+
+/// Seconds without a hit before a factory calms down by one stage.
+const CALM_AFTER: f32 = 4.0;
+
+/// One factory's production line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Production {
+    /// Seconds until the next drone is due.
+    countdown: f32,
+    /// How many times the rate is doubled at the moment.
+    alarm: u32,
+    /// Seconds until the alarm drops by one stage.
+    calm: f32,
+}
+
+impl Default for Production {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Production {
+    /// A calm factory with a full interval to go before its first drone.
+    pub fn new() -> Self {
+        Self {
+            countdown: INTERVAL,
+            alarm: 0,
+            calm: 0.0,
+        }
+    }
+
+    /// Seconds between drones at the moment.
+    pub fn interval(&self) -> f32 {
+        INTERVAL / (1 << self.alarm) as f32
+    }
+
+    /// Takes a hit on the armor.
+    ///
+    /// The drone already on the line is hurried along too, so the first hit is felt
+    /// straight away.
+    pub fn hit(&mut self) {
+        if self.alarm < MAX_ALARM {
+            self.alarm += 1;
+            self.countdown *= 0.5;
+        }
+        self.calm = CALM_AFTER;
+    }
+
+    /// Advances by one tick, and returns whether a drone is due.
+    pub fn tick(&mut self, dt: f32) -> bool {
+        if self.alarm > 0 {
+            self.calm -= dt;
+            if self.calm <= 0.0 {
+                self.alarm -= 1;
+                self.calm = CALM_AFTER;
+            }
+        }
+        self.countdown -= dt;
+        self.countdown <= 0.0
+    }
+
+    /// Starts on the next drone.
+    pub fn restart(&mut self) {
+        self.countdown = self.interval();
+    }
+
+    /// Holds a drone that has nowhere to go for `seconds` more.
+    pub fn hold(&mut self, seconds: f32) {
+        self.countdown = seconds;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FIXED_DT;
+
+    /// How many drones come out in `seconds`.
+    fn built_in(line: &mut Production, seconds: f32) -> u32 {
+        let mut built = 0;
+        for _ in 0..(seconds / FIXED_DT).round() as u32 {
+            if line.tick(FIXED_DT) {
+                built += 1;
+                line.restart();
+            }
+        }
+        built
+    }
+
+    #[test]
+    fn a_calm_factory_builds_on_the_interval() {
+        assert_eq!(built_in(&mut Production::new(), INTERVAL * 4.0 + 0.5), 4);
+    }
+
+    #[test]
+    fn hits_shorten_the_interval_down_to_a_floor() {
+        let mut line = Production::new();
+        let mut before = line.interval();
+        for _ in 0..MAX_ALARM {
+            line.hit();
+            assert_eq!(line.interval(), before / 2.0);
+            before = line.interval();
+        }
+        for _ in 0..50 {
+            line.hit();
+        }
+        assert_eq!(line.interval(), before, "past the floor");
+        assert!(line.countdown > 0.0, "hits alone never build a drone");
+    }
+
+    #[test]
+    fn a_factory_left_alone_calms_right_down_and_no_further() {
+        let mut line = Production::new();
+        for _ in 0..MAX_ALARM {
+            line.hit();
+        }
+        built_in(&mut line, CALM_AFTER * 0.9);
+        assert!(line.interval() < INTERVAL / 2.0, "calmed too soon");
+        built_in(&mut line, CALM_AFTER * MAX_ALARM as f32);
+        assert_eq!(line.interval(), INTERVAL);
+        built_in(&mut line, 60.0);
+        assert_eq!(line.interval(), INTERVAL);
+    }
+
+    #[test]
+    fn a_hit_keeps_a_frightened_factory_frightened() {
+        let mut line = Production::new();
+        line.hit();
+        for _ in 0..10 {
+            built_in(&mut line, CALM_AFTER * 0.8);
+            line.hit();
+        }
+        assert_eq!(line.interval(), INTERVAL / (1 << MAX_ALARM) as f32);
+    }
+}

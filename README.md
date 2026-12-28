@@ -6,7 +6,7 @@ A top-down 2D tank game in Rust and [Bevy](https://bevy.org). You command a lone
 hover tank in a large procedurally generated maze, hunting down the drone
 factories hidden in it.
 
-**Status: step 1d of the plan (mouse aiming, an experiment).** A procedurally generated maze, a tank that drives around
+**Status: step 1e of the plan (factories that fight back).** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
 gun. Scattered through the maze are factories that build drones. Shoot a hole through a factory's armor and hit the core to
 destroy it. Destroy every factory and the sector is clear; lose all
@@ -137,6 +137,10 @@ A factory has no hit points. It is a square of small armor chips around a hollow
 chamber with a core in the middle. Each shell takes a bite out of the armor where it
 lands, later shells can fly through the hole, and the first one to reach the core
 destroys the factory. Shooting straight takes four shells.
+
+Leave the job unfinished and the armor grows back from the inside out. A hit also
+frightens the factory into building drones faster, until it has been left alone for a
+while.
 
 ## Licence
 

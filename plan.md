@@ -18,7 +18,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 1b: mazes without stray posts | Done |
 | Step 1c: a tank with a front, finer turret control | Done |
 | Step 1d: mouse aiming | Done |
-| Steps 1e to 7 below | Not started |
+| Step 1e: factories that fight back | Done |
+| Steps 2 to 7 below | Not started |
 
 There is no HUD, and a game lasts one level. Every game is level 1, so only the basic drone appears; the other three kinds exist but unlock at levels 2 to 4.
 
@@ -106,10 +107,10 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Touch controls can build on it later.
 - **Tests:** the turret keeps tracking the pointer while the tank and camera move; keyboard and mouse never fight over it.
 
-### 1e. Factories that fight back
-- Armor grows back slowly from the inside out, so digging has to be finished rather than nibbled at. This replaces step 1's rule that chips never come back.
+### 1e. Factories that fight back (done)
+- Armor grows back slowly from the inside out, so digging has to be finished rather than nibbled at. This replaces step 1's rule that chips never come back. A hit pauses the growth for a moment, so steady fire always gets through.
 - The factory's gun is already gone: playtesting found it made the game far too hard. Drones are its only defence.
-- A hit on the armor makes the factory build faster for a while, down to a minimum interval, before it calms down. The limit on live drones still applies.
+- A hit on the armor makes the factory build faster for a while, down to a quarter of its usual interval, before it calms down. The limit on live drones still applies.
 - Chips never grow back into a space the tank or a shell occupies, or into the hollow chamber.
 - **Tests:** stripped armor returns to exactly its original shape and no further; steady aimed fire always beats regrowth; a hit shortens the build interval and it recovers.
 

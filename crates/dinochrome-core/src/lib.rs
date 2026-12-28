@@ -20,6 +20,7 @@ pub mod hull;
 pub mod los;
 pub mod maze;
 pub mod path;
+pub mod production;
 pub mod rng;
 pub mod turret;
 pub mod weapon;

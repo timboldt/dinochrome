@@ -32,7 +32,7 @@ use bevy::prelude::*;
 use dinochrome_core::armor::Contact;
 use dinochrome_core::{FIXED_DT, collision, health, weapon};
 
-use crate::factory::FactoryArmor;
+use crate::factory::{Factory, FactoryArmor, Healing};
 use crate::maze::Maze;
 use crate::player::{GridCollider, Velocity};
 use crate::turret::Turret;
@@ -224,6 +224,8 @@ type Armored<'w, 's> = Query<
         &'static Transform,
         &'static mut FactoryArmor,
         &'static Faction,
+        &'static mut Factory,
+        &'static mut Healing,
     ),
     Without<Shell>,
 >;
@@ -277,7 +279,7 @@ pub fn move_shells(
                 struck = Some(Hit::Target(target));
             }
         }
-        for (factory, at, armor, factory_side) in armored.iter() {
+        for (factory, at, armor, factory_side, ..) in armored.iter() {
             if factory_side == side {
                 continue;
             }
@@ -302,7 +304,11 @@ pub fn move_shells(
                     }
                 }
                 Hit::Factory(factory, contact) => {
-                    if let Ok((_, at, mut armor, _)) = armored.get_mut(factory) {
+                    if let Ok((_, at, mut armor, _, mut works, mut healing)) =
+                        armored.get_mut(factory)
+                    {
+                        works.line.hit();
+                        healing.interrupt();
                         armor.strike(end - at.translation.truncate(), contact);
                     }
                 }
