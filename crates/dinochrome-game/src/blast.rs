@@ -26,6 +26,8 @@ pub struct Blast {
     ring: blast::Blast,
     /// What it has already hit.
     hit: Vec<Entity>,
+    /// The factories it has reached, and whether their cores lay open to it.
+    opened: Vec<(Entity, bool)>,
 }
 
 /// A destroyed factory, still going up.
@@ -47,6 +49,7 @@ pub fn set_off(commands: &mut Commands, params: BlastParams, at: Vec2, spared: O
         Blast {
             ring: blast::Blast::new(params),
             hit: spared.into_iter().collect(),
+            opened: Vec::new(),
         },
         Transform::from_xyz(at.x, at.y, Z_BLAST),
     ));
@@ -121,15 +124,30 @@ pub fn spread(
         }
 
         for (factory, factory_at, mut armor, mut works, mut healing) in &mut buildings {
-            let center = factory_at.translation.truncate();
-            let bite = blast.ring.radius().min(params.bite);
-            let nearest = armor.nearest(at - center) + center;
-            if nearest.distance(at) > bite || !los::line_of_sight(&maze.grid, at, nearest) {
+            let local = at - factory_at.translation.truncate();
+            let ring = blast.ring.radius();
+            let nearest = armor.nearest(local) - local + at;
+            if nearest.distance(at) > ring || !los::line_of_sight(&maze.grid, at, nearest) {
                 continue;
             }
+            // Noted as the ring arrives, before it has burned anything. Armor that
+            // was standing takes the force of the ring, so one explosion opens a
+            // factory up and it takes another to finish it.
+            let known = blast.opened.iter().find(|(entity, _)| *entity == factory);
+            let open = match known {
+                Some(&(_, open)) => open,
+                None => {
+                    let open = armor.is_open_from(local);
+                    blast.opened.push((factory, open));
+                    open
+                }
+            };
             // Armor is redrawn when it changes, so it must not look changed when it
             // has not.
-            if armor.bypass_change_detection().burn(at - center, bite) {
+            let walls = armor.bypass_change_detection();
+            let burned = walls.burn(local, ring);
+            let finished = open && walls.burn_core(local, ring);
+            if burned || finished {
                 armor.set_changed();
                 healing.interrupt();
                 if !blast.hit.contains(&factory) {

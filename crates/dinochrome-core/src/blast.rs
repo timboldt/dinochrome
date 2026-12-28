@@ -22,11 +22,8 @@ const FADE: f32 = 0.2;
 /// What kind of explosion it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlastParams {
-    /// How far the ring spreads, in pixels.
+    /// How far the ring spreads, in pixels. It burns away all the armor it covers.
     pub reach: f32,
-    /// How far out it knocks chips off a factory's armor, in pixels. Less than it
-    /// reaches, or a drone shot in a factory's doorway would open the building up.
-    pub bite: f32,
     /// Damage it does to the tank. Any drone it touches is destroyed.
     pub damage: i32,
 }
@@ -35,21 +32,18 @@ impl BlastParams {
     /// A drone going up.
     pub const DRONE: Self = Self {
         reach: 56.0,
-        bite: 28.0,
         damage: 20,
     };
 
     /// The player's tank going up.
     pub const TANK: Self = Self {
         reach: 72.0,
-        bite: 28.0,
         damage: 0,
     };
 
     /// A factory's core going up.
     pub const CORE: Self = Self {
         reach: 120.0,
-        bite: 60.0,
         damage: 50,
     };
 
@@ -59,7 +53,6 @@ impl BlastParams {
     /// ruinous and not quite fatal.
     pub const DEBRIS: Self = Self {
         reach: 48.0,
-        bite: 24.0,
         damage: 3,
     };
 }

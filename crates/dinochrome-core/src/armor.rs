@@ -202,11 +202,20 @@ impl Armor {
         local.clamp(Vec2::splat(-HALF_SIZE), Vec2::splat(HALF_SIZE))
     }
 
-    /// Burns away the chips within `radius` of a local position, and returns whether
-    /// there were any, or the core was reached.
-    ///
-    /// Like a shell, an explosion has to get to the core to destroy it: it does
-    /// nothing through armor that is still standing in between.
+    /// Whether nothing stands between a local position and the core.
+    pub fn is_open_from(&self, at: Vec2) -> bool {
+        self.core_intact
+            && !matches!(
+                self.contact(at, -at, 0.0),
+                Some(Contact {
+                    struck: Struck::Chip(_),
+                    ..
+                })
+            )
+    }
+
+    /// Burns away every chip within `radius` of a local position, and returns
+    /// whether there were any.
     pub fn burn(&mut self, at: Vec2, radius: f32) -> bool {
         let before = self.rows;
         let low = chip_at(at - radius).max(IVec2::ZERO);
@@ -218,19 +227,17 @@ impl Armor {
                 }
             }
         }
-        let open_to_core = self.core_intact
-            && at.length() <= radius + CORE_RADIUS
-            && !matches!(
-                self.contact(at, -at, 0.0),
-                Some(Contact {
-                    struck: Struck::Chip(_),
-                    ..
-                })
-            );
-        if open_to_core {
+        self.rows != before
+    }
+
+    /// Destroys the core if it is within `radius` of a local position, and returns
+    /// whether that was what destroyed it.
+    pub fn burn_core(&mut self, at: Vec2, radius: f32) -> bool {
+        let reached = self.core_intact && at.length() <= radius + CORE_RADIUS;
+        if reached {
             self.core_intact = false;
         }
-        open_to_core || self.rows != before
+        reached
     }
 
     /// Grows back the missing chips whose `turn` it is. Returns whether any did.
@@ -597,12 +604,21 @@ mod tests {
     }
 
     #[test]
-    fn an_explosion_reaches_the_core_only_through_a_hole() {
-        // One too small to burn through does nothing to it; one inside does.
+    fn the_core_is_open_only_from_where_there_is_a_hole() {
         let mut armor = Armor::new();
-        assert!(!armor.burn(Vec2::new(HALF_SIZE + 10.0, 0.0), 5.0));
+        let outside = Vec2::new(HALF_SIZE + 16.0, 0.0);
+        assert!(!armor.is_open_from(outside));
+        armor.burn(outside, 56.0);
+        assert!(armor.is_open_from(outside));
+        assert!(!armor.is_open_from(-outside), "the far side still stands");
+    }
+
+    #[test]
+    fn an_explosion_destroys_the_core_only_if_it_gets_that_far() {
+        let mut armor = Armor::new();
+        assert!(!armor.burn_core(Vec2::new(30.0, 0.0), 20.0));
         assert!(!armor.is_destroyed());
-        assert!(armor.burn(Vec2::new(15.0, 0.0), 10.0));
+        assert!(armor.burn_core(Vec2::new(30.0, 0.0), 25.0));
         assert!(armor.is_destroyed());
     }
 

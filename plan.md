@@ -127,7 +127,8 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 ### 3. Cascading explosions (done)
 - Anything destroyed sets off an explosion: a ring of sparks that expands quickly and fades. A drone makes one. A factory core sets off a series of them around itself for a second or two.
 - Anything a ring touches is hit in turn. A drone explodes, so blowing up a factory in a crowd sets off a chain.
-- Explosions don't take sides. They damage the tank and eat factory armor, and can reach a core.
+- Explosions don't take sides. They damage the tank and cut a circle out of a factory's armor, exactly as wide as the ring. Standing armor shields the core from that same explosion, so it takes a second one to destroy it.
+- Drones use the whole width of a corridor, and the kinds that hunt drive straight at a tank they are close to, so hugging a wall is not a safe place.
 - Unlike the original, walls block them, so cover matters.
 - A drone that bumps the tank does not also hurt it with its own explosion.
 - Because rings take time to expand, chains visibly ripple outward.

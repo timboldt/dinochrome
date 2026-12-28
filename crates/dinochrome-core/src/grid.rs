@@ -338,6 +338,24 @@ impl Grid {
         (world / CELL_SIZE).floor().as_ivec2()
     }
 
+    /// The open cell something at a world position is best thought of as being in.
+    ///
+    /// Walls are thinner than their cells, so something pressed up against one is
+    /// standing on the edge of the wall's cell. It is really in the corridor beside
+    /// it, which is the nearest open cell.
+    pub fn open_cell_at(&self, world: Vec2) -> IVec2 {
+        let cell = self.cell_at(world);
+        if self.is_open(cell) {
+            return cell;
+        }
+        let away = |cell: &IVec2| self.cell_center(*cell).distance_squared(world);
+        (-1..=1)
+            .flat_map(|y| (-1..=1).map(move |x| cell + IVec2::new(x, y)))
+            .filter(|near| self.is_open(*near))
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .unwrap_or(cell)
+    }
+
     /// World position of the centre of `cell`.
     pub fn cell_center(&self, cell: IVec2) -> Vec2 {
         (cell.as_vec2() + Vec2::splat(0.5)) * CELL_SIZE
@@ -774,5 +792,18 @@ mod tests {
         // Middle of the left edge: both open cells are diagonal from it, and
         // its own two out-of-grid neighbours read as wall.
         assert!(!grid.has_open_neighbour(IVec2::new(0, 1)));
+    }
+
+    #[test]
+    fn something_against_a_wall_is_in_the_corridor_beside_it() {
+        let grid = Grid::from_rows(&["...", "###", "..."]);
+        let wall = grid.cell_center(IVec2::new(1, 1));
+        for side in [-1, 1] {
+            let at = wall + Vec2::Y * side as f32 * 28.0;
+            assert_eq!(grid.cell_at(at), IVec2::new(1, 1));
+            assert_eq!(grid.open_cell_at(at), IVec2::new(1, 1 + side));
+        }
+        let middle = IVec2::new(1, 0);
+        assert_eq!(grid.open_cell_at(grid.cell_center(middle)), middle);
     }
 }

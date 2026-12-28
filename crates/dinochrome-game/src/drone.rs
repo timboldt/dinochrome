@@ -14,13 +14,18 @@
 //!
 //! # Steering by cells
 //!
-//! All four kinds pick a *cell* to head for and then drive at its centre, and they
-//! differ only in how they pick it — see [`dinochrome_core::drone`]. Cells rather
-//! than free-form steering, for two reasons. It keeps drones down the middle of
-//! corridors instead of scraping along the walls, which is what makes them
-//! dodgeable. And it means the dumb kinds and the clever one are the same
-//! machinery with a different choice function, so an assassin is not a second
-//! movement system that happens to be better.
+//! All four kinds pick a *cell* to head for and then drive at a point in it, and they
+//! differ only in how they pick it — see [`dinochrome_core::drone`]. That way the
+//! dumb kinds and the clever one are the same machinery with a different choice
+//! function, so an assassin is not a second movement system that happens to be
+//! better.
+//!
+//! The point is off to one side of the cell's middle by the drone's *lane*, which
+//! changes now and then. If they all kept to the middle of the corridor, a tank
+//! against the wall would be out of their reach.
+//!
+//! The kinds that hunt leave their lane for the last few steps and drive straight at
+//! the tank.
 //!
 //! [`Hull`]: crate::player::Hull
 //! [`GridCollider`]: crate::player::GridCollider
@@ -33,10 +38,12 @@ use dinochrome_core::blast::BlastParams;
 use dinochrome_core::drone::Pursuit;
 use dinochrome_core::grid::ORTHOGONAL;
 use dinochrome_core::{
-    DroneKind, FIXED_DT, Grid, drone, health, hull, los, path, turret as core_turret, weapon,
+    Aabb, DroneKind, FIXED_DT, Grid, collision, drone, health, hull, los, path,
+    turret as core_turret, weapon,
 };
 
 use crate::blast;
+use crate::factory::{self, Factory};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{DriveCommand, GridCollider, Hull, Tank, Velocity};
@@ -70,6 +77,8 @@ pub struct Waypoint {
     pub cell: IVec2,
     /// Where it came from, if it has been anywhere.
     pub previous: Option<IVec2>,
+    /// How far to one side of the middle of a cell it drives.
+    pub lane: Vec2,
 }
 
 /// An assassin's route, and how long until it works out a new one.
@@ -101,6 +110,17 @@ const DRONE_MUZZLE: f32 = DRONE_RADIUS + 6.0;
 /// and picks its next cell, rather than circling the centre it cannot quite touch; tight enough that it is genuinely in the cell when it decides
 /// where to go next.
 const ARRIVED: f32 = 6.0;
+
+/// How far a lane can be from the middle of a cell, along each axis, in pixels.
+///
+/// A drone this far over still fits past the wall, and is still in the same cell.
+const LANE_WIDTH: f32 = 30.0;
+
+/// The chance of a drone changing lane at each cell, when it is not turning.
+const LANE_CHANGE: f32 = 0.25;
+
+/// How near the tank a drone that hunts must be to drive straight at it, in pixels.
+const LUNGE: f32 = 128.0;
 
 /// How far off the bearing a turret may be and still be allowed to fire, in
 /// radians.
@@ -145,6 +165,7 @@ pub fn spawn(
             Waypoint {
                 cell,
                 previous: None,
+                lane: Vec2::ZERO,
             },
         ),
         Transform::from_xyz(at.x, at.y, Z_DRONE),
@@ -194,18 +215,20 @@ pub fn steer_drones(
     nav: Res<NavGrid>,
     mut rng: ResMut<SimRandom>,
     tanks: Query<&Transform, With<Tank>>,
+    factories: Query<&Transform, With<Factory>>,
     mut drones: Steerable,
 ) {
+    let buildings = factory::footprints(&factories);
     // `None` once the tank is destroyed. Drones carry on wandering rather than
     // freezing, because the game-over screen is drawn over a field that is still
     // moving.
     let quarry = tanks.iter().next().map(|at| at.translation.truncate());
-    let quarry_cell = quarry.map(|at| maze.grid.cell_at(at));
+    let quarry_cell = quarry.map(|at| nav.open_cell_at(at));
 
     for (drone, transform, mut waypoint, plan, mut drive) in &mut drones {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
-        let cell = maze.grid.cell_at(at);
+        let cell = nav.open_cell_at(at);
         let mut plan = plan;
 
         // A drone that has come off its route — spawned onto a cell it was not
@@ -234,7 +257,7 @@ pub fn steer_drones(
 
         // Arrived, so choose the next cell. Everything above is upkeep; this is
         // the decision that makes a drone the kind of drone it is.
-        if at.distance(maze.grid.cell_center(waypoint.cell)) <= ARRIVED {
+        if at.distance(lane_point(&nav, &buildings, &waypoint)) <= ARRIVED {
             let from = waypoint.cell;
             let came_from = waypoint.previous;
             let roll = rng.unit();
@@ -255,17 +278,47 @@ pub fn steer_drones(
             };
 
             if let Some(next) = chosen {
+                let turning = came_from.is_none_or(|before| next - from != from - before);
+                if turning || rng.chance(LANE_CHANGE) {
+                    waypoint.lane = Vec2::new(
+                        rng.range(-LANE_WIDTH, LANE_WIDTH),
+                        rng.range(-LANE_WIDTH, LANE_WIDTH),
+                    );
+                }
                 waypoint.previous = Some(from);
                 waypoint.cell = next;
             }
         }
 
-        // Drive at the middle of the cell being headed for. `normalize_or_zero`
+        // Close enough to go for the tank, with room to get there?
+        let lunge = quarry.filter(|quarry| {
+            params.pursuit != Pursuit::Wander
+                && at.distance(*quarry) <= LUNGE
+                && collision::sweep(&maze.grid, at, DRONE_RADIUS, *quarry - at)
+                    .hit
+                    .is_none()
+        });
+
+        // Otherwise drive along the lane to the next cell. `normalize_or_zero`
         // rather than an unchecked normalize because a drone sitting exactly on
         // the centre of its own waypoint has no direction to go in, and asking for
         // one would produce a NaN that would spread into its position.
-        let toward = maze.grid.cell_center(waypoint.cell) - at;
+        let goal = lunge.unwrap_or_else(|| lane_point(&nav, &buildings, &waypoint));
+        let toward = goal - at;
         drive.0 = hull::clamp_drive(toward.normalize_or_zero());
+    }
+}
+
+/// The point a drone is driving at: its lane in the cell it is headed for, or the
+/// middle of that cell if there is a factory in the way of the lane.
+fn lane_point(nav: &NavGrid, buildings: &[Aabb], waypoint: &Waypoint) -> Vec2 {
+    let middle = nav.cell_center(waypoint.cell);
+    let point = middle + waypoint.lane;
+    let fits = |building: &Aabb| building.nearest(point).distance(point) > DRONE_RADIUS;
+    if buildings.iter().all(fits) {
+        point
+    } else {
+        middle
     }
 }
 
