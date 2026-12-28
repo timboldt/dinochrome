@@ -23,7 +23,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 3: cascading explosions | Done |
 | Step 4: instruments and fuel | Done |
 | Step 5: a full campaign | Started: only faster drones remain |
-| Step 5b: a bigger drone roster | Started: the powderkeg and mender remain |
+| Step 5b: a bigger drone roster | Started: the mender remains |
 | Steps 6 and 7 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
@@ -164,7 +164,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 
 1. **Drifter:** today's basic drone, renamed. Wanders, unarmed.
 2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of live drones.
-3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram. No gun.
+3. **Lancer:** replaces today's torpedo. Wanders until it sees the player, then homes in to ram, weaving to be harder to hit. No gun.
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, nearly as big as a factory's, that cuts armor the same way.
 5. **Hunter:** as now. Drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
@@ -173,7 +173,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 
 Build it in three PRs:
 - **Settings only:** Drifter, Swarmer, Lancer and Bulwark. Size and explosion became settings of each kind. (Done)
-- **Powderkeg.**
+- **Powderkeg.** (Done)
 - **Mender.**
 
 Saved for later, if these leave a gap: **Warden** (guards its factory), **Sapper** (lays mines) and **Shade** (nearly invisible).

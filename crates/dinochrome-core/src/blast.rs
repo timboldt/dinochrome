@@ -52,6 +52,13 @@ impl BlastParams {
         force: 60,
     };
 
+    /// A powderkeg going up: nearly as bad as a factory.
+    pub const POWDERKEG: Self = Self {
+        reach: 100.0,
+        damage: 40,
+        force: 200,
+    };
+
     /// The player's tank going up.
     pub const TANK: Self = Self {
         reach: 72.0,

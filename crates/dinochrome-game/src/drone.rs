@@ -651,6 +651,17 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
                 bar(9.0, 8.0, 8.0, 0.0, 0.0),
             ],
         ),
+        // A crate with something in it.
+        DroneKind::Powderkeg => (
+            palette::DRONE_POWDERKEG,
+            vec![
+                bar(26.0, 5.0, 0.0, 10.5, 0.0),
+                bar(26.0, 5.0, 0.0, -10.5, 0.0),
+                bar(5.0, 26.0, 10.5, 0.0, 0.0),
+                bar(5.0, 26.0, -10.5, 0.0, 0.0),
+                bar(9.0, 9.0, 0.0, 0.0, FRAC_PI_4),
+            ],
+        ),
         // A body with two claws reaching forward.
         DroneKind::Hunter => (
             palette::DRONE_HUNTER,
@@ -713,16 +724,26 @@ pub fn attach_drone_sprites(
     }
 }
 
-/// Turns every drone's picture to face the way it is going.
+/// How often a powderkeg throbs, in radians per second, and by how much of its size.
+const THROB: (f32, f32) = (7.0, 0.12);
+
+/// Turns every drone's picture to face the way it is going, and makes powderkegs throb.
 pub fn sync_drone_art(
-    drones: Query<&Velocity, With<Drone>>,
+    time: Res<Time>,
+    drones: Query<(&Drone, &Velocity)>,
     mut art: Query<(&ChildOf, &mut Transform), With<DroneArt>>,
 ) {
     for (parent, mut transform) in &mut art {
-        if let Ok(velocity) = drones.get(parent.parent())
-            && velocity.0 != Vec2::ZERO
-        {
+        let Ok((drone, velocity)) = drones.get(parent.parent()) else {
+            continue;
+        };
+        if velocity.0 != Vec2::ZERO {
             transform.rotation = Quat::from_rotation_z(velocity.to_angle());
+        }
+        if drone.kind == DroneKind::Powderkeg {
+            let (rate, size) = THROB;
+            let swell = (time.elapsed_secs_wrapped() * rate).sin() * size;
+            transform.scale = Vec3::splat(1.0 + swell);
         }
     }
 }

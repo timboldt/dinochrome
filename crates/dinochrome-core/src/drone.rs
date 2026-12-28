@@ -14,7 +14,7 @@
 //! tank goes through — a drone is not a special case of movement, it just has
 //! something other than a keyboard deciding where it wants to go.
 //!
-//! Any of them does damage by running into the tank, and is destroyed doing it. Half
+//! Any of them does damage by running into the tank, and is destroyed doing it. Most
 //! of them have no gun and no other way to hurt anyone.
 //!
 //! All of them are slower than the player's tank. Being able to break contact and
@@ -34,7 +34,7 @@ use crate::rng::SimRng;
 use crate::weapon::WeaponParams;
 
 /// How many drone kinds there are. The spawn table is indexed by this.
-pub const KIND_COUNT: usize = 6;
+pub const KIND_COUNT: usize = 7;
 
 /// The kinds of drone a factory can build, dumbest first.
 ///
@@ -50,6 +50,9 @@ pub enum DroneKind {
     Swarmer,
     /// Unarmed. Wanders until it has a clear run at you, and then takes it, weaving.
     Lancer,
+    /// Drifts about like a drifter, only slower, and minds its own business. Shoot it
+    /// and it takes everything around it along, factory walls included.
+    Powderkeg,
     /// Drives straight at you, taking whichever opening leads that way. Loses you
     /// to any wall it cannot see round, which is the whole of its weakness.
     Hunter,
@@ -67,6 +70,7 @@ impl DroneKind {
         Self::Drifter,
         Self::Swarmer,
         Self::Lancer,
+        Self::Powderkeg,
         Self::Hunter,
         Self::Bulwark,
         Self::Assassin,
@@ -78,6 +82,7 @@ impl DroneKind {
             Self::Drifter => 1,
             Self::Swarmer => 2,
             Self::Lancer => 3,
+            Self::Powderkeg => 4,
             Self::Hunter => 5,
             Self::Bulwark => 6,
             Self::Assassin => 8,
@@ -90,6 +95,7 @@ impl DroneKind {
             Self::Swarmer => 15,
             Self::Drifter => 25,
             Self::Lancer => 50,
+            Self::Powderkeg => 50,
             Self::Hunter => 100,
             Self::Bulwark => 150,
             Self::Assassin => 200,
@@ -156,6 +162,25 @@ impl DroneKind {
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
                 blast: BlastParams::DRONE,
+            },
+            Self::Powderkeg => DroneParams {
+                hull: HullParams {
+                    max_speed: 55.0,
+                    accel: 240.0,
+                    brake: 320.0,
+                },
+                weapon: None,
+                cruise: 1.0,
+                radius: 14.0,
+                group: 1,
+                ram: 50,
+                health: 20,
+                sight: 0.0,
+                lunge: 0.0,
+                weave: 0.0,
+                repath: 0.0,
+                pursuit: Pursuit::Wander,
+                blast: BlastParams::POWDERKEG,
             },
             Self::Hunter => DroneParams {
                 hull: HullParams {
@@ -295,19 +320,19 @@ pub struct DroneParams {
 /// How common each kind is on each of the first levels, dumbest first.
 ///
 /// A new kind starts rare. Only one thing gets worse from one level to the next: a
-/// new kind arrives on levels 2, 3, 5, 6 and 8, and a factory may have one more drone
+/// new kind that attacks arrives on levels 2, 3, 5, 6 and 8, and a factory may have one more drone
 /// alive on levels 4, 7 and 9 (see [`crate::production::live_cap`]). Later levels keep some
 /// of the cheap ones, so that there is always something worth shooting at.
 const MIX: [[u8; KIND_COUNT]; 9] = [
-    [10, 0, 0, 0, 0, 0],
-    [7, 3, 0, 0, 0, 0],
-    [7, 2, 1, 0, 0, 0],
-    [7, 2, 1, 0, 0, 0],
-    [5, 2, 2, 1, 0, 0],
-    [4, 2, 2, 1, 1, 0],
-    [4, 2, 2, 1, 1, 0],
-    [3, 2, 2, 1, 1, 1],
-    [2, 2, 2, 1, 1, 1],
+    [10, 0, 0, 0, 0, 0, 0],
+    [7, 3, 0, 0, 0, 0, 0],
+    [7, 2, 1, 0, 0, 0, 0],
+    [6, 2, 1, 1, 0, 0, 0],
+    [4, 2, 2, 1, 1, 0, 0],
+    [3, 2, 2, 1, 1, 1, 0],
+    [3, 2, 2, 1, 1, 1, 0],
+    [2, 2, 2, 1, 1, 1, 1],
+    [1, 2, 2, 1, 1, 1, 1],
 ];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
@@ -576,13 +601,13 @@ mod tests {
     }
 
     #[test]
-    fn half_the_kinds_are_unarmed_and_every_kind_hurts_to_touch() {
+    fn most_kinds_are_unarmed_and_every_kind_hurts_to_touch() {
         for kind in DroneKind::ALL {
             let params = kind.params();
             assert!(params.ram > 0, "{kind:?}");
         }
         let unarmed = |kind: &&DroneKind| kind.params().weapon.is_none();
-        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 3);
+        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 4);
     }
 
     #[test]
@@ -608,7 +633,7 @@ mod tests {
 
     #[test]
     fn level_one_builds_nothing_but_the_dumbest_kind() {
-        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         for roll in ROLLS {
             assert_eq!(kind_at(1, roll), Some(DroneKind::Drifter), "roll {roll}");
         }
@@ -671,9 +696,13 @@ mod tests {
         for level in 2..=9 {
             let (before, now) = (spawn_weights(level - 1), spawn_weights(level));
             let total: f32 = now.iter().sum();
-            for (was, is) in before.iter().zip(now) {
+            for (kind, (was, is)) in DroneKind::ALL.iter().zip(before.iter().zip(now)) {
                 if *was == 0.0 && is > 0.0 {
                     assert!(is / total <= 0.3, "level {level}");
+                    // It never attacks, so it can come along with something worse.
+                    if *kind == DroneKind::Powderkeg {
+                        continue;
+                    }
                     assert_eq!(live_cap(level), live_cap(level - 1), "level {level}");
                 }
             }

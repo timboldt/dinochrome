@@ -2041,6 +2041,36 @@ fn a_swarm_stays_together_without_bunching_up() {
 }
 
 #[test]
+fn shooting_a_powderkeg_takes_a_crowd_with_it_and_opens_a_factory() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    let side = Vec2::X * (maze_center(&app) - factory).x.signum();
+    // Well out of the way.
+    place_tank(&mut app, factory + side * 400.0);
+    let keg = place_drone(&mut app, DroneKind::Powderkeg, factory + side * 70.0);
+    // Further off than an ordinary drone's explosion reaches, and tougher than one.
+    let bystander = factory + side * 160.0;
+    place_drone(&mut app, DroneKind::Bulwark, bystander);
+    let whole = FactoryArmor::default().chips();
+    app.world_mut()
+        .get_mut::<Health>(keg)
+        .expect("a drone")
+        .damage(20);
+    step(&mut app, 30);
+    assert_eq!(count::<Drone>(&mut app), 0, "the crowd survived");
+    assert_eq!(count::<Factory>(&mut app), 1, "its armor shields the core");
+    let mut armor = app.world_mut().query::<&FactoryArmor>();
+    let armor = armor.single(app.world()).expect("a factory");
+    assert!(armor.is_open_from(side * 70.0), "the armor held");
+    assert!(armor.chips() < whole);
+    assert_eq!(tank_health(&mut app), 100);
+}
+
+#[test]
 fn a_bulwark_shrugs_off_a_drone_going_up_beside_it() {
     let mut app = headless_app(arena());
     start_playing(&mut app);

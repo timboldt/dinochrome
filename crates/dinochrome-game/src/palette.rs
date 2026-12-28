@@ -76,6 +76,10 @@ pub const DRONE_SWARMER: Color = Color::srgb(0.95, 0.52, 0.60);
 /// A bulwark. Heavy, and coloured like it.
 pub const DRONE_BULWARK: Color = Color::srgb(0.62, 0.36, 0.60);
 
+/// A powderkeg. Nothing like the others, because it is as much use to the player as it
+/// is a danger.
+pub const DRONE_POWDERKEG: Color = Color::srgb(0.42, 0.66, 1.0);
+
 /// A lancer.
 pub const DRONE_LANCER: Color = Color::srgb(0.90, 0.36, 0.24);
 
