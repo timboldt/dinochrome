@@ -140,7 +140,7 @@ winnable. Drones route around a factory as if it were wall until it is destroyed
 A factory has no hit points. It is a square of small armor chips around a hollow
 chamber with a core in the middle. Each shell takes a bite out of the armor where it
 lands, later shells can fly through the hole, and the first one to reach the core
-destroys the factory. Shooting straight takes four shells.
+destroys the factory. Shooting straight takes five to seven shells.
 
 Leave the job unfinished and the armor grows back from the inside out. A hit also
 frightens the factory into building drones faster, until it has been left alone for a
@@ -152,7 +152,7 @@ factory going up in a crowd takes the crowd with it. Walls stop it.
 
 Each thing in a chain scores more than the last: the second to go up is worth twice its
 points, the third three times, and so on up to ten. Running into a drone scores nothing.
-Every 5,000 points earns another tank, up to six.
+Every 10,000 points earns another tank, up to six.
 
 Driving burns fuel, and running dry destroys the tank. Destroying a factory puts back
 30% of a tank, and shooting a drone 1%. The panel on the right shows armor, fuel and

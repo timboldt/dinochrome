@@ -331,12 +331,12 @@ fn take_aim_at(app: &mut App, target: Vec2) {
 
 /// Shells `target` until whatever is standing there is rubble.
 ///
-/// Four shells at the gun's cooldown is eighty-two ticks; the margin is for the
-/// last one's flight time.
+/// Six shells at the gun's cooldown is a hundred and thirty-six ticks; the margin is
+/// for the last one's flight time.
 fn shell_to_pieces(app: &mut App, target: Vec2) {
     take_aim_at(app, target);
     press(app, KeyCode::Space);
-    step(app, 120);
+    step(app, 175);
     release(app, KeyCode::Space);
     // From this close the explosion hurts, and these tests have more to do.
     burn_out(app);
@@ -875,7 +875,7 @@ fn firing_with_the_muzzle_against_a_factory_does_not_skip_any_armor() {
     let side = (tank_position(&mut app) - factory).normalize();
     place_tank(&mut app, factory + side * (HALF_SIZE + TANK_RADIUS));
 
-    for shell in 1..=3 {
+    for shell in 1..=5 {
         press(&mut app, KeyCode::Space);
         step(&mut app, 1);
         release(&mut app, KeyCode::Space);
@@ -884,7 +884,7 @@ fn firing_with_the_muzzle_against_a_factory_does_not_skip_any_armor() {
     }
     press(&mut app, KeyCode::Space);
     step(&mut app, 10);
-    assert_eq!(count::<Factory>(&mut app), 0, "the fourth reaches the core");
+    assert_eq!(count::<Factory>(&mut app), 0, "the sixth reaches the core");
 }
 
 #[test]
@@ -1048,14 +1048,14 @@ fn a_shell_gives_out_at_the_end_of_its_range() {
     step(&mut app, 1);
     release(&mut app, KeyCode::Space);
     let muzzle = shell_positions(&mut app)[0];
-    // The far wall is 960 px away, well past the 576 px the shell has in it, so
+    // The far wall is 960 px away, well past the 768 px the shell has in it, so
     // range is what ends this and not masonry.
     assert!(maze_size(&app).x - CELL_SIZE - muzzle.x > GUN.range);
 
-    // Range at shell speed is 54 ticks. At 50 it is still short of it.
-    step(&mut app, 50);
+    // Range at shell speed is 72 ticks. At 68 it is still short of it.
+    step(&mut app, 68);
     let flying = shell_positions(&mut app);
-    assert_eq!(flying.len(), 1, "50 ticks is inside its range");
+    assert_eq!(flying.len(), 1, "68 ticks is inside its range");
     let travelled = flying[0].x - muzzle.x;
     assert!(
         travelled > GUN.range - CELL_SIZE && travelled <= GUN.range,
@@ -1067,7 +1067,7 @@ fn a_shell_gives_out_at_the_end_of_its_range() {
     assert_eq!(
         count::<Shell>(&mut app),
         0,
-        "58 ticks is past the end of it"
+        "76 ticks is past the end of it"
     );
 }
 
@@ -1230,7 +1230,7 @@ fn drone_positions(app: &mut App) -> Vec<Vec2> {
 const BUSY_LEVEL: u32 = 9;
 
 /// How many drones a factory may have alive by then.
-const LIVE_CAP: usize = 6;
+const LIVE_CAP: usize = 5;
 
 /// One factory, as busy as they get.
 fn busy_factory() -> MazeConfig {
@@ -1303,7 +1303,7 @@ fn a_factory_stops_building_at_its_cap_and_stays_there() {
     start_playing(&mut app);
     remove_tank(&mut app);
 
-    // Six drones at one every 3.5 s is 21 s. Run to thirty, so there is a clear
+    // Five drones at one every 3.5 s is 17.5 s. Run to thirty, so there is a clear
     // stretch on the end during which the factory is at its cap and trying again
     // every half second — which is the part that has to *not* produce anything.
     let mut peak = 0;
@@ -1344,7 +1344,7 @@ fn a_factory_already_at_its_cap_still_panics() {
 #[test]
 fn a_destroyed_drone_makes_room_for_another() {
     // The cap has to count what is alive, not what has ever been built. A factory
-    // that stopped for good after six would make clearing a level a matter of
+    // that stopped for good after five would make clearing a level a matter of
     // waiting rather than fighting.
     let mut app = headless_app(busy_factory());
     start_playing(&mut app);
@@ -2079,28 +2079,26 @@ fn a_missile_bends_into_a_tank_it_was_not_quite_aimed_at() {
 }
 
 #[test]
-fn a_tank_that_sidesteps_late_enough_escapes_a_missile() {
-    // Driving across its path once it is close: it cannot turn sharply enough.
-    let mut app = headless_app(arena());
-    start_playing(&mut app);
-    let center = maze_center(&app);
-    place_tank(&mut app, center);
-    let speed = launcher().shell_speed;
-    let missile = launch(&mut app, center - Vec2::X * 300.0, Vec2::X * speed);
-    let mut dodging = false;
-    for _ in 0..200 {
-        if !dodging
-            && app.world().get::<Transform>(missile).is_some()
-            && position_of(&app, missile).distance(tank_position(&mut app)) < 100.0
-        {
-            press(&mut app, KeyCode::KeyW);
-            dodging = true;
+fn a_missile_follows_a_tank_that_only_sidesteps() {
+    // Whenever it starts to move: shooting it down or turning a corner are the answers.
+    for start in [60.0, 100.0, 150.0, 200.0, 280.0] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        let speed = launcher().shell_speed;
+        let missile = launch(&mut app, center - Vec2::X * 300.0, Vec2::X * speed);
+        for _ in 0..200 {
+            if app.world().get::<Transform>(missile).is_some()
+                && position_of(&app, missile).distance(tank_position(&mut app)) < start
+            {
+                press(&mut app, KeyCode::KeyW);
+            }
+            step(&mut app, 1);
         }
-        step(&mut app, 1);
+        let left = 100 - launcher().damage;
+        assert_eq!(tank_health(&mut app), left, "moved at {start}");
     }
-    assert!(dodging);
-    assert_eq!(tank_health(&mut app), 100);
-    assert_eq!(count::<Shell>(&mut app), 0, "it should be spent");
 }
 
 #[test]

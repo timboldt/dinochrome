@@ -9,9 +9,9 @@ pub const RADIUS: f32 = 8.0;
 /// What setting one off, other than by driving over it, is worth.
 pub const POINTS: u32 = 5;
 
-/// The most there can be at once. It is only there to keep the game running smoothly:
-/// a sapper that reaches it stops laying, and no mine ever goes away by itself.
-pub const MOST: usize = 300;
+/// The most there can be at once, so that a long level does not fill up. A sapper that
+/// reaches it stops laying, and no mine ever goes away by itself.
+pub const MOST: usize = 120;
 
 /// The nearest any two are laid to each other, in pixels.
 pub const APART: f32 = 90.0;

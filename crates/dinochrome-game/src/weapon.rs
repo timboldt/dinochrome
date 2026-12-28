@@ -93,9 +93,9 @@ pub struct Shell {
 #[derive(Component, Debug)]
 pub struct Homing(pub f32);
 
-/// Radius of a missile's collider, in pixels. Bigger than a shell's, so that it can be
-/// shot down.
-pub const MISSILE_RADIUS: f32 = 7.0;
+/// Radius of a missile's collider, in pixels. Barely bigger than a shell's, so that
+/// shooting one down takes aim.
+pub const MISSILE_RADIUS: f32 = 5.0;
 
 /// Radius of a shell's collider, in pixels.
 ///

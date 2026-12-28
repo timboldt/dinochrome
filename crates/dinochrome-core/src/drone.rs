@@ -269,12 +269,13 @@ impl DroneKind {
                 },
                 weapon: Some(WeaponParams {
                     // A missile. It goes on well past where it was fired from, so
-                    // that backing away does not lose it. Turning a corner does.
-                    shell_speed: 210.0,
+                    // that backing away does not lose it, and turns too sharply to
+                    // sidestep. Shoot it down, or turn a corner.
+                    shell_speed: 240.0,
                     cooldown: 3.5,
                     range: 560.0,
-                    damage: 20,
-                    homing: 1.5,
+                    damage: 30,
+                    homing: 2.4,
                 }),
                 // Routes twice a second. Fast enough that dodging round one cell does
                 // not shake it; slow enough that a dozen of them are a rounding error
@@ -351,18 +352,18 @@ pub struct DroneParams {
 ///
 /// A new kind starts rare. Only one thing gets worse from one level to the next: a
 /// new kind that attacks arrives on levels 2, 3, 5, 6 and 8, and a factory may have one more drone
-/// alive on levels 4, 7 and 9 (see [`crate::production::live_cap`]). Later levels keep some
+/// alive on levels 4 and 7 (see [`crate::production::live_cap`]). Later levels keep some
 /// of the cheap ones, so that there is always something worth shooting at.
 const MIX: [[u8; KIND_COUNT]; 9] = [
     [10, 0, 0, 0, 0, 0, 0, 0],
     [7, 3, 0, 0, 0, 0, 0, 0],
-    [7, 2, 1, 0, 0, 0, 0, 0],
-    [6, 2, 1, 1, 0, 0, 0, 0],
-    [4, 2, 2, 1, 1, 0, 0, 0],
-    [3, 2, 2, 1, 1, 1, 0, 0],
-    [2, 2, 2, 1, 1, 1, 1, 0],
+    [9, 2, 1, 0, 0, 0, 0, 0],
+    [4, 2, 2, 1, 0, 0, 0, 0],
+    [3, 2, 2, 1, 1, 0, 0, 0],
+    [2, 2, 2, 1, 1, 1, 0, 0],
+    [1, 2, 2, 1, 1, 1, 1, 0],
     [1, 2, 2, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 2, 1],
+    [1, 1, 2, 1, 1, 1, 1, 1],
 ];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
