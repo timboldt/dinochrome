@@ -149,8 +149,8 @@ factory going up in a crowd takes the crowd with it. Walls stop it.
 
 Driving burns fuel, and running dry destroys the tank. Destroying a factory puts back
 30% of a tank, and shooting a drone 1%. The panel on the right shows armor, fuel and
-position in the maze. Its dial has a thick hand for the hull and a thin one for the gun,
-inside a ring of lamps that light up toward the factories, amber for the nearest.
+position in the maze. A ring of lamps lights up toward the factories, amber for the
+nearest.
 
 ## Licence
 

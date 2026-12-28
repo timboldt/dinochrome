@@ -35,7 +35,7 @@ use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::palette;
-use dinochrome_game::panel::{CompassLamp, Gauge, Hand, PanelUi};
+use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
 use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
 use dinochrome_game::pointer::Pointer;
 use dinochrome_game::turret::{Barrel, Turret};
@@ -449,21 +449,13 @@ fn the_panel_shows_the_state_of_the_tank_and_goes_away_with_the_run() {
 
     let mut tanks = app
         .world_mut()
-        .query_filtered::<(&mut Health, &mut Fuel, &mut Turret), With<Tank>>();
-    let (mut health, mut fuel, mut turret) = tanks.single_mut(app.world_mut()).expect("a tank");
+        .query_filtered::<(&mut Health, &mut Fuel), With<Tank>>();
+    let (mut health, mut fuel) = tanks.single_mut(app.world_mut()).expect("a tank");
     health.damage(25);
     fuel.burn(1.0, 120.0);
-    turret.0 = 1.0;
     step(&mut app, 1);
     assert_eq!(gauge(&mut app, Gauge::Armor), 75.0);
     assert!((gauge(&mut app, Gauge::Fuel) - 50.0).abs() < 0.1);
-    let mut hands = app.world_mut().query::<(&Hand, &UiTransform)>();
-    let (_, gun) = hands
-        .iter(app.world())
-        .find(|(hand, _)| **hand == Hand::Turret)
-        .expect("a hand for the gun");
-    assert!((gun.rotation.as_radians() + 1.0).abs() < 0.1);
-
     // One lamp at least, and never more than there are factories.
     let factories = count::<Factory>(&mut app);
     let mut lamps = app

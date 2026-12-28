@@ -139,7 +139,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - **Tests:** a packed crowd chains; a spread-out one does not; walls block explosions; the same seed gives the same chain.
 
 ### 4. Instruments and fuel (done)
-- Add a side panel: level, armor, fuel, direction of the remaining factories, hull and turret headings, and position in the maze. Score and tanks left join it in step 5, when there are such things.
+- Add a side panel: level, armor, fuel, direction of the remaining factories, and position in the maze. (It had a dial for the hull and turret headings at first, removed after playtesting: the tank already shows them.) Score and tanks left join it in step 5, when there are such things.
 - Driving burns fuel in proportion to speed: four minutes at top speed. Destroying a factory refills 30% of it, and each drone 1%, but not one that the tank ran into. This rewards attacking over hiding.
 - Flash the tank and drones when they are hit.
 

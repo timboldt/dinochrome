@@ -11,8 +11,7 @@ use dinochrome_core::compass::{self, LAMPS, Lamp};
 use crate::factory::Factory;
 use crate::maze::{Maze, MazeConfig};
 use crate::palette;
-use crate::player::{Fuel, Heading, Tank};
-use crate::turret::Turret;
+use crate::player::{Fuel, Tank};
 use crate::weapon::Health;
 
 /// Width of the panel, in pixels.
@@ -24,8 +23,8 @@ const INNER: f32 = 168.0;
 /// Height of the bars.
 const BAR_HEIGHT: f32 = 14.0;
 
-/// Size of the dial, across the lamps.
-const DIAL: f32 = 140.0;
+/// Size of the ring of lamps.
+const RING: f32 = 140.0;
 
 /// Size of a lamp.
 const LAMP: f32 = 16.0;
@@ -56,15 +55,6 @@ pub struct FactoryCount;
 /// One lamp of the ring, by its place in [`compass::lamps`].
 #[derive(Component)]
 pub struct CompassLamp(pub usize);
-
-/// A hand of the dial.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hand {
-    /// Which way the hull faces.
-    Hull,
-    /// Which way the gun points.
-    Turret,
-}
 
 /// The dot that shows where in the maze the tank is.
 #[derive(Component)]
@@ -102,35 +92,6 @@ fn gauge(which: Gauge) -> impl Bundle {
     )
 }
 
-/// A hand, pointing along +X until it is turned.
-///
-/// The node spans the whole dial and only half of it is drawn, because a node turns
-/// about its middle and a hand has to turn about its end.
-fn hand(which: Hand, length: f32, thickness: f32, color: Color) -> impl Bundle {
-    (
-        which,
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(DIAL * 0.5 - length),
-            top: px((DIAL - thickness) * 0.5),
-            width: px(length * 2.0),
-            height: px(thickness),
-            ..default()
-        },
-        UiTransform::IDENTITY,
-        children![(
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(length),
-                width: px(length),
-                height: percent(100),
-                ..default()
-            },
-            BackgroundColor(color),
-        )],
-    )
-}
-
 /// Puts the panel up as a level starts.
 pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, config: Res<MazeConfig>) {
     let world = maze.grid.world_size();
@@ -162,15 +123,15 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, config: Res<MazeConf
             panel.spawn((FactoryCount, label("FACTORIES", palette::PHOSPHOR_DIM)));
             panel
                 .spawn(Node {
-                    width: px(DIAL),
-                    height: px(DIAL),
+                    width: px(RING),
+                    height: px(RING),
                     ..default()
                 })
-                .with_children(|dial| {
+                .with_children(|ring| {
                     for index in 0..LAMPS {
                         let out = Vec2::from_angle(index as f32 * FRAC_PI_4);
-                        let middle = Vec2::splat(DIAL * 0.5) + flip(out) * (DIAL - LAMP) * 0.5;
-                        dial.spawn((
+                        let middle = Vec2::splat(RING * 0.5) + flip(out) * (RING - LAMP) * 0.5;
+                        ring.spawn((
                             CompassLamp(index),
                             Node {
                                 position_type: PositionType::Absolute,
@@ -183,8 +144,6 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, config: Res<MazeConf
                             BackgroundColor(palette::GAUGE_BACK),
                         ));
                     }
-                    dial.spawn(hand(Hand::Hull, 26.0, 12.0, palette::PHOSPHOR_DIM));
-                    dial.spawn(hand(Hand::Turret, 46.0, 4.0, palette::TURRET));
                 });
             panel.spawn(label("POSITION", palette::PHOSPHOR_DIM));
             panel.spawn((
@@ -273,24 +232,15 @@ pub fn draw_compass(
     }
 }
 
-/// Turns the dial's hands, and moves the dot on the map.
+/// Moves the dot on the map.
 pub fn draw_position(
     maze: Option<Res<Maze>>,
-    tanks: Query<(&Transform, &Heading, &Turret), With<Tank>>,
-    mut hands: Query<(&Hand, &mut UiTransform)>,
+    tanks: Query<&Transform, With<Tank>>,
     mut dots: Query<&mut Node, With<MapDot>>,
 ) {
-    let (Some(maze), Some((at, heading, turret))) = (maze, tanks.iter().next()) else {
+    let (Some(maze), Some(at)) = (maze, tanks.iter().next()) else {
         return;
     };
-    for (hand, mut transform) in &mut hands {
-        let bearing = match hand {
-            Hand::Hull => heading.0,
-            Hand::Turret => turret.0,
-        };
-        // The interface turns clockwise, and the world the other way.
-        transform.rotation = Rot2::radians(-bearing);
-    }
     let across = at.translation.truncate() / maze.grid.world_size();
     for mut dot in &mut dots {
         dot.left = percent(across.x * 100.0);
