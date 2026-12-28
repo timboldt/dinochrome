@@ -16,6 +16,7 @@ pub mod factory;
 pub mod flash;
 pub mod maze;
 pub mod menu;
+pub mod mine;
 pub mod palette;
 pub mod panel;
 pub mod player;
@@ -154,14 +155,14 @@ impl Plugin for SimPlugin {
                     drone::aim_drones,
                     player::move_hulls,
                     player::burn_fuel,
-                    drone::ram_tank,
+                    (drone::ram_tank, mine::trip_mines, mine::lay_mines).chain(),
                     turret::slew_turrets,
                     weapon::move_shells,
                     weapon::fire_weapons,
                     blast::spread,
                     factory::regrow_armor,
                     factory::build_drones,
-                    drone::destroy_dead_drones,
+                    (drone::destroy_dead_drones, mine::blow_up_mines).chain(),
                     player::lose_the_tank_when_it_dies,
                     factory::destroy_dead_factories,
                     blast::feed_infernos,
@@ -215,6 +216,7 @@ impl Plugin for PresentationPlugin {
                     menu::draw_choices,
                     player::attach_tank_sprite,
                     weapon::attach_shell_sprites,
+                    (mine::attach_mine_sprites, mine::blink_mines),
                     (blast::attach_sparks, blast::draw_sparks).chain(),
                     (drone::attach_drone_sprites, drone::sync_drone_art).chain(),
                     // The armor hangs off what the first of these attaches.

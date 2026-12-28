@@ -14,6 +14,7 @@ use crate::blast;
 use crate::drone::Drone;
 use crate::factory::{self, Factory};
 use crate::maze::{Maze, NavGrid};
+use crate::mine::Mine;
 use crate::palette;
 use crate::run::Run;
 use crate::state::Ending;
@@ -81,7 +82,7 @@ pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
 const SAFE_DISTANCE: f32 = 480.0;
 
 /// What the next tank should keep away from.
-type Threat = Or<(With<Drone>, With<Factory>)>;
+type Threat = Or<(With<Drone>, With<Mine>, With<Factory>)>;
 
 /// Creates the next tank, when one is due, somewhere it has a chance.
 ///

@@ -34,6 +34,7 @@ use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
+use dinochrome_game::mine;
 use dinochrome_game::palette;
 use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
 use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
@@ -354,6 +355,34 @@ fn the_mouse_points_into_the_world_and_only_takes_over_when_moved() {
     move_mouse(&mut app, size / 2.0 + Vec2::new(230.0, -100.0));
     step(&mut app, 2);
     assert!(app.world().resource::<Pointer>().in_use());
+}
+
+#[test]
+fn a_mine_is_drawn_with_a_light_that_blinks() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let at = Vec2::splat(-500.0);
+    let mine = mine::spawn(&mut app.world_mut().commands(), at, 0);
+    app.world_mut().flush();
+    let mut seen = Vec::new();
+    for _ in 0..90 {
+        step(&mut app, 1);
+        let mut lights = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<mine::Light>>();
+        if let Ok(light) = lights.single(app.world())
+            && !seen.contains(light)
+        {
+            seen.push(*light);
+        }
+    }
+    assert!(app.world().get::<Sprite>(mine).is_some());
+    assert!(seen.contains(&Visibility::Hidden), "always on: {seen:?}");
+    assert!(
+        seen.contains(&Visibility::Inherited),
+        "always off: {seen:?}"
+    );
 }
 
 #[test]

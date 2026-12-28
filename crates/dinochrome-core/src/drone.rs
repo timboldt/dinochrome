@@ -34,7 +34,7 @@ use crate::rng::SimRng;
 use crate::weapon::WeaponParams;
 
 /// How many drone kinds there are. The spawn table is indexed by this.
-pub const KIND_COUNT: usize = 7;
+pub const KIND_COUNT: usize = 8;
 
 /// The kinds of drone a factory can build, dumbest first.
 ///
@@ -59,6 +59,9 @@ pub enum DroneKind {
     /// Slow, armed and armored. It takes a lot of shells, and is a lot of corridor to
     /// get past.
     Bulwark,
+    /// Unarmed, and in no hurry to meet you. It leaves mines behind it: see
+    /// [`crate::mine`].
+    Sapper,
     /// Pathfinds. There is no corner it does not know the way around; the only
     /// thing that beats it is killing it.
     Assassin,
@@ -73,6 +76,7 @@ impl DroneKind {
         Self::Powderkeg,
         Self::Hunter,
         Self::Bulwark,
+        Self::Sapper,
         Self::Assassin,
     ];
 
@@ -85,6 +89,7 @@ impl DroneKind {
             Self::Powderkeg => 4,
             Self::Hunter => 5,
             Self::Bulwark => 6,
+            Self::Sapper => 7,
             Self::Assassin => 8,
         }
     }
@@ -96,6 +101,7 @@ impl DroneKind {
             Self::Drifter => 25,
             Self::Lancer => 50,
             Self::Powderkeg => 50,
+            Self::Sapper => 75,
             Self::Hunter => 100,
             Self::Bulwark => 150,
             Self::Assassin => 200,
@@ -234,6 +240,25 @@ impl DroneKind {
                 pursuit: Pursuit::Greedy,
                 blast: BlastParams::BULWARK,
             },
+            Self::Sapper => DroneParams {
+                hull: HullParams {
+                    max_speed: 80.0,
+                    accel: 240.0,
+                    brake: 320.0,
+                },
+                weapon: None,
+                cruise: 1.0,
+                radius: 14.0,
+                group: 1,
+                ram: 50,
+                health: 20,
+                sight: 0.0,
+                lunge: 0.0,
+                weave: 0.0,
+                repath: 0.0,
+                pursuit: Pursuit::Wander,
+                blast: BlastParams::DRONE,
+            },
             Self::Assassin => DroneParams {
                 hull: HullParams {
                     max_speed: 155.0,
@@ -324,15 +349,15 @@ pub struct DroneParams {
 /// alive on levels 4, 7 and 9 (see [`crate::production::live_cap`]). Later levels keep some
 /// of the cheap ones, so that there is always something worth shooting at.
 const MIX: [[u8; KIND_COUNT]; 9] = [
-    [10, 0, 0, 0, 0, 0, 0],
-    [7, 3, 0, 0, 0, 0, 0],
-    [7, 2, 1, 0, 0, 0, 0],
-    [6, 2, 1, 1, 0, 0, 0],
-    [4, 2, 2, 1, 1, 0, 0],
-    [3, 2, 2, 1, 1, 1, 0],
-    [3, 2, 2, 1, 1, 1, 0],
-    [2, 2, 2, 1, 1, 1, 1],
-    [1, 2, 2, 1, 1, 1, 1],
+    [10, 0, 0, 0, 0, 0, 0, 0],
+    [7, 3, 0, 0, 0, 0, 0, 0],
+    [7, 2, 1, 0, 0, 0, 0, 0],
+    [6, 2, 1, 1, 0, 0, 0, 0],
+    [4, 2, 2, 1, 1, 0, 0, 0],
+    [3, 2, 2, 1, 1, 1, 0, 0],
+    [2, 2, 2, 1, 1, 1, 1, 0],
+    [2, 2, 1, 1, 1, 1, 1, 1],
+    [1, 2, 1, 1, 1, 1, 1, 1],
 ];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
@@ -607,7 +632,7 @@ mod tests {
             assert!(params.ram > 0, "{kind:?}");
         }
         let unarmed = |kind: &&DroneKind| kind.params().weapon.is_none();
-        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 4);
+        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 5);
     }
 
     #[test]
@@ -633,7 +658,7 @@ mod tests {
 
     #[test]
     fn level_one_builds_nothing_but_the_dumbest_kind() {
-        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         for roll in ROLLS {
             assert_eq!(kind_at(1, roll), Some(DroneKind::Drifter), "roll {roll}");
         }
@@ -699,8 +724,8 @@ mod tests {
             for (kind, (was, is)) in DroneKind::ALL.iter().zip(before.iter().zip(now)) {
                 if *was == 0.0 && is > 0.0 {
                     assert!(is / total <= 0.3, "level {level}");
-                    // It never attacks, so it can come along with something worse.
-                    if *kind == DroneKind::Powderkeg {
+                    // These never attack, so they can come along with something worse.
+                    if matches!(kind, DroneKind::Powderkeg | DroneKind::Sapper) {
                         continue;
                     }
                     assert_eq!(live_cap(level), live_cap(level - 1), "level {level}");

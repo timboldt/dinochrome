@@ -22,6 +22,7 @@ pub mod health;
 pub mod hull;
 pub mod los;
 pub mod maze;
+pub mod mine;
 pub mod path;
 pub mod production;
 pub mod rng;
