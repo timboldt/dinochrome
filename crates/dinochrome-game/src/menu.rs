@@ -1,8 +1,10 @@
 //! Full-screen text overlays: the main menu and the pause scrim.
 
 use bevy::prelude::*;
+use dinochrome_core::score::Report;
 
 use crate::palette;
+use crate::run::Run;
 
 /// Marks entities belonging to the main menu overlay.
 #[derive(Component)]
@@ -93,18 +95,44 @@ pub fn spawn_pause_overlay(mut commands: Commands) {
     ));
 }
 
-/// The dispatch that comes in when the last factory goes down.
-///
-/// Terse on purpose.
-pub fn spawn_level_complete_overlay(mut commands: Commands) {
+/// What the Brigade has to say about a sector, going by how it went.
+fn commendation(report: &Report) -> &'static str {
+    match report {
+        Report {
+            tanks_lost: 3.., ..
+        } => "Brigade to unit: sector secured. Try to bring some of the tanks back.",
+        Report {
+            longest_chain: 8.., ..
+        } => "Brigade to unit: we saw that from here. Do it again.",
+        Report { tanks_lost: 0, .. } => "Brigade to unit: not a tank lost. Exemplary.",
+        _ => "Brigade to unit: last factory confirmed destroyed. Well done.",
+    }
+}
+
+/// The dispatch that comes in when the last factory goes down, with the sector's
+/// numbers on it.
+pub fn spawn_level_complete_overlay(mut commands: Commands, run: Res<Run>) {
+    let report = run.tally.sector();
     commands.spawn((
         LevelCompleteUi,
         overlay_root(palette::SCRIM),
         children![
-            heading("SECTOR CLEAR", palette::AMBER),
+            heading(&format!("SECTOR {} CLEAR", run.level), palette::AMBER),
+            line(commendation(&report), palette::PHOSPHOR),
             line(
-                "Brigade to unit: last factory confirmed destroyed. Well done.",
+                &format!(
+                    "Drones destroyed {} · Longest chain {} · Tanks lost {}",
+                    report.drones, report.longest_chain, report.tanks_lost
+                ),
                 palette::PHOSPHOR,
+            ),
+            line(
+                &format!(
+                    "Sector score {} · Total {}",
+                    report.points,
+                    run.tally.total()
+                ),
+                palette::AMBER,
             ),
             line(
                 "ENTER or SPACE to move on to the next sector",
@@ -114,21 +142,62 @@ pub fn spawn_level_complete_overlay(mut commands: Commands) {
     ));
 }
 
-/// The dispatch that comes in when the tank does not.
+/// The dispatch that comes in when the last tank does not.
 ///
 /// Amber rather than the hostile red, because this is the Brigade talking, not the
 /// thing that killed you.
-pub fn spawn_game_over_overlay(mut commands: Commands) {
+pub fn spawn_game_over_overlay(mut commands: Commands, run: Res<Run>) {
     commands.spawn((
         GameOverUi,
         overlay_root(palette::SCRIM),
         children![
             heading("UNIT LOST", palette::AMBER),
             line(
-                "Brigade to sector: contact lost. The factories are still standing.",
+                "Brigade to sector: contact lost. No tanks remain.",
                 palette::PHOSPHOR,
+            ),
+            line(
+                &format!(
+                    "Reached sector {} · Final score {}",
+                    run.level,
+                    run.tally.total()
+                ),
+                palette::AMBER,
             ),
             line("ENTER or SPACE to return to command", palette::PHOSPHOR_DIM),
         ],
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_brigade_notices_how_it_went() {
+        let ordinary = Report {
+            tanks_lost: 1,
+            longest_chain: 3,
+            ..default()
+        };
+        let lines = [
+            ordinary,
+            Report {
+                tanks_lost: 0,
+                ..ordinary
+            },
+            Report {
+                longest_chain: 9,
+                ..ordinary
+            },
+            Report {
+                tanks_lost: 3,
+                ..ordinary
+            },
+        ]
+        .map(|report| commendation(&report));
+        for (index, line) in lines.iter().enumerate() {
+            assert!(!lines[index + 1..].contains(line), "said twice: {line}");
+        }
+    }
 }

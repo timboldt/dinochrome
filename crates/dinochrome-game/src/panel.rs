@@ -49,9 +49,16 @@ pub enum Gauge {
     Fuel,
 }
 
-/// The count of tanks left.
-#[derive(Component)]
-pub struct TankCount;
+/// A line of text about how the game is going.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readout {
+    /// Points so far.
+    Score,
+    /// Tanks left, including the one being driven.
+    Tanks,
+    /// What the chain now going off has destroyed, if there is one.
+    Chain,
+}
 
 /// The count of factories still standing.
 #[derive(Component)]
@@ -121,7 +128,8 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
         ))
         .with_children(|panel| {
             panel.spawn(label(format!("LEVEL {}", run.level), palette::AMBER));
-            panel.spawn((TankCount, label("TANKS", palette::PHOSPHOR)));
+            panel.spawn((Readout::Score, label("SCORE", palette::AMBER)));
+            panel.spawn((Readout::Tanks, label("TANKS", palette::PHOSPHOR)));
             panel.spawn(label("ARMOR", palette::PHOSPHOR_DIM));
             panel.spawn(gauge(Gauge::Armor));
             panel.spawn(label("FUEL", palette::PHOSPHOR_DIM));
@@ -175,6 +183,8 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
                     BackgroundColor(palette::PHOSPHOR),
                 )],
             ));
+            // Last, because it comes and goes, and nothing should move when it does.
+            panel.spawn((Readout::Chain, label("", palette::AMBER)));
         });
 }
 
@@ -208,10 +218,16 @@ pub fn draw_gauges(
     }
 }
 
-/// Counts the tanks left, including the one being driven.
-pub fn draw_tanks(run: Res<Run>, mut counts: Query<&mut Text, With<TankCount>>) {
-    for mut text in &mut counts {
-        set_text(&mut text, format!("TANKS {}", run.tanks));
+/// Keeps the lines about the game up to date.
+pub fn draw_readouts(run: Res<Run>, mut readouts: Query<(&Readout, &mut Text)>) {
+    for (readout, mut text) in &mut readouts {
+        let now = match readout {
+            Readout::Score => format!("SCORE {}", run.tally.total()),
+            Readout::Tanks => format!("TANKS {}", run.tanks),
+            Readout::Chain if run.tally.chain() > 1 => format!("CHAIN OF {}", run.tally.chain()),
+            Readout::Chain => String::new(),
+        };
+        set_text(&mut text, now);
     }
 }
 

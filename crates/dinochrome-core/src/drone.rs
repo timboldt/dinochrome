@@ -65,6 +65,16 @@ impl DroneKind {
         }
     }
 
+    /// What destroying one is worth.
+    pub const fn points(self) -> u32 {
+        match self {
+            Self::Drone => 10,
+            Self::Torpedo => 25,
+            Self::Hunter => 50,
+            Self::Assassin => 100,
+        }
+    }
+
     /// Everything that makes this kind what it is.
     pub const fn params(self) -> DroneParams {
         match self {

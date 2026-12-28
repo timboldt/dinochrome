@@ -220,13 +220,14 @@ pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
         .collect()
 }
 
-/// Blows up the factories whose cores have been hit, which refuels the tank, and wins
+/// Blows up the factories whose cores have been hit, which earns points and fuel, and wins
 /// the level with the last of them.
 pub fn destroy_dead_factories(
     mut commands: Commands,
     mut nav: ResMut<NavGrid>,
     factories: Query<(Entity, &Transform, &FactoryArmor)>,
     mut tanks: Query<&mut Fuel, With<Tank>>,
+    mut run: ResMut<Run>,
     mut ending: ResMut<Ending>,
 ) {
     let mut standing = 0;
@@ -234,6 +235,7 @@ pub fn destroy_dead_factories(
     for (entity, transform, armor) in &factories {
         if armor.is_destroyed() {
             destroyed += 1;
+            run.tally.factory();
             for mut fuel in &mut tanks {
                 fuel.refill(FACTORY_REFILL);
             }

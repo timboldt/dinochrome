@@ -147,6 +147,7 @@ impl Plugin for SimPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    run::end_chain,
                     drone::steer_drones,
                     drone::aim_drones,
                     player::move_hulls,
@@ -220,7 +221,7 @@ impl Plugin for PresentationPlugin {
                     (flash::end_flashes, flash::start_flashes).chain(),
                     (
                         panel::draw_gauges,
-                        panel::draw_tanks,
+                        panel::draw_readouts,
                         panel::draw_compass,
                         panel::draw_position,
                     ),

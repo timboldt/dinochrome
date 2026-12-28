@@ -48,6 +48,7 @@ use crate::factory::{self, Factory};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{DriveCommand, Fuel, GridCollider, Hull, Tank, Velocity};
+use crate::run::Run;
 use crate::turret::{AimCommand, Traverse, Turret};
 use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
 
@@ -420,16 +421,20 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
     }
 }
 
-/// Blows up the drones that have been destroyed, which earns the tank a little fuel.
+/// Blows up the drones that have been destroyed, which earns points and a little fuel.
 ///
-/// Not for one that it ran into: that is no way to fill up.
+/// Not for one that the tank ran into: that is no way to win.
 pub fn destroy_dead_drones(
     mut commands: Commands,
-    drones: Query<(Entity, &Transform, &Health, Has<blast::Rammed>), With<Drone>>,
+    drones: Query<(Entity, &Drone, &Transform, &Health, Has<blast::Rammed>)>,
     mut tanks: Query<(Entity, &mut Fuel), With<Tank>>,
+    mut run: ResMut<Run>,
 ) {
-    for (entity, transform, health, rammed) in &drones {
+    for (entity, drone, transform, health, rammed) in &drones {
         if health.is_dead() {
+            if !rammed {
+                run.tally.drone(drone.kind.points());
+            }
             let mut spared = None;
             for (tank, mut fuel) in &mut tanks {
                 if rammed {

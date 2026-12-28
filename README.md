@@ -147,6 +147,9 @@ Whatever is destroyed explodes, in a ring that takes a moment to spread. A ring 
 off any drone it touches, hurts the tank and eats armor, whoever started it, so a
 factory going up in a crowd takes the crowd with it. Walls stop it.
 
+Each thing in a chain scores more than the last: the second to go up is worth twice its
+points, the third three times, and so on up to ten. Running into a drone scores nothing.
+
 Driving burns fuel, and running dry destroys the tank. Destroying a factory puts back
 30% of a tank, and shooting a drone 1%. The panel on the right shows armor, fuel and
 position in the maze. A ring of lamps lights up toward the factories, amber for the

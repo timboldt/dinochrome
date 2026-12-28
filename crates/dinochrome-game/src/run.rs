@@ -1,7 +1,8 @@
 //! One game, from leaving the menu to the last tank: which level it has got to and
-//! how many tanks are left.
+//! how many tanks are left, and the score.
 
 use bevy::prelude::*;
+use dinochrome_core::score::Tally;
 
 use crate::blast::{Blast, Inferno};
 use crate::drone::Drone;
@@ -20,6 +21,8 @@ pub struct Run {
     pub level: u32,
     /// Tanks left, counting the one being driven.
     pub tanks: u32,
+    /// The score.
+    pub tally: Tally,
 }
 
 impl Default for Run {
@@ -27,6 +30,7 @@ impl Default for Run {
         Self {
             level: 1,
             tanks: TANKS,
+            tally: Tally::default(),
         }
     }
 }
@@ -42,6 +46,18 @@ pub fn start(mut run: ResMut<Run>, config: Res<MazeConfig>) {
 /// Moves on to the next level.
 pub fn advance(mut run: ResMut<Run>) {
     run.level += 1;
+    run.tally.next_sector();
+}
+
+/// Ends the chain once everything has stopped exploding.
+pub fn end_chain(
+    mut run: ResMut<Run>,
+    blasts: Query<(), With<Blast>>,
+    infernos: Query<(), With<Inferno>>,
+) {
+    if run.tally.chain() > 0 && blasts.is_empty() && infernos.is_empty() {
+        run.tally.end_chain();
+    }
 }
 
 /// Everything a level puts on the field.

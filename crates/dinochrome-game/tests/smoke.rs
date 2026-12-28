@@ -23,6 +23,7 @@ use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_core::score::{FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno};
@@ -939,6 +940,8 @@ fn a_cleared_level_leads_on_to_the_next_with_nothing_left_behind() {
     assert_eq!(state(&app), AppState::Playing);
     let run = app.world().resource::<Run>();
     assert_eq!((run.level, run.tanks), (2, TANKS));
+    assert!(run.tally.total() >= FACTORY_POINTS, "the score carries on");
+    assert_eq!(run.tally.sector(), Report::default());
     assert_eq!(tank_count(&mut app), 1);
     assert_eq!(tank_health(&mut app), 100);
     assert_eq!(fuel_left(&mut app), 1.0);
@@ -1523,6 +1526,56 @@ fn a_packed_crowd_goes_up_one_after_another_and_a_spread_out_one_does_not() {
     assert_eq!(left, 5, "only the one that was shot");
 }
 
+/// The score so far.
+fn score(app: &App) -> u32 {
+    app.world().resource::<Run>().tally.total()
+}
+
+#[test]
+fn a_chain_scores_more_for_every_drone_in_it() {
+    let points = DroneKind::Drone.points();
+    // Close enough to set each other off, and then too far apart to.
+    for (gap, expected) in [(50.0, points * (1 + 2 + 3 + 4)), (90.0, points)] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        let first = maze_center(&app) - Vec2::X * 300.0;
+        let line: Vec<(Entity, Vec2)> = (0..4)
+            .map(|index| {
+                let at = first + Vec2::X * gap * index as f32;
+                (place_drone(&mut app, DroneKind::Drone, at), at)
+            })
+            .collect();
+        app.world_mut()
+            .get_mut::<Health>(line[0].0)
+            .expect("a drone")
+            .damage(1000);
+        for _ in 0..120 {
+            for &(drone, at) in &line {
+                if app.world().get_entity(drone).is_ok() {
+                    place_at(&mut app, drone, at);
+                }
+            }
+            step(&mut app, 1);
+        }
+        assert_eq!(score(&app), expected, "{gap} apart");
+        let tally = app.world().resource::<Run>().tally;
+        assert_eq!(tally.chain(), 0, "it is all over");
+    }
+}
+
+#[test]
+fn running_into_a_drone_scores_nothing() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    place_drone(&mut app, DroneKind::Assassin, center + Vec2::X * 20.0);
+    step(&mut app, 30);
+    assert_eq!(count::<Drone>(&mut app), 0);
+    assert_eq!(score(&app), 0);
+}
+
 #[test]
 fn a_drone_going_up_close_by_hurts_the_tank_once() {
     let mut app = headless_app(arena());
@@ -2007,6 +2060,7 @@ fn a_game_lasts_exactly_as_many_tanks_as_it_starts_with() {
     start_playing(&mut app);
     let run = app.world().resource::<Run>();
     assert_eq!((run.level, run.tanks), (1, TANKS));
+    assert_eq!(run.tally, Tally::default());
 }
 
 #[test]
