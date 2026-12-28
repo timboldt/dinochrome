@@ -23,11 +23,13 @@ use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_core::production::live_cap;
+use dinochrome_core::score::{FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno};
 use dinochrome_game::drone::{self, DRONE_RADIUS, Drone};
-use dinochrome_game::factory::{Factory, FactoryArmor, LIVE_CAP};
+use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::player::{DriveCommand, Fuel, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
@@ -939,6 +941,8 @@ fn a_cleared_level_leads_on_to_the_next_with_nothing_left_behind() {
     assert_eq!(state(&app), AppState::Playing);
     let run = app.world().resource::<Run>();
     assert_eq!((run.level, run.tanks), (2, TANKS));
+    assert!(run.tally.total() >= FACTORY_POINTS, "the score carries on");
+    assert_eq!(run.tally.sector(), Report::default());
     assert_eq!(tank_count(&mut app), 1);
     assert_eq!(tank_health(&mut app), 100);
     assert_eq!(fuel_left(&mut app), 1.0);
@@ -1219,9 +1223,37 @@ fn drone_positions(app: &mut App) -> Vec<Vec2> {
         .collect()
 }
 
+/// The level by which factories are as busy as they get.
+const BUSY_LEVEL: u32 = 7;
+
+/// How many drones a factory may have alive by then.
+const LIVE_CAP: usize = 6;
+
+/// One factory, as busy as they get.
+fn busy_factory() -> MazeConfig {
+    MazeConfig {
+        level: BUSY_LEVEL,
+        ..arena_with_factories(1)
+    }
+}
+
+#[test]
+fn a_first_level_factory_builds_fewer_drones_and_slower() {
+    let mut app = headless_app(arena_with_factories(1));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    step(&mut app, 380);
+    assert_eq!(count::<Drone>(&mut app), 0, "too early");
+    step(&mut app, 20);
+    assert_eq!(count::<Drone>(&mut app), 1);
+    step(&mut app, 1800);
+    assert_eq!(count::<Drone>(&mut app), live_cap(1));
+    assert!(live_cap(1) < LIVE_CAP);
+}
+
 #[test]
 fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     // Nothing to shoot at and nothing shooting back: this is about the timer.
     remove_tank(&mut app);
@@ -1244,7 +1276,7 @@ fn a_factory_ships_its_first_drone_on_the_interval_and_not_before() {
 
 #[test]
 fn a_factory_stops_building_at_its_cap_and_stays_there() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     remove_tank(&mut app);
 
@@ -1266,7 +1298,7 @@ fn a_factory_stops_building_at_its_cap_and_stays_there() {
 
 #[test]
 fn a_factory_already_at_its_cap_still_panics() {
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     remove_tank(&mut app);
     step(&mut app, 1500);
@@ -1291,7 +1323,7 @@ fn a_destroyed_drone_makes_room_for_another() {
     // The cap has to count what is alive, not what has ever been built. A factory
     // that stopped for good after six would make clearing a level a matter of
     // waiting rather than fighting.
-    let mut app = headless_app(arena_with_factories(1));
+    let mut app = headless_app(busy_factory());
     start_playing(&mut app);
     remove_tank(&mut app);
 
@@ -1521,6 +1553,56 @@ fn a_packed_crowd_goes_up_one_after_another_and_a_spread_out_one_does_not() {
     }
     let (_, left) = chain(90.0, 6);
     assert_eq!(left, 5, "only the one that was shot");
+}
+
+/// The score so far.
+fn score(app: &App) -> u32 {
+    app.world().resource::<Run>().tally.total()
+}
+
+#[test]
+fn a_chain_scores_more_for_every_drone_in_it() {
+    let points = DroneKind::Drone.points();
+    // Close enough to set each other off, and then too far apart to.
+    for (gap, expected) in [(50.0, points * (1 + 2 + 3 + 4)), (90.0, points)] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        let first = maze_center(&app) - Vec2::X * 300.0;
+        let line: Vec<(Entity, Vec2)> = (0..4)
+            .map(|index| {
+                let at = first + Vec2::X * gap * index as f32;
+                (place_drone(&mut app, DroneKind::Drone, at), at)
+            })
+            .collect();
+        app.world_mut()
+            .get_mut::<Health>(line[0].0)
+            .expect("a drone")
+            .damage(1000);
+        for _ in 0..120 {
+            for &(drone, at) in &line {
+                if app.world().get_entity(drone).is_ok() {
+                    place_at(&mut app, drone, at);
+                }
+            }
+            step(&mut app, 1);
+        }
+        assert_eq!(score(&app), expected, "{gap} apart");
+        let tally = app.world().resource::<Run>().tally;
+        assert_eq!(tally.chain(), 0, "it is all over");
+    }
+}
+
+#[test]
+fn running_into_a_drone_scores_nothing() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    place_drone(&mut app, DroneKind::Assassin, center + Vec2::X * 20.0);
+    step(&mut app, 30);
+    assert_eq!(count::<Drone>(&mut app), 0);
+    assert_eq!(score(&app), 0);
 }
 
 #[test]
@@ -2007,6 +2089,7 @@ fn a_game_lasts_exactly_as_many_tanks_as_it_starts_with() {
     start_playing(&mut app);
     let run = app.world().resource::<Run>();
     assert_eq!((run.level, run.tanks), (1, TANKS));
+    assert_eq!(run.tally, Tally::default());
 }
 
 #[test]
@@ -2086,7 +2169,7 @@ fn a_lost_run_stands_down_to_the_menu_with_nothing_left_behind() {
     start_playing(&mut app);
     down_to_the_last_tank(&mut app);
     // Long enough for the factory to have built something.
-    step(&mut app, 240);
+    step(&mut app, 420);
     assert!(count::<Drone>(&mut app) > 0);
     lose_the_tank(&mut app);
     assert_eq!(state(&app), AppState::GameOver);

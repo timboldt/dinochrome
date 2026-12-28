@@ -15,14 +15,14 @@
 //! [`NavGrid`], which counts a standing factory as wall.
 //!
 //! A factory builds drones on a timer, and they are its only defence: it has no gun.
-//! It may only have so many alive at once ([`LIVE_CAP`]), because unbounded
+//! It may only have so many alive at once ([`production::live_cap`]), because unbounded
 //! production would let a player who ignored a factory come back to a maze full of
 //! drones.
 
 use bevy::prelude::*;
 use dinochrome_core::armor::{self, Armor, Regrowth};
 use dinochrome_core::fuel::FACTORY_REFILL;
-use dinochrome_core::production::Production;
+use dinochrome_core::production::{self, Production};
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
 use crate::blast;
@@ -45,16 +45,6 @@ pub struct Factory {
     /// its drones' route recomputes so a fleet does not all think on the same tick.
     pub built: u32,
 }
-
-/// How many of its own drones a factory may have alive at once, when it is calm.
-///
-/// One that is being shot at gets some [extra room](Production::extra_room).
-///
-/// The answer to camping from the other direction. A player who parks somewhere
-/// safe and farms a factory should run out of things to shoot, not be buried; six
-/// is enough to make a factory's neighbourhood genuinely dangerous and few enough
-/// that clearing it out stays possible.
-pub const LIVE_CAP: usize = 6;
 
 /// Seconds before a factory at its cap tries again.
 ///
@@ -94,12 +84,12 @@ const Z_CORE: f32 = 0.1;
 /// Every factory starts with a full interval on the clock rather than shipping a
 /// drone the instant the level begins, so the opening seconds are navigation
 /// rather than an ambush.
-pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>) {
+pub fn spawn_factories(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
     for &cell in &maze.factories {
         let at = maze.grid.cell_center(cell);
         commands.spawn((
             Factory {
-                line: Production::new(),
+                line: Production::new(run.level),
                 built: 0,
             },
             Faction::Hostile,
@@ -131,11 +121,11 @@ pub fn build_drones(
 
         // Counted rather than tracked on the factory, because a drone can die to
         // anything at any time and a counter maintained from three places is a
-        // counter that eventually disagrees with the world. At a cap of six
+        // counter that eventually disagrees with the world. At a cap of six or less
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
         let live = built.iter().filter(|by| by.0 == entity).count();
-        if live >= LIVE_CAP + factory.line.extra_room() {
+        if live >= production::live_cap(run.level) + factory.line.extra_room() {
             factory.line.hold(CAP_RETRY);
             continue;
         }
@@ -220,13 +210,14 @@ pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
         .collect()
 }
 
-/// Blows up the factories whose cores have been hit, which refuels the tank, and wins
+/// Blows up the factories whose cores have been hit, which earns points and fuel, and wins
 /// the level with the last of them.
 pub fn destroy_dead_factories(
     mut commands: Commands,
     mut nav: ResMut<NavGrid>,
     factories: Query<(Entity, &Transform, &FactoryArmor)>,
     mut tanks: Query<&mut Fuel, With<Tank>>,
+    mut run: ResMut<Run>,
     mut ending: ResMut<Ending>,
 ) {
     let mut standing = 0;
@@ -234,6 +225,7 @@ pub fn destroy_dead_factories(
     for (entity, transform, armor) in &factories {
         if armor.is_destroyed() {
             destroyed += 1;
+            run.tally.factory();
             for mut fuel in &mut tanks {
                 fuel.refill(FACTORY_REFILL);
             }

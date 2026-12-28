@@ -174,6 +174,7 @@ pub fn lose_the_tank_when_it_dies(
     for (entity, transform, health) in &tanks {
         if health.is_dead() {
             run.tanks = run.tanks.saturating_sub(1);
+            run.tally.tank_lost();
             info!("unit lost, {} left", run.tanks);
             let at = transform.translation.truncate();
             blast::set_off(&mut commands, BlastParams::TANK, at, None);

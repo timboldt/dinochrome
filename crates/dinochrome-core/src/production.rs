@@ -4,8 +4,23 @@
 //! builds, up to a limit, and it calms down in stages once it is left alone. An
 //! attack that is not finished therefore leaves things worse than before it.
 
-/// Seconds between drones for a factory nobody is bothering.
-pub const INTERVAL: f32 = 3.5;
+/// Seconds between drones on the first level, for a factory nobody is bothering.
+const FIRST_INTERVAL: f32 = 6.5;
+
+/// How much sooner each drone comes on every level after that, in seconds.
+const INTERVAL_STEP: f32 = 0.5;
+
+/// The shortest that gets.
+const SHORTEST_INTERVAL: f32 = 3.5;
+
+/// How many of its own drones a factory may have alive at once, when it is calm.
+///
+/// Two more levels allow it one more drone, from three up to six. A player who parks
+/// somewhere safe and farms a factory should run out of things to shoot, and one who
+/// drives in should be in danger without being buried.
+pub fn live_cap(level: u32) -> usize {
+    3 + (level.saturating_sub(1) / 2).min(3) as usize
+}
 
 /// How many times over a factory can double its rate.
 const MAX_ALARM: u32 = 2;
@@ -22,6 +37,8 @@ const CALM_AFTER: f32 = 4.0;
 /// One factory's production line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Production {
+    /// Seconds between drones when it is calm.
+    calm_interval: f32,
     /// Seconds until the next drone is due.
     countdown: f32,
     /// How many times the rate is doubled at the moment.
@@ -30,17 +47,14 @@ pub struct Production {
     calm: f32,
 }
 
-impl Default for Production {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Production {
     /// A calm factory with a full interval to go before its first drone.
-    pub fn new() -> Self {
+    pub fn new(level: u32) -> Self {
+        let sooner = INTERVAL_STEP * level.saturating_sub(1) as f32;
+        let calm_interval = (FIRST_INTERVAL - sooner).max(SHORTEST_INTERVAL);
         Self {
-            countdown: INTERVAL,
+            calm_interval,
+            countdown: calm_interval,
             alarm: 0,
             calm: 0.0,
         }
@@ -48,7 +62,7 @@ impl Production {
 
     /// Seconds between drones at the moment.
     pub fn interval(&self) -> f32 {
-        INTERVAL / (1 << self.alarm) as f32
+        self.calm_interval / (1 << self.alarm) as f32
     }
 
     /// How many drones over its usual limit the factory may have at the moment.
@@ -97,6 +111,8 @@ mod tests {
     use super::*;
     use crate::FIXED_DT;
 
+    const INTERVAL: f32 = FIRST_INTERVAL;
+
     /// How many drones come out in `seconds`.
     fn built_in(line: &mut Production, seconds: f32) -> u32 {
         let mut built = 0;
@@ -111,12 +127,12 @@ mod tests {
 
     #[test]
     fn a_calm_factory_builds_on_the_interval() {
-        assert_eq!(built_in(&mut Production::new(), INTERVAL * 4.0 + 0.5), 4);
+        assert_eq!(built_in(&mut Production::new(1), INTERVAL * 4.0 + 0.5), 4);
     }
 
     #[test]
     fn hits_shorten_the_interval_down_to_a_floor() {
-        let mut line = Production::new();
+        let mut line = Production::new(1);
         let mut before = line.interval();
         for _ in 0..MAX_ALARM {
             line.hit();
@@ -132,7 +148,7 @@ mod tests {
 
     #[test]
     fn there_is_only_extra_room_while_frightened() {
-        let mut line = Production::new();
+        let mut line = Production::new(1);
         assert_eq!(line.extra_room(), 0);
         for _ in 0..50 {
             line.hit();
@@ -144,7 +160,7 @@ mod tests {
 
     #[test]
     fn a_factory_left_alone_calms_right_down_and_no_further() {
-        let mut line = Production::new();
+        let mut line = Production::new(1);
         for _ in 0..MAX_ALARM {
             line.hit();
         }
@@ -158,12 +174,25 @@ mod tests {
 
     #[test]
     fn a_hit_keeps_a_frightened_factory_frightened() {
-        let mut line = Production::new();
+        let mut line = Production::new(1);
         line.hit();
         for _ in 0..10 {
             built_in(&mut line, CALM_AFTER * 0.8);
             line.hit();
         }
         assert_eq!(line.interval(), INTERVAL / (1 << MAX_ALARM) as f32);
+    }
+
+    #[test]
+    fn factories_get_busier_with_the_level_up_to_a_limit() {
+        for level in 1..12 {
+            let (now, next) = (Production::new(level), Production::new(level + 1));
+            assert!(next.interval() <= now.interval());
+            assert!(live_cap(level + 1) >= live_cap(level));
+        }
+        assert_eq!((live_cap(0), live_cap(1)), (3, 3));
+        assert_eq!((live_cap(7), live_cap(u32::MAX)), (6, 6));
+        assert_eq!(Production::new(7).interval(), SHORTEST_INTERVAL);
+        assert_eq!(Production::new(u32::MAX).interval(), SHORTEST_INTERVAL);
     }
 }
