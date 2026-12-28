@@ -95,7 +95,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - The hull gets a visible front and swings to line up with its travel. Movement never waits for the swing.
 - When reversing, the hull backs up rather than spinning around, so it never swings more than 90°.
 - The turret ignores the hull's turning and keeps its bearing. Left and Right arrows turn it counter-clockwise and clockwise while held, replacing arrows that point it directly.
-- Each turn starts slowly and builds to full speed in under half a second, so a tap nudges the turret and holding swings it.
+- Each turn starts slowly and builds to full speed in about a third of a second, so a tap nudges the turret and holding swings it.
 - Playtesting ruled out two alternatives: a turret that turns with the hull, as in the original, and arrows that point it directly.
 - Drones keep their current aiming.
 - **Tests:** reversing doesn't spin the hull; the arrows turn the right way; a tap moves the turret under 2°; the turret keeps its bearing when the hull turns.

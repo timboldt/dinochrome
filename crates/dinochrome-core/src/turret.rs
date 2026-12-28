@@ -29,16 +29,13 @@ pub struct TurretParams {
 impl TurretParams {
     /// Turret tuning for the player's tank.
     ///
-    /// Half a turn per second: quick enough to answer something that has just
-    /// come round a corner, slow enough that turning to face the other way is a
-    /// decision with a cost.
-    pub const TANK: Self = Self { traverse: PI };
+    /// Three quarters of a turn per second, which a [`HandTurn`] has to wind up to:
+    /// quick enough to answer something that has just come round a corner, slow
+    /// enough that turning to face the other way is a decision with a cost.
+    pub const TANK: Self = Self { traverse: PI * 1.5 };
 
-    /// Traverse for a factory's defence gun.
-    ///
-    /// Slower than a tank's, because a building should be beatable by moving. A
-    /// player who circles one faster than it can follow has earned the shot.
-    pub const FACTORY: Self = Self { traverse: PI * 0.6 };
+    /// Turret tuning for every drone.
+    pub const DRONE: Self = Self { traverse: PI };
 }
 
 impl Default for TurretParams {
@@ -63,10 +60,10 @@ pub fn aim_angle(command: Vec2) -> Option<f32> {
 }
 
 /// The slowest a hand-turned turret goes, as a fraction of its traverse rate.
-const CREEP: f32 = 0.1;
+const CREEP: f32 = 0.067;
 
 /// How long a turn has to be held to reach the full traverse rate, in seconds.
-const WIND_UP: f32 = 0.4;
+const WIND_UP: f32 = 0.3;
 
 /// A turret being turned left and right by hand.
 ///
@@ -126,7 +123,8 @@ mod tests {
     use super::*;
     use crate::FIXED_DT;
 
-    const P: TurretParams = TurretParams::TANK;
+    const P: TurretParams = TurretParams::DRONE;
+    const TANK: TurretParams = TurretParams::TANK;
 
     /// Runs `ticks` simulation steps aiming at a constant bearing.
     fn run(mut angle: f32, desired: f32, ticks: u32) -> f32 {
@@ -247,7 +245,7 @@ mod tests {
     /// Turns by hand from zero for `ticks`, returning how far it got.
     fn by_hand(command: f32, ticks: u32) -> f32 {
         let mut hand = HandTurn::default();
-        (0..ticks).fold(0.0, |angle, _| hand.step(angle, command, P, FIXED_DT))
+        (0..ticks).fold(0.0, |angle, _| hand.step(angle, command, TANK, FIXED_DT))
     }
 
     #[test]
@@ -263,10 +261,10 @@ mod tests {
         assert!(by_hand(1.0, 1).to_degrees() < 0.5);
         assert!(by_hand(1.0, 5).to_degrees() < 2.0);
         // Turning right round is still quick.
-        assert!(by_hand(1.0, 45) > PI * 0.5);
+        assert!(by_hand(1.0, 33) > PI * 0.5, "a quarter turn");
         // Held long enough, it is going at the full rate and no faster.
         let last = by_hand(1.0, 41) - by_hand(1.0, 40);
-        assert!((last - P.traverse * FIXED_DT).abs() < 1e-5, "got {last}");
+        assert!((last - TANK.traverse * FIXED_DT).abs() < 1e-5, "got {last}");
     }
 
     #[test]
@@ -274,10 +272,10 @@ mod tests {
         for interruption in [0.0, -1.0] {
             let mut hand = HandTurn::default();
             for _ in 0..60 {
-                hand.step(0.0, 1.0, P, FIXED_DT);
+                hand.step(0.0, 1.0, TANK, FIXED_DT);
             }
-            hand.step(0.0, interruption, P, FIXED_DT);
-            let nudge = hand.step(0.0, 1.0, P, FIXED_DT);
+            hand.step(0.0, interruption, TANK, FIXED_DT);
+            let nudge = hand.step(0.0, 1.0, TANK, FIXED_DT);
             assert_eq!(nudge, by_hand(1.0, 1), "after {interruption}");
         }
     }
@@ -285,7 +283,7 @@ mod tests {
     #[test]
     fn turning_by_hand_carries_on_through_the_fold() {
         let mut hand = HandTurn::default();
-        assert!(hand.step(PI - 1e-3, 1.0, P, FIXED_DT) < 0.0);
+        assert!(hand.step(PI - 1e-3, 1.0, TANK, FIXED_DT) < 0.0);
     }
 
     #[test]
