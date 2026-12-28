@@ -7,12 +7,14 @@
 //! what the frame rate is. No simulation system reads `Time::delta`.
 
 use bevy::prelude::*;
+use dinochrome_core::blast::BlastParams;
 use dinochrome_core::{FIXED_DT, collision, health, hull, turret, weapon};
 
+use crate::blast;
 use crate::factory::{self, Factory};
 use crate::maze::Maze;
 use crate::palette;
-use crate::state::AppState;
+use crate::state::Ending;
 use crate::turret::{AimCommand, MUZZLE_OFFSET, Traverse, TurnCommand, Turret};
 use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
 
@@ -90,22 +92,24 @@ pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
     ));
 }
 
-/// Ends the run when the tank is destroyed.
+/// Blows the tank up when it is destroyed, which loses the run.
 ///
 /// The tank is despawned here rather than left as a wreck, so that nothing keeps
 /// shooting at a corpse and no system has to learn the difference between a live
-/// tank and a dead one. What the player sees is the [`AppState::GameOver`] screen,
+/// tank and a dead one. What the player sees is the [`AppState::GameOver`](crate::state::AppState::GameOver) screen,
 /// which the camera stays put behind.
 pub fn end_run_when_the_tank_dies(
     mut commands: Commands,
-    tanks: Query<(Entity, &Health), With<Tank>>,
-    mut next: ResMut<NextState<AppState>>,
+    tanks: Query<(Entity, &Transform, &Health), With<Tank>>,
+    mut ending: ResMut<Ending>,
 ) {
-    for (entity, health) in &tanks {
+    for (entity, transform, health) in &tanks {
         if health.is_dead() {
             info!("unit lost");
+            let at = transform.translation.truncate();
+            blast::set_off(&mut commands, BlastParams::TANK, at, None);
             commands.entity(entity).despawn();
-            next.set(AppState::GameOver);
+            ending.lose();
         }
     }
 }

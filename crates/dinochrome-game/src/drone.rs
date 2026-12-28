@@ -29,12 +29,14 @@ use std::f32::consts::FRAC_PI_4;
 
 use bevy::math::IVec2;
 use bevy::prelude::*;
+use dinochrome_core::blast::BlastParams;
 use dinochrome_core::drone::Pursuit;
 use dinochrome_core::grid::ORTHOGONAL;
 use dinochrome_core::{
     DroneKind, FIXED_DT, Grid, drone, health, hull, los, path, turret as core_turret, weapon,
 };
 
+use crate::blast;
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{DriveCommand, GridCollider, Hull, Tank, Velocity};
@@ -317,18 +319,29 @@ type Rammed<'w, 's> = Query<
     (With<Tank>, Without<Drone>),
 >;
 
+/// The drones, as things to run into the tank.
+type Rammers<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Drone,
+        &'static Transform,
+        &'static GridCollider,
+        &'static mut Health,
+    ),
+    Without<Tank>,
+>;
+
 /// Hurts the tank for every drone touching it, and destroys those drones.
 ///
 /// A touch is two round colliders overlapping. Neither is ever inside a wall, and a
 /// wall is thicker than nothing, so there is no touching through one.
 ///
 /// The drone is as good as gone the moment it touches, so one bump counts once.
-pub fn ram_tank(
-    mut tanks: Rammed,
-    mut drones: Query<(&Drone, &Transform, &GridCollider, &mut Health), Without<Tank>>,
-) {
+pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) {
     for (tank_at, tank_radius, mut tank) in &mut tanks {
-        for (drone, at, radius, mut health) in &mut drones {
+        for (entity, drone, at, radius, mut health) in &mut drones {
             let apart = at
                 .translation
                 .truncate()
@@ -338,15 +351,23 @@ pub fn ram_tank(
             }
             let left = health.current();
             health.damage(left);
+            commands.entity(entity).insert(blast::Rammed);
             tank.damage(drone.kind.params().ram);
         }
     }
 }
 
-/// Clears out the drones that have been destroyed.
-pub fn destroy_dead_drones(mut commands: Commands, drones: Query<(Entity, &Health), With<Drone>>) {
-    for (entity, health) in &drones {
+/// Blows up the drones that have been destroyed.
+pub fn destroy_dead_drones(
+    mut commands: Commands,
+    drones: Query<(Entity, &Transform, &Health, Has<blast::Rammed>), With<Drone>>,
+    tanks: Query<Entity, With<Tank>>,
+) {
+    for (entity, transform, health, rammed) in &drones {
         if health.is_dead() {
+            let spared = tanks.iter().next().filter(|_| rammed);
+            let at = transform.translation.truncate();
+            blast::set_off(&mut commands, BlastParams::DRONE, at, spared);
             commands.entity(entity).despawn();
         }
     }

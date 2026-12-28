@@ -27,7 +27,9 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::PrimaryWindow;
 use dinochrome_core::DroneKind;
 use dinochrome_core::armor::HALF_SIZE;
+use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_game::blast::{self, Spark};
 use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
@@ -392,6 +394,32 @@ fn every_kind_of_drone_has_its_own_picture_and_only_the_armed_have_a_barrel() {
         assert!(!outlines.contains(&outline), "{kind:?} looks like another");
         outlines.push(outline);
     }
+}
+
+#[test]
+fn an_explosion_is_drawn_as_sparks_that_spread_and_go_away() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let maze = app.world().resource::<Maze>();
+    let at = maze.grid.cell_center(maze.spawn);
+    {
+        let mut commands = app.world_mut().commands();
+        blast::set_off(&mut commands, BlastParams::TANK, at, None);
+    }
+    let spread = |app: &mut App| {
+        let mut query = app.world_mut().query_filtered::<&Transform, With<Spark>>();
+        query
+            .iter(app.world())
+            .map(|spark| spark.translation.truncate().length())
+            .fold(0.0, f32::max)
+    };
+    step(&mut app, 3);
+    let early = spread(&mut app);
+    step(&mut app, 8);
+    assert!(early > 0.0 && spread(&mut app) > early);
+    step(&mut app, 60);
+    assert_eq!(count::<Spark>(&mut app), 0, "sparks left behind");
 }
 
 #[test]

@@ -24,11 +24,12 @@ use dinochrome_core::armor::{self, Armor, Regrowth};
 use dinochrome_core::production::Production;
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
+use crate::blast;
 use crate::drone::{self, BuiltBy};
 use crate::maze::{Maze, MazeConfig, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{GridCollider, Tank};
-use crate::state::AppState;
+use crate::state::Ending;
 use crate::weapon::{Faction, Shell};
 
 /// Marks a drone factory, and holds its production line.
@@ -217,21 +218,23 @@ pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
         .collect()
 }
 
-/// Clears out the factories whose cores have been hit, and ends the level with the
+/// Blows up the factories whose cores have been hit, and wins the level with the
 /// last of them.
 pub fn destroy_dead_factories(
     mut commands: Commands,
     mut nav: ResMut<NavGrid>,
     factories: Query<(Entity, &Transform, &FactoryArmor)>,
-    mut next: ResMut<NextState<AppState>>,
+    mut ending: ResMut<Ending>,
 ) {
     let mut standing = 0;
     let mut destroyed = 0;
     for (entity, transform, armor) in &factories {
         if armor.is_destroyed() {
             destroyed += 1;
-            let cell = nav.cell_at(transform.translation.truncate());
+            let at = transform.translation.truncate();
+            let cell = nav.cell_at(at);
             nav.set(cell, Cell::Open);
+            blast::set_off_factory(&mut commands, at);
             commands.entity(entity).despawn();
         } else {
             standing += 1;
@@ -243,7 +246,7 @@ pub fn destroy_dead_factories(
     // it — and a maze with nowhere to put one is a legitimate thing to generate.
     if destroyed > 0 && standing == 0 {
         info!("sector cleared");
-        next.set(AppState::LevelComplete);
+        ending.win();
     }
 }
 

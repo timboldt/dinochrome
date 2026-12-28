@@ -3,6 +3,9 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
+use dinochrome_core::FIXED_DT;
+
+use crate::blast::{Blast, Inferno};
 
 /// The screens the app can be in.
 #[derive(States, Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
@@ -15,6 +18,63 @@ pub enum AppState {
     LevelComplete,
     /// The tank is destroyed.
     GameOver,
+}
+
+/// How a level is about to end, while the last explosions are still going off.
+///
+/// The end screens stop the simulation, so they have to wait, or the best explosion
+/// of the level would freeze on its first frame.
+#[derive(Resource, Debug, Default)]
+pub struct Ending {
+    screen: Option<AppState>,
+    /// Seconds since that was decided.
+    waited: f32,
+}
+
+/// The longest an end screen waits for explosions, in seconds.
+const LONGEST_ENDING: f32 = 5.0;
+
+impl Ending {
+    /// The last factory is down.
+    pub fn win(&mut self) {
+        self.decide(AppState::LevelComplete);
+    }
+
+    /// The tank is destroyed. This stands even if the level had just been won: there
+    /// is nobody left to win it.
+    pub fn lose(&mut self) {
+        self.screen = None;
+        self.decide(AppState::GameOver);
+    }
+
+    fn decide(&mut self, screen: AppState) {
+        if self.screen.is_none() {
+            self.screen = Some(screen);
+            self.waited = 0.0;
+        }
+    }
+}
+
+/// Forgets how the last run ended.
+pub fn reset_ending(mut ending: ResMut<Ending>) {
+    *ending = Ending::default();
+}
+
+/// Brings up the end screen once everything has finished exploding.
+pub fn conclude(
+    mut ending: ResMut<Ending>,
+    blasts: Query<(), With<Blast>>,
+    infernos: Query<(), With<Inferno>>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    let Some(screen) = ending.screen else {
+        return;
+    };
+    ending.waited += FIXED_DT;
+    let quiet = blasts.is_empty() && infernos.is_empty();
+    if quiet || ending.waited >= LONGEST_ENDING {
+        next.set(screen);
+    }
 }
 
 /// How long an end screen ignores the keyboard after it comes up.

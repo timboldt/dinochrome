@@ -1,0 +1,232 @@
+//! Explosions, and what they reach.
+//!
+//! An explosion is a ring that spreads out from a point and fades. Whatever the ring
+//! touches is hit, and a drone that is hit explodes in turn, which is all there is
+//! to a chain reaction. Because a ring takes time to spread, a chain visibly ripples
+//! outward instead of happening all at once.
+//!
+//! Walls stop it. Something is only reached if there is a clear line to it from the
+//! middle of the explosion, so standing round a corner is standing in cover.
+
+use glam::Vec2;
+
+use crate::grid::Grid;
+use crate::los::line_of_sight;
+
+/// How fast every ring spreads, in pixels per second.
+const SPEED: f32 = 240.0;
+
+/// How long a ring hangs in the air, harmless, once it has stopped, in seconds.
+const FADE: f32 = 0.2;
+
+/// What kind of explosion it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlastParams {
+    /// How far the ring spreads, in pixels.
+    pub reach: f32,
+    /// How far out it knocks chips off a factory's armor, in pixels. Less than it
+    /// reaches, or a drone shot in a factory's doorway would open the building up.
+    pub bite: f32,
+    /// Damage it does to the tank. Any drone it touches is destroyed.
+    pub damage: i32,
+}
+
+impl BlastParams {
+    /// A drone going up.
+    pub const DRONE: Self = Self {
+        reach: 56.0,
+        bite: 28.0,
+        damage: 20,
+    };
+
+    /// The player's tank going up.
+    pub const TANK: Self = Self {
+        reach: 72.0,
+        bite: 28.0,
+        damage: 0,
+    };
+
+    /// A factory's core going up.
+    pub const CORE: Self = Self {
+        reach: 120.0,
+        bite: 60.0,
+        damage: 50,
+    };
+
+    /// One of the smaller explosions that follow a core's.
+    ///
+    /// Barely hurts the tank, so that being caught in the whole [`Inferno`] is
+    /// ruinous and not quite fatal.
+    pub const DEBRIS: Self = Self {
+        reach: 48.0,
+        bite: 24.0,
+        damage: 3,
+    };
+}
+
+/// One explosion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blast {
+    params: BlastParams,
+    age: f32,
+}
+
+impl Blast {
+    /// An explosion that has only just begun.
+    pub fn new(params: BlastParams) -> Self {
+        Self { params, age: 0.0 }
+    }
+
+    /// What kind it is.
+    pub fn params(&self) -> BlastParams {
+        self.params
+    }
+
+    /// Spreads for one tick, and returns whether it can still hurt anything.
+    pub fn tick(&mut self, dt: f32) -> bool {
+        let spreading = self.radius() < self.params.reach;
+        self.age += dt;
+        spreading
+    }
+
+    /// How far the ring has got, in pixels.
+    pub fn radius(&self) -> f32 {
+        (self.age * SPEED).min(self.params.reach)
+    }
+
+    /// How bright it still is, from 1 while it spreads down to 0 when it is over.
+    pub fn brightness(&self) -> f32 {
+        let hanging = self.age - self.params.reach / SPEED;
+        (1.0 - hanging / FADE).clamp(0.0, 1.0)
+    }
+
+    /// Whether there is nothing left of it.
+    pub fn is_over(&self) -> bool {
+        self.brightness() == 0.0
+    }
+
+    /// Whether the ring, centred on `from`, has reached a circle of `radius` at `at`.
+    pub fn reaches(&self, grid: &Grid, from: Vec2, at: Vec2, radius: f32) -> bool {
+        from.distance(at) <= self.radius() + radius && line_of_sight(grid, from, at)
+    }
+}
+
+/// How long a destroyed factory goes on exploding, in seconds.
+const INFERNO_TIME: f32 = 1.5;
+
+/// Seconds between the explosions that follow the first.
+const DEBRIS_INTERVAL: f32 = 0.125;
+
+/// How far from the middle of a factory those can be, in pixels.
+pub const DEBRIS_SCATTER: f32 = 90.0;
+
+/// The string of smaller explosions a destroyed factory sets off around itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inferno {
+    age: f32,
+    since_last: f32,
+}
+
+impl Inferno {
+    /// Advances by one tick, and returns whether another explosion is due.
+    pub fn tick(&mut self, dt: f32) -> bool {
+        self.age += dt;
+        self.since_last += dt;
+        let due = !self.is_over() && self.since_last >= DEBRIS_INTERVAL;
+        if due {
+            self.since_last = 0.0;
+        }
+        due
+    }
+
+    /// Whether it has burned itself out.
+    pub fn is_over(&self) -> bool {
+        self.age >= INFERNO_TIME
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FIXED_DT;
+    use crate::grid::CELL_SIZE;
+    use glam::IVec2;
+
+    fn open() -> Grid {
+        Grid::from_rows(&[".......", ".......", "......."])
+    }
+
+    #[test]
+    fn a_ring_spreads_to_its_reach_and_then_fades_out() {
+        let mut blast = Blast::new(BlastParams::DRONE);
+        let mut before = blast.radius();
+        assert_eq!(before, 0.0);
+        while blast.tick(FIXED_DT) {
+            assert!(blast.radius() > before);
+            assert!(!blast.is_over(), "gone before it finished spreading");
+            before = blast.radius();
+        }
+        assert_eq!(blast.radius(), BlastParams::DRONE.reach);
+        for _ in 0..60 {
+            assert!(!blast.tick(FIXED_DT), "a spent ring did harm");
+        }
+        assert!(blast.is_over());
+    }
+
+    #[test]
+    fn the_last_tick_that_can_hurt_covers_the_full_reach() {
+        let mut blast = Blast::new(BlastParams::DRONE);
+        let mut widest = 0.0;
+        while blast.tick(FIXED_DT) {
+            widest = blast.radius();
+        }
+        assert_eq!(widest, BlastParams::DRONE.reach);
+    }
+
+    #[test]
+    fn a_ring_reaches_near_things_before_far_ones() {
+        let grid = open();
+        let from = grid.cell_center(IVec2::new(1, 1));
+        let mut blast = Blast::new(BlastParams::DRONE);
+        let mut when = |distance: f32| {
+            blast = Blast::new(BlastParams::DRONE);
+            for tick in 0..60 {
+                if !blast.tick(FIXED_DT) {
+                    break;
+                }
+                if blast.reaches(&grid, from, from + Vec2::X * distance, 14.0) {
+                    return Some(tick);
+                }
+            }
+            None
+        };
+        let near = when(20.0).expect("close by");
+        let far = when(BlastParams::DRONE.reach + 13.0).expect("just in reach");
+        assert!(near < far);
+        assert_eq!(when(BlastParams::DRONE.reach + 15.0), None);
+    }
+
+    #[test]
+    fn a_wall_is_cover() {
+        let grid = Grid::from_rows(&["...#...", "...#...", "...#..."]);
+        let from = grid.cell_center(IVec2::new(2, 1));
+        let mut blast = Blast::new(BlastParams::CORE);
+        while blast.tick(FIXED_DT) {}
+        let behind = from + Vec2::X * CELL_SIZE * 1.5;
+        assert!(behind.distance(from) < BlastParams::CORE.reach);
+        assert!(!blast.reaches(&grid, from, behind, 20.0));
+        assert!(blast.reaches(&grid, from, from - Vec2::X * CELL_SIZE * 1.5, 20.0));
+    }
+
+    #[test]
+    fn a_whole_inferno_is_ruinous_but_not_fatal() {
+        let mut inferno = Inferno::default();
+        let mut damage = BlastParams::CORE.damage;
+        while !inferno.is_over() {
+            if inferno.tick(FIXED_DT) {
+                damage += BlastParams::DEBRIS.damage;
+            }
+        }
+        assert!((60..100).contains(&damage), "{damage} of 100");
+    }
+}

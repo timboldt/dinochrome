@@ -41,6 +41,12 @@ pub const SHELL: Color = AMBER;
 /// A drone factory's armor.
 pub const FACTORY: Color = HOSTILE;
 
+/// Half the sparks in an explosion.
+pub const SPARK: Color = Color::srgb(1.0, 0.55, 0.15);
+
+/// The other half, hotter.
+pub const SPARK_HOT: Color = Color::srgb(1.0, 0.93, 0.62);
+
 /// A shell fired by anything hostile.
 ///
 /// Not [`SHELL`]: which rounds in the air are yours and which are coming at you is

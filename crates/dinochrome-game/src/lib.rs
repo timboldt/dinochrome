@@ -9,6 +9,7 @@
 //! - [`PresentationPlugin`] — camera, sprites, UI overlays. Needs a renderer.
 //! - [`DinochromePlugin`] — both of the above; what `main` adds.
 
+pub mod blast;
 pub mod camera;
 pub mod drone;
 pub mod factory;
@@ -36,6 +37,7 @@ impl Plugin for SimPlugin {
             .init_state::<AppState>()
             .init_resource::<maze::MazeConfig>()
             .init_resource::<state::EndScreenOpened>()
+            .init_resource::<state::Ending>()
             .init_resource::<pointer::Pointer>()
             // The maze, the tank and the factories outlive the pause state, so
             // their lifetime is tied to leaving and re-entering the menu rather
@@ -46,7 +48,13 @@ impl Plugin for SimPlugin {
             // in.
             .add_systems(
                 OnExit(AppState::MainMenu),
-                (maze::generate, player::spawn_tank, factory::spawn_factories).chain(),
+                (
+                    state::reset_ending,
+                    maze::generate,
+                    player::spawn_tank,
+                    factory::spawn_factories,
+                )
+                    .chain(),
             )
             .add_systems(
                 OnEnter(AppState::MainMenu),
@@ -55,6 +63,8 @@ impl Plugin for SimPlugin {
                     despawn_all::<factory::Factory>,
                     despawn_all::<drone::Drone>,
                     despawn_all::<weapon::Shell>,
+                    despawn_all::<blast::Blast>,
+                    despawn_all::<blast::Inferno>,
                 ),
             )
             // Leaving `Playing` for any reason — paused, cleared, abandoned — has
@@ -109,8 +119,8 @@ impl Plugin for SimPlugin {
             // muzzle where the player can see it leave. The reaping comes after the
             // shells have landed, so a factory destroyed this tick is gone this tick.
             //
-            // A tank that dies on the same tick as the last factory has cleared the
-            // sector: the win is checked last and gets the final word.
+            // Whatever is destroyed explodes from the next tick on, and what that
+            // reaches is destroyed in turn. The level only ends once it is all over.
             .add_systems(
                 FixedUpdate,
                 (
@@ -121,11 +131,14 @@ impl Plugin for SimPlugin {
                     turret::slew_turrets,
                     weapon::move_shells,
                     weapon::fire_weapons,
+                    blast::spread,
                     factory::regrow_armor,
                     factory::build_drones,
                     drone::destroy_dead_drones,
                     player::end_run_when_the_tank_dies,
                     factory::destroy_dead_factories,
+                    blast::feed_infernos,
+                    state::conclude,
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing)),
@@ -177,6 +190,7 @@ impl Plugin for PresentationPlugin {
                 (
                     player::attach_tank_sprite,
                     weapon::attach_shell_sprites,
+                    (blast::attach_sparks, blast::draw_sparks).chain(),
                     (drone::attach_drone_sprites, drone::sync_drone_art).chain(),
                     // The armor hangs off what the first of these attaches.
                     (factory::attach_factory_sprites, factory::draw_armor).chain(),
