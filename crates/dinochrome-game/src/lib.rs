@@ -14,6 +14,7 @@ pub mod camera;
 pub mod drone;
 pub mod factory;
 pub mod flash;
+pub mod gallery;
 pub mod maze;
 pub mod menu;
 pub mod mine;
@@ -78,6 +79,7 @@ impl Plugin for SimPlugin {
             .init_resource::<maze::MazeConfig>()
             .init_resource::<state::EndScreenOpened>()
             .init_resource::<state::Ending>()
+            .init_resource::<state::GalleryOpen>()
             .init_resource::<run::Run>()
             .init_resource::<pointer::Pointer>()
             // The maze and everything in it outlive the pause state, so their
@@ -106,7 +108,12 @@ impl Plugin for SimPlugin {
             .add_systems(
                 Update,
                 (
-                    (state::choose_game, state::start_game)
+                    (
+                        (state::choose_game, state::start_game)
+                            .chain()
+                            .run_if(state::gallery_closed),
+                        state::toggle_gallery,
+                    )
                         .chain()
                         .run_if(in_state(AppState::MainMenu)),
                     state::toggle_pause
@@ -214,6 +221,9 @@ impl Plugin for PresentationPlugin {
                 Update,
                 (
                     menu::draw_choices,
+                    gallery::show_gallery
+                        .run_if(resource_changed::<state::GalleryOpen>)
+                        .after(state::toggle_gallery),
                     player::attach_tank_sprite,
                     weapon::attach_shell_sprites,
                     (mine::attach_mine_sprites, mine::blink_mines),

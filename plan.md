@@ -24,11 +24,12 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 4: instruments and fuel | Done |
 | Step 5: a full campaign | Started: only faster drones remain |
 | Step 5b: a bigger drone roster | Done |
-| Steps 5c, 6 and 7 below | Not started |
+| Step 5c: a gallery of enemies | Done |
+| Steps 5d to 8 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
 
-Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is step 7.
+Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is steps 7 and 8.
 
 ## Reference: the 1982 game
 
@@ -179,26 +180,34 @@ Build it in three PRs:
 Saved for later, if these leave a gap:
 - **Warden:** circles its factory, and chases the player only when they come close.
 - **Shade:** nearly invisible until it is close.
-- **Homing missiles:** on the highest levels, some drones fire missiles that bend their path a little toward the tank instead of flying straight. They turn slowly enough to be dodged, or led into a wall.
 
 Dropped: the **Mender**, a drone that repaired factories. Armor already regrows and a factory already speeds up when hit, so it would have added little.
 
 - **Tests:** each kind first appears at its level; a lancer homes only on what it sees; a powderkeg sets off a crowd; a mine goes off once, under the tank or in another explosion, and there are never more than the limit; no kind gets stuck in a maze.
 
-### 5c. A gallery of enemies
-A screen reached from the main menu that shows every kind of drone, with its name, what it does, what it is worth and the level it first appears on. Mines and factories get an entry too. It uses the same pictures as the game, so it can never be out of date.
+### 5c. A gallery of enemies (Done)
+A page of the main menu, opened with G, that shows every kind of drone, with its name, what it does, what it is worth and the level it first appears on. Mines and factories get an entry too. It uses the same pictures and numbers as the game, so it can never be out of date.
 
-- **Tests:** every kind of drone is on it; it opens from the menu and goes back there.
+- **Tests:** every kind of drone is on it; it opens from the menu and goes back there, and never starts a game.
+
+### 5d. Homing missiles
+- Assassins fire missiles instead of bullets, which sets them apart from hunters.
+- A missile bends its path toward the tank, but turns slowly enough to dodge or to lead into a wall. It runs out of range like any shell.
+- The player can shoot one down. It has a look of its own.
+- **Tests:** it turns no faster than its limit; a tank that sidesteps late escapes; walls stop it.
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
 - Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 9).
 - Check the browser frame rate on the largest maze during a long chain.
+- Decide whether higher levels build faster drones, and whether any bump should be fatal.
 
-### 7. Sound and gamepad
-- Sounds for armor chipping, the core exploding and low fuel. Browsers only allow audio after a key press, so start it when the player leaves the menu.
-- Twin-stick controls.
+### 7. Sound
+- Sounds for firing, armor chipping, explosions, low fuel, a bonus tank and a missile on its way. Browsers only allow audio after a key press, so start it when the player leaves the menu. A key turns it off.
 - Keep the compressed web build under 6 MB.
+
+### 8. Gamepad
+- Twin-stick controls. Touch could follow as an experiment.
 
 ## Deliberate differences from the original
 

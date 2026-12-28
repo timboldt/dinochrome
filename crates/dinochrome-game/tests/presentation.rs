@@ -32,6 +32,7 @@ use dinochrome_core::maze::MazeParams;
 use dinochrome_game::blast::{self, Spark};
 use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
+use dinochrome_game::gallery::Entry;
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::mine;
@@ -355,6 +356,54 @@ fn the_mouse_points_into_the_world_and_only_takes_over_when_moved() {
     move_mouse(&mut app, size / 2.0 + Vec2::new(230.0, -100.0));
     step(&mut app, 2);
     assert!(app.world().resource::<Pointer>().in_use());
+}
+
+#[test]
+fn the_gallery_shows_everything_and_never_starts_a_game() {
+    let mut app = app();
+    let entries = |app: &mut App| {
+        let mut query = app.world_mut().query::<&Entry>();
+        query.iter(app.world()).count()
+    };
+    assert_eq!(entries(&mut app), 0);
+
+    tap(&mut app, KeyCode::KeyG);
+    step(&mut app, 1);
+    // Every drone, the mine and the factory.
+    assert_eq!(entries(&mut app), DroneKind::ALL.len() + 2);
+    let mut texts = app.world_mut().query::<&Text>();
+    let words: Vec<String> = texts.iter(app.world()).map(|text| text.0.clone()).collect();
+    assert!(words.iter().all(|text| text.is_ascii()), "{words:?}");
+    for kind in DroneKind::ALL {
+        let worth = format!(
+            "{} points, from level {}",
+            kind.points(),
+            kind.unlock_level()
+        );
+        assert!(words.contains(&worth), "{kind:?} is missing");
+    }
+
+    // The menu's own keys do nothing while it is open.
+    let level = app.world().resource::<MazeConfig>().level;
+    for code in [KeyCode::Enter, KeyCode::Space, KeyCode::ArrowUp] {
+        tap(&mut app, code);
+        step(&mut app, 2);
+    }
+    assert_eq!(state(&app), AppState::MainMenu);
+    assert_eq!(app.world().resource::<MazeConfig>().level, level);
+
+    for close in [KeyCode::Escape, KeyCode::KeyG] {
+        assert_eq!(entries(&mut app), DroneKind::ALL.len() + 2);
+        tap(&mut app, close);
+        step(&mut app, 1);
+        assert_eq!(entries(&mut app), 0, "{close:?} should close it");
+        tap(&mut app, KeyCode::KeyG);
+        step(&mut app, 1);
+    }
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 1);
+    assert_eq!(state(&app), AppState::Playing);
 }
 
 #[test]

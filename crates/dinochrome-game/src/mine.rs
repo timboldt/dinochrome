@@ -11,6 +11,7 @@ use dinochrome_core::blast::BlastParams;
 use dinochrome_core::{FIXED_DT, health, mine};
 
 use crate::blast;
+use crate::gallery::Piece;
 use crate::palette;
 use crate::player::{GridCollider, Tank, Velocity};
 use crate::run::Run;
@@ -133,6 +134,27 @@ const STAGGER: f32 = 0.618;
 /// How long each blink lasts, in seconds.
 const LIT: f32 = 0.2;
 
+/// Size of the two crossed squares a mine is made of, in pixels.
+const BODY: f32 = mine::RADIUS * 1.6;
+
+/// Size of its light, in pixels.
+const LIGHT: f32 = 4.0;
+
+/// The picture of a mine with its light on.
+pub fn pieces() -> [Piece; 3] {
+    let piece = |color, size, tilt| Piece {
+        color,
+        size: Vec2::splat(size),
+        at: Vec2::ZERO,
+        tilt,
+    };
+    [
+        piece(palette::MINE, BODY, 0.0),
+        piece(palette::MINE, BODY, FRAC_PI_4),
+        piece(palette::MINE_LIGHT, LIGHT, 0.0),
+    ]
+}
+
 /// Gives every mine its picture.
 pub fn attach_mine_sprites(
     mut commands: Commands,
@@ -142,18 +164,17 @@ pub fn attach_mine_sprites(
     for entity in &mines {
         *ahead = (*ahead + STAGGER * BLINK) % BLINK;
         let ahead = *ahead;
-        let side = mine::RADIUS * 2.0;
         commands
             .entity(entity)
-            .insert(Sprite::from_color(palette::MINE, Vec2::splat(side * 0.8)))
+            .insert(Sprite::from_color(palette::MINE, Vec2::splat(BODY)))
             .with_children(|mine| {
                 mine.spawn((
-                    Sprite::from_color(palette::MINE, Vec2::splat(side * 0.8)),
+                    Sprite::from_color(palette::MINE, Vec2::splat(BODY)),
                     Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_4)),
                 ));
                 mine.spawn((
                     Light { ahead },
-                    Sprite::from_color(palette::MINE_LIGHT, Vec2::splat(4.0)),
+                    Sprite::from_color(palette::MINE_LIGHT, Vec2::splat(LIGHT)),
                     Transform::from_xyz(0.0, 0.0, 0.1),
                 ));
             });

@@ -121,6 +121,22 @@ pub fn end_screen_ready(time: Res<Time>, opened: Res<EndScreenOpened>) -> bool {
     time.elapsed() >= opened.0 + END_SCREEN_HOLD
 }
 
+/// Whether the menu is showing its gallery of enemies.
+#[derive(Resource, Debug, Default)]
+pub struct GalleryOpen(pub bool);
+
+/// Opens and closes the gallery.
+pub fn toggle_gallery(keys: Res<ButtonInput<KeyCode>>, mut open: ResMut<GalleryOpen>) {
+    if keys.just_pressed(KeyCode::KeyG) || (open.0 && keys.just_pressed(KeyCode::Escape)) {
+        open.0 = !open.0;
+    }
+}
+
+/// Whether the menu itself is showing, so that its keys should work.
+pub fn gallery_closed(open: Res<GalleryOpen>) -> bool {
+    !open.0
+}
+
 /// Leaves the menu once the player asks to start.
 ///
 /// This is also the "user gesture" the browser requires before an `AudioContext`

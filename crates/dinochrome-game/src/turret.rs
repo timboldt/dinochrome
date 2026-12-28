@@ -56,7 +56,7 @@ pub const MUZZLE_OFFSET: f32 = 28.0;
 
 /// How wide a barrel is drawn, in pixels. The length comes from the muzzle it
 /// reaches to.
-const BARREL_WIDTH: f32 = 6.0;
+pub const BARREL_WIDTH: f32 = 6.0;
 
 /// How near the tank's centre the mouse stops meaning a direction, in pixels.
 const POINTER_DEAD_ZONE: f32 = 16.0;
