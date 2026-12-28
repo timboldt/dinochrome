@@ -23,7 +23,9 @@
 //! being quicker; an assassin gets you because it knows the way, not because it
 //! outruns you.
 
-use glam::IVec2;
+use std::f32::consts::TAU;
+
+use glam::{IVec2, Vec2};
 
 use crate::blast::BlastParams;
 use crate::grid::Grid;
@@ -46,7 +48,7 @@ pub enum DroneKind {
     /// Tiny, quick and unarmed, and never alone: they come in groups that stay
     /// together. One explosion does for the lot.
     Swarmer,
-    /// Unarmed. Wanders until it has a clear run at you, and then takes it.
+    /// Unarmed. Wanders until it has a clear run at you, and then takes it, weaving.
     Lancer,
     /// Drives straight at you, taking whichever opening leads that way. Loses you
     /// to any wall it cannot see round, which is the whole of its weakness.
@@ -111,6 +113,7 @@ impl DroneKind {
                 health: 20,
                 sight: 0.0,
                 lunge: 0.0,
+                weave: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
                 blast: BlastParams::DRONE,
@@ -129,15 +132,16 @@ impl DroneKind {
                 health: 10,
                 sight: 0.0,
                 lunge: 0.0,
+                weave: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
                 blast: BlastParams::SWARMER,
             },
             Self::Lancer => DroneParams {
                 hull: HullParams {
-                    max_speed: 150.0,
-                    accel: 380.0,
-                    brake: 480.0,
+                    max_speed: 170.0,
+                    accel: 700.0,
+                    brake: 700.0,
                 },
                 weapon: None,
                 // Ambles about, and saves its speed for the charge.
@@ -148,6 +152,7 @@ impl DroneKind {
                 health: 20,
                 sight: 0.0,
                 lunge: 320.0,
+                weave: 1.0,
                 repath: 0.0,
                 pursuit: Pursuit::Wander,
                 blast: BlastParams::DRONE,
@@ -173,6 +178,7 @@ impl DroneKind {
                 health: 20,
                 sight: 320.0,
                 lunge: 128.0,
+                weave: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Greedy,
                 blast: BlastParams::DRONE,
@@ -198,6 +204,7 @@ impl DroneKind {
                 health: 100,
                 sight: 320.0,
                 lunge: 128.0,
+                weave: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Greedy,
                 blast: BlastParams::BULWARK,
@@ -224,6 +231,7 @@ impl DroneKind {
                 health: 40,
                 sight: 320.0,
                 lunge: 128.0,
+                weave: 0.0,
                 repath: 0.5,
                 pursuit: Pursuit::Path,
                 blast: BlastParams::DRONE,
@@ -274,6 +282,8 @@ pub struct DroneParams {
     /// How near the player it must be, with a clear run, to drop everything and drive
     /// straight at them. Zero for a kind that never does.
     pub lunge: f32,
+    /// How far it swings to either side as it drives at the player, in radians.
+    pub weave: f32,
     /// Seconds between route recomputes. Zero for a kind that does not path.
     pub repath: f32,
     /// How it chooses where to go.
@@ -384,6 +394,21 @@ pub fn places_taken(live: impl IntoIterator<Item = DroneKind>) -> usize {
 /// and what it rolls, so drones that start together and roll alike go the same way.
 pub fn group_roll(group: u64, step: u32) -> f32 {
     SimRng::from_seed(group ^ u64::from(step).wrapping_mul(0x9E37_79B9_7F4A_7C15)).unit()
+}
+
+/// Turns the direction `toward` to weave from side to side.
+///
+/// `swing` is the most it turns, in radians, and `time` how long the drone has been
+/// at it, in seconds. It straightens up over the last stretch, `distance` pixels from
+/// the end, so that it does not swerve past what it is aiming at.
+pub fn weave(toward: Vec2, swing: f32, time: f32, distance: f32) -> Vec2 {
+    /// Seconds to swing one way, then the other, and back.
+    const PERIOD: f32 = 1.2;
+    /// Where it starts to straighten up, in pixels.
+    const STRAIGHTEN: f32 = 80.0;
+
+    let eased = swing * (distance / STRAIGHTEN).min(1.0);
+    Vec2::from_angle(eased * (time * TAU / PERIOD).cos()).rotate(toward)
 }
 
 /// Picks the next cell for a wandering drone.
@@ -558,6 +583,15 @@ mod tests {
         }
         let unarmed = |kind: &&DroneKind| kind.params().weapon.is_none();
         assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 3);
+    }
+
+    #[test]
+    fn weaving_swings_both_ways_and_straightens_up_at_the_end() {
+        let ahead = Vec2::X;
+        assert!((weave(ahead, 0.8, 0.0, 300.0).to_angle() - 0.8).abs() < 1e-4);
+        assert!((weave(ahead, 0.8, 0.6, 300.0).to_angle() + 0.8).abs() < 1e-4);
+        assert!(weave(ahead, 0.8, 0.0, 8.0).to_angle() < 0.1);
+        assert_eq!(weave(ahead, 0.0, 0.3, 300.0), ahead);
     }
 
     #[test]

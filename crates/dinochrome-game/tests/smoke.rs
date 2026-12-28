@@ -1940,15 +1940,19 @@ fn a_lancer_charges_what_it_sees_and_nothing_else() {
     start_playing(&mut app);
     let center = maze_center(&app);
     place_tank(&mut app, center);
-    place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 300.0);
+    let lancer = place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 300.0);
     let mut waited = 0;
+    let (mut left, mut right) = (0.0f32, 0.0f32);
     while count::<Drone>(&mut app) == 1 {
+        let aside = position_of(&app, lancer).y - center.y;
+        (left, right) = (left.max(aside), right.min(aside));
         assert!(waited < 240, "it never arrived");
         place_tank(&mut app, center);
         step(&mut app, 1);
         waited += 1;
     }
     assert_eq!(tank_health(&mut app), 50);
+    assert!(left - right > 25.0, "it came straight: {left} to {right}");
 
     // Behind a factory, with nowhere to go but round it, it does not push at it.
     let mut app = headless_app(MazeConfig {
