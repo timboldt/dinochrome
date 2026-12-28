@@ -1986,6 +1986,33 @@ fn a_lancer_charges_what_it_sees_and_nothing_else() {
 }
 
 #[test]
+fn every_shell_goes_away_at_the_end_of_its_range() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    let gun = WeaponParams::TANK;
+    // Rounding only ever left a few of them behind, so it takes a lot of directions.
+    for index in 0..600 {
+        let heading = Vec2::from_angle(index as f32 * 0.010472);
+        app.world_mut().spawn((
+            Shell {
+                damage: gun.damage,
+                range_left: gun.range,
+            },
+            Faction::Player,
+            Velocity(heading * gun.shell_speed),
+            GridCollider(SHELL_RADIUS),
+            Transform::from_translation(center.extend(0.0)),
+        ));
+    }
+    let flight = gun.range / gun.shell_speed;
+    step(&mut app, (flight * 60.0) as u32 - 2);
+    assert_eq!(count::<Shell>(&mut app), 600, "gone too soon");
+    step(&mut app, 5);
+    assert_eq!(count::<Shell>(&mut app), 0, "some never went away");
+}
+
+#[test]
 fn a_swarm_stays_together_without_bunching_up() {
     let mut app = headless_app(real_maze(4242));
     start_playing(&mut app);
