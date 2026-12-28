@@ -117,7 +117,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 
 ### 2. Drones that hurt to touch (done)
 - The basic drone loses its gun. It keeps wandering at random and never steers toward the player. (The original's could fire, but so rarely that players remember them as unarmed.)
-- Touching any drone destroys it and damages the tank: 20 of its 100 hit points for the basic drone, up to 30 for an assassin.
+- Touching any drone destroys it and takes half of the tank's 100 hit points, so the second bump is fatal.
 - A factory doesn't build a drone on top of the tank if it has another way out.
 - Torpedoes, hunters and assassins keep their guns and behavior.
 - Give each kind its own original shape, so players can read the danger at a glance.
@@ -142,6 +142,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 
 ### 5. A full campaign
 - Four tanks per game. Losing one respawns the player in the same maze, with factory damage kept.
+- With spare tanks to lose, consider making any bump fatal, as in the original.
 - Six factories per maze (four now). Clearing them starts the next level, and mazes grow with the level.
 - Choose the starting level (1-9) and wall density (1-5) on the menu. Low densities should be very open.
 - Make speed part of the difficulty: higher levels build faster versions of each kind. At high levels only, the fastest may match the tank. A test now requires every drone to be slower, so change it.

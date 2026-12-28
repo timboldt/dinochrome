@@ -75,7 +75,7 @@ impl DroneKind {
                     brake: 320.0,
                 },
                 weapon: None,
-                ram: 20,
+                ram: 50,
                 health: 20,
                 sight: 0.0,
                 repath: 0.0,
@@ -93,7 +93,7 @@ impl DroneKind {
                     range: 448.0,
                     damage: 10,
                 }),
-                ram: 20,
+                ram: 50,
                 health: 20,
                 // Exactly its shell's range: it never takes a shot that gives out
                 // in mid-air, and never declines one it could have landed.
@@ -113,7 +113,7 @@ impl DroneKind {
                     range: 320.0,
                     damage: 10,
                 }),
-                ram: 25,
+                ram: 50,
                 health: 40,
                 sight: 320.0,
                 repath: 0.0,
@@ -131,7 +131,7 @@ impl DroneKind {
                     range: 384.0,
                     damage: 12,
                 }),
-                ram: 30,
+                ram: 50,
                 health: 40,
                 sight: 384.0,
                 // Twice a second. Fast enough that dodging round one cell does not
