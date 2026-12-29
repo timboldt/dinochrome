@@ -30,7 +30,7 @@
 //! [`Hull`]: crate::player::Hull
 //! [`GridCollider`]: crate::player::GridCollider
 
-use std::f32::consts::{FRAC_PI_4, TAU};
+use std::f32::consts::{FRAC_PI_3, FRAC_PI_4, TAU};
 
 use bevy::math::IVec2;
 use bevy::platform::collections::HashMap;
@@ -111,6 +111,36 @@ pub struct Swarm {
     step: u32,
     /// How much of its speed it is using, until it next chooses.
     pace: f32,
+}
+
+/// What a warden is guarding, and where it stands to do it.
+#[derive(Component, Debug)]
+pub struct Guard {
+    /// The middle of what it guards.
+    post: Vec2,
+    /// How far to one side it stands, in radians.
+    beside: f32,
+}
+
+/// How many wardens a boss has.
+pub const WARDENS: u32 = 2;
+
+/// How far apart they stand, in radians. Too near each other for a shell to get between.
+const SHOULDER: f32 = 0.29;
+
+/// How near a warden must be to where it is going before it slows down, in pixels.
+const SETTLE: f32 = 12.0;
+
+/// Creates the wardens of the boss at `post`, on the side `threat` is on.
+pub fn spawn_wardens(commands: &mut Commands, maze: &Maze, boss: Entity, post: Vec2, threat: Vec2) {
+    for index in 0..WARDENS {
+        let beside = (index as f32 - (WARDENS - 1) as f32 / 2.0) * SHOULDER;
+        let bearing = (threat - post).to_angle() + beside;
+        let at = post + Vec2::from_angle(bearing) * drone::GUARD_RING;
+        let cell = maze.grid.cell_at(at);
+        let warden = spawn(commands, DroneKind::Warden, at, cell, boss, index);
+        commands.entity(warden).insert(Guard { post, beside });
+    }
 }
 
 /// How far ahead a drone that weaves looks out for walls, in pixels.
@@ -307,6 +337,7 @@ type Steerable<'w, 's> = Query<
         Option<&'static mut Plan>,
         Option<&'static mut Swarm>,
         Option<&'static mut Charge>,
+        Option<&'static Guard>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -334,7 +365,7 @@ pub fn steer_drones(
     let quarry_cell = quarry.map(|at| nav.open_cell_at(at));
 
     let mut swarms: HashMap<u64, Whereabouts> = HashMap::default();
-    for (_, transform, waypoint, _, swarm, _, _) in &drones {
+    for (_, transform, waypoint, _, swarm, ..) in &drones {
         if let Some(swarm) = swarm {
             let at = transform.translation.truncate();
             let whole = swarms.entry(swarm.group).or_default();
@@ -349,9 +380,21 @@ pub fn steer_drones(
         }
     }
 
-    for (drone, transform, mut waypoint, plan, mut swarm, charge, mut drive) in &mut drones {
+    for (drone, transform, mut waypoint, plan, mut swarm, charge, guard, mut drive) in &mut drones {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
+        if params.pursuit == Pursuit::Guard {
+            // With nobody to guard against, it stays where it is.
+            drive.0 = match (guard, quarry) {
+                (Some(guard), Some(quarry)) => {
+                    let from = at - guard.post;
+                    let station = drone::guard_station(from, quarry - guard.post, guard.beside);
+                    hull::clamp_drive((station - from) / SETTLE)
+                }
+                _ => Vec2::ZERO,
+            };
+            continue;
+        }
         let cell = nav.open_cell_at(at);
         let mut plan = plan;
 
@@ -412,7 +455,7 @@ pub fn steer_drones(
                 .as_deref_mut()
                 .and_then(|plan| next_planned(&mut plan.route, from));
             let chosen = match params.pursuit {
-                Pursuit::Wander => drone::wander_step(&nav, from, came_from, roll),
+                Pursuit::Wander | Pursuit::Guard => drone::wander_step(&nav, from, came_from, roll),
                 Pursuit::Greedy => greedy_or_wander(&nav, from, quarry_cell, came_from, roll),
                 // A route that has run out, or one computed before the drone got
                 // shoved somewhere else, falls back on greed rather than on
@@ -731,6 +774,16 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
                 bar(26.0, 7.0, 0.0, 9.5, 0.0),
                 bar(26.0, 7.0, 0.0, -9.5, 0.0),
                 bar(10.0, 16.0, 0.0, 0.0, 0.0),
+            ],
+        ),
+        // A great cog.
+        DroneKind::Warden => (
+            palette::DRONE_WARDEN,
+            vec![
+                bar(44.0, 13.0, 0.0, 0.0, 0.0),
+                bar(44.0, 13.0, 0.0, 0.0, FRAC_PI_3),
+                bar(44.0, 13.0, 0.0, 0.0, -FRAC_PI_3),
+                bar(28.0, 28.0, 0.0, 0.0, 0.0),
             ],
         ),
         // An eight-pointed star.

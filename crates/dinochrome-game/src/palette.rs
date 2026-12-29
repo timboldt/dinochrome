@@ -80,6 +80,9 @@ pub const DRONE_DRIFTER: Color = Color::srgb(0.72, 0.30, 0.26);
 /// A swarmer.
 pub const DRONE_SWARMER: Color = Color::srgb(0.95, 0.52, 0.60);
 
+/// A warden. Steel.
+pub const DRONE_WARDEN: Color = Color::srgb(0.66, 0.76, 0.80);
+
 /// A bulwark. Heavy, and coloured like it.
 pub const DRONE_BULWARK: Color = Color::srgb(0.62, 0.36, 0.60);
 

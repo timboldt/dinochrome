@@ -24,7 +24,7 @@ use dinochrome_core::armor::{Armor, Regrowth};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::{self, Production};
-use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
+use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone};
 
 use crate::blast;
 use crate::drone::{self, BuiltBy, Doorway, Drone};
@@ -94,7 +94,7 @@ pub fn spawn_factories(
     for (index, &cell) in maze.factories.iter().enumerate() {
         let share = (index as f32 + rng.unit()) / maze.factories.len() as f32;
         let at = maze.grid.cell_center(cell);
-        commands.spawn((
+        let factory = commands.spawn((
             Factory {
                 line: Production::part_way(run.level, share),
                 built: 0,
@@ -108,6 +108,11 @@ pub fn spawn_factories(
             Healing::default(),
             Transform::from_xyz(at.x, at.y, Z_FACTORY),
         ));
+        if maze.boss {
+            let factory = factory.id();
+            let player = maze.grid.cell_center(maze.spawn);
+            drone::spawn_wardens(&mut commands, &maze, factory, at, player);
+        }
     }
 }
 
@@ -135,7 +140,11 @@ pub fn build_drones(
         // counter that eventually disagrees with the world. At a cap of a dozen or less
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
-        let mine = built.iter().filter(|(by, _)| by.0 == entity);
+        //
+        // Wardens are not built, so they do not count.
+        let mine = built
+            .iter()
+            .filter(|(by, drone)| by.0 == entity && drone.kind != DroneKind::Warden);
         let live = core_drone::places_taken(mine.map(|(_, drone)| drone.kind));
         if live >= production::live_cap(run.level) + factory.line.extra_room() {
             factory.line.hold(CAP_RETRY);

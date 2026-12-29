@@ -47,7 +47,7 @@ const FACTORY_SCALE: f32 = 0.6;
 const ENTRY_WIDTH: f32 = 580.0;
 
 /// The least room the page needs to be drawn at full size, in pixels.
-const FULL_SIZE: Vec2 = Vec2::new(ENTRY_WIDTH * 2.0 + 40.0, 560.0);
+const FULL_SIZE: Vec2 = Vec2::new(ENTRY_WIDTH * 2.0 + 40.0, 650.0);
 
 /// How much smaller than full size the page has to be to fit a window.
 fn fit(window: Vec2) -> f32 {
@@ -65,6 +65,7 @@ fn describe(kind: DroneKind) -> (&'static str, &'static str) {
         DroneKind::Bulwark => ("BULWARK", "Slow, armed, and very hard to stop."),
         DroneKind::Sapper => ("SAPPER", "Leaves mines wherever it goes."),
         DroneKind::Assassin => ("ASSASSIN", "Armed, and always knows the way to you."),
+        DroneKind::Warden => ("WARDEN", "Shields the biggest factory. Get round it."),
     }
 }
 

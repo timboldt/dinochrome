@@ -22,7 +22,7 @@ use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
 use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
-use dinochrome_core::drone::places_taken;
+use dinochrome_core::drone::{GUARD_RING, places_taken};
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::live_cap;
@@ -30,7 +30,7 @@ use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Doorway, Drone};
+use dinochrome_game::drone::{self, Doorway, Drone, WARDENS};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -2206,7 +2206,58 @@ fn the_boss_builds_a_crowd_that_never_gets_inside_it() {
         );
         most = most.max(places(&mut app));
     }
-    assert_eq!(most, live_cap(BOSS_LEVEL));
+    assert_eq!(most, live_cap(BOSS_LEVEL) + WARDENS as usize);
+}
+
+/// Where the wardens are, from the middle of the boss.
+fn wardens(app: &mut App, boss: Vec2) -> Vec<Vec2> {
+    let mut query = app.world_mut().query::<(&Drone, &Transform)>();
+    query
+        .iter(app.world())
+        .filter(|(drone, _)| drone.kind == DroneKind::Warden)
+        .map(|(_, at)| at.translation.truncate() - boss)
+        .collect()
+}
+
+#[test]
+fn wardens_shield_the_boss_from_wherever_the_tank_is() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    assert_eq!(wardens(&mut app, boss).len(), WARDENS as usize);
+    let clear = |app: &mut App, from: Vec2| {
+        wardens(app, boss).iter().all(|at| {
+            collision::hit_circle(from - boss, boss - from, SHELL_RADIUS, *at, 22.0).is_none()
+        })
+    };
+    for bearing in [0.0, 2.0, 4.0] {
+        let spot = boss + Vec2::from_angle(bearing) * 350.0;
+        for tick in 0..720 {
+            repair_tank(&mut app);
+            place_tank(&mut app, spot);
+            step(&mut app, 1);
+            // They keep to their ring, whatever the tank does.
+            for at in wardens(&mut app, boss) {
+                assert!((at.length() - GUARD_RING).abs() < 8.0, "{at} at {tick}");
+            }
+        }
+        assert!(!clear(&mut app, spot), "a clear shot from {bearing}");
+        // Quickly round to the side, and there is one.
+        let side = boss + Vec2::from_angle(bearing + 0.7) * 350.0;
+        assert!(clear(&mut app, side), "no clear shot beside {bearing}");
+    }
+}
+
+#[test]
+fn wardens_do_not_use_up_the_boss_factory_limit() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    step(&mut app, 2400);
+    let boss = factory_centers(&mut app)[0];
+    let others = live_cap(BOSS_LEVEL);
+    assert_eq!(wardens(&mut app, boss).len(), WARDENS as usize);
+    assert_eq!(places(&mut app), others + WARDENS as usize);
 }
 
 #[test]
@@ -2661,6 +2712,8 @@ fn a_hunter_closes_on_the_tank() {
 
 #[test]
 fn no_drone_ever_ends_up_inside_a_wall() {
+    // Wardens only move when they have something to guard.
+    let roaming = &DroneKind::ALL[..DroneKind::Warden as usize];
     // The counterpart to the tank's version of this test. Drones go through the
     // same collision code, but they are steered by something with no idea where
     // the walls are, so they lean on it far harder than a player does.
@@ -2672,7 +2725,7 @@ fn no_drone_ever_ends_up_inside_a_wall() {
     remove_tank(&mut app);
 
     for (index, cell) in grid.open().step_by(37).enumerate() {
-        let kind = DroneKind::ALL[index % DroneKind::ALL.len()];
+        let kind = roaming[index % roaming.len()];
         place_drone(&mut app, kind, grid.cell_center(cell));
     }
     assert!(count::<Drone>(&mut app) > 4, "a decent crowd of them");
@@ -2694,6 +2747,8 @@ fn no_drone_ever_ends_up_inside_a_wall() {
 
 #[test]
 fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
+    // Wardens only move when they have something to guard.
+    let roaming = &DroneKind::ALL[..DroneKind::Warden as usize];
     // A factory fills its corridor, so a drone that tried to route through one would
     // stay there for good. In a real maze with real factories, no drone may ever be
     // inside one, and none may be stuck.
@@ -2708,7 +2763,7 @@ fn drones_find_their_way_round_factories_instead_of_pushing_at_them() {
         .step_by(29)
         .enumerate()
         .map(|(index, cell)| {
-            let kind = DroneKind::ALL[index % DroneKind::ALL.len()];
+            let kind = roaming[index % roaming.len()];
             place_drone(&mut app, kind, nav.cell_center(cell))
         })
         .collect();

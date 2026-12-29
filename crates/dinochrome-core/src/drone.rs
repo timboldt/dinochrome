@@ -32,12 +32,13 @@ use crate::blast::BlastParams;
 use crate::grid::Grid;
 use crate::hull::HullParams;
 use crate::rng::SimRng;
+use crate::turret::wrap_angle;
 use crate::weapon::WeaponParams;
 
 /// How many drone kinds there are. The spawn table is indexed by this.
-pub const KIND_COUNT: usize = 8;
+pub const KIND_COUNT: usize = 9;
 
-/// The kinds of drone a factory can build, dumbest first.
+/// The kinds of drone, dumbest first.
 ///
 /// Ordering is the difficulty ordering, and [`DroneKind::ALL`] is in it, so a
 /// spawn table can be written as a plain array without a lookup.
@@ -66,6 +67,9 @@ pub enum DroneKind {
     /// Pathfinds. There is no corner it does not know the way around; the only
     /// thing that beats it is killing it.
     Assassin,
+    /// Guards the boss, and is never built by a factory. A living shield: unarmed, very
+    /// tough, and always trying to be between you and what it guards.
+    Warden,
 }
 
 impl DroneKind {
@@ -79,9 +83,10 @@ impl DroneKind {
         Self::Bulwark,
         Self::Sapper,
         Self::Assassin,
+        Self::Warden,
     ];
 
-    /// The level at which factories start building this kind.
+    /// The first level this kind is on.
     pub const fn unlock_level(self) -> u32 {
         match self {
             Self::Drifter => 1,
@@ -92,6 +97,7 @@ impl DroneKind {
             Self::Bulwark => 6,
             Self::Sapper => 7,
             Self::Assassin => 8,
+            Self::Warden => BOSS_LEVEL,
         }
     }
 
@@ -106,6 +112,7 @@ impl DroneKind {
             Self::Hunter => 100,
             Self::Bulwark => 150,
             Self::Assassin => 200,
+            Self::Warden => 250,
         }
     }
 
@@ -290,6 +297,25 @@ impl DroneKind {
                 pursuit: Pursuit::Path,
                 blast: BlastParams::DRONE,
             },
+            Self::Warden => DroneParams {
+                hull: HullParams {
+                    max_speed: 55.0,
+                    accel: 200.0,
+                    brake: 400.0,
+                },
+                weapon: None,
+                cruise: 1.0,
+                radius: 22.0,
+                group: 1,
+                ram: 50,
+                health: 200,
+                sight: 0.0,
+                lunge: 0.0,
+                weave: 0.0,
+                repath: 0.0,
+                pursuit: Pursuit::Guard,
+                blast: BlastParams::BULWARK,
+            },
         }
     }
 }
@@ -310,6 +336,31 @@ pub enum Pursuit {
     Greedy,
     /// The first step of an A* route to the player.
     Path,
+    /// Not a cell at all, but a place on a ring round what it guards: see
+    /// [`guard_station`].
+    Guard,
+}
+
+/// How far from the middle of what it guards a warden keeps, in pixels.
+///
+/// Just clear of the corners of the boss, so that it can go all the way round.
+pub const GUARD_RING: f32 = 165.0;
+
+/// How far round the ring a warden looks ahead, in radians.
+const GUARD_STRIDE: f32 = 0.4;
+
+/// Where a guard at `at` should head for, to get between `threat` and what it guards.
+///
+/// All of them are relative to the middle of what it guards. `beside` is how far to one
+/// side of the line between the two it stands, in radians, so that several can stand
+/// next to each other. It goes whichever way round is shorter, and never leaves the
+/// ring: a guard does not chase.
+pub fn guard_station(at: Vec2, threat: Vec2, beside: f32) -> Vec2 {
+    let now = at.to_angle();
+    let off = wrap_angle(threat.to_angle() + beside - now);
+    let stride = off.clamp(-GUARD_STRIDE, GUARD_STRIDE);
+    // As far out as makes the way there run along the ring and not inside it.
+    Vec2::from_angle(now + stride) * GUARD_RING / stride.cos()
 }
 
 /// Everything that distinguishes one kind of drone from another.
@@ -353,22 +404,22 @@ pub struct DroneParams {
 /// alive on levels 4 and 7 (see [`crate::production::live_cap`]). Later levels keep some
 /// of the cheap ones, so that there is always something worth shooting at.
 const MIX: [[u8; KIND_COUNT]; 9] = [
-    [10, 0, 0, 0, 0, 0, 0, 0],
-    [7, 3, 0, 0, 0, 0, 0, 0],
-    [9, 2, 1, 0, 0, 0, 0, 0],
-    [4, 2, 2, 1, 0, 0, 0, 0],
-    [3, 2, 2, 1, 1, 0, 0, 0],
-    [2, 2, 2, 1, 1, 1, 0, 0],
-    [1, 2, 2, 1, 1, 1, 1, 0],
-    [1, 2, 2, 1, 1, 1, 1, 1],
-    [1, 1, 2, 1, 1, 1, 1, 1],
+    [10, 0, 0, 0, 0, 0, 0, 0, 0],
+    [7, 3, 0, 0, 0, 0, 0, 0, 0],
+    [9, 2, 1, 0, 0, 0, 0, 0, 0],
+    [4, 2, 2, 1, 0, 0, 0, 0, 0],
+    [3, 2, 2, 1, 1, 0, 0, 0, 0],
+    [2, 2, 2, 1, 1, 1, 0, 0, 0],
+    [1, 2, 2, 1, 1, 1, 1, 0, 0],
+    [1, 2, 2, 1, 1, 1, 1, 1, 0],
+    [1, 1, 2, 1, 1, 1, 1, 1, 0],
 ];
 
 /// The same for the boss.
 ///
 /// No sappers. A mine going off burns armor, so a field of them round the boss would
 /// do the player's work.
-const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 1, 1, 1, 0, 1];
+const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 1, 1, 1, 0, 1, 0];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
@@ -571,6 +622,38 @@ mod tests {
         }
     }
 
+    /// Where a warden ends up after `seconds` of guarding against `threat`, which moves.
+    fn guard(mut at: Vec2, seconds: f32, beside: f32, threat: impl Fn(f32) -> Vec2) -> Vec2 {
+        let speed = DroneKind::Warden.params().hull.max_speed;
+        for tick in 0..(seconds * 60.0) as u32 {
+            let way = guard_station(at, threat(tick as f32 / 60.0), beside) - at;
+            at += way.clamp_length_max(speed / 60.0);
+            assert!((at.length() - GUARD_RING).abs() < 5.0, "it left its ring");
+        }
+        at
+    }
+
+    #[test]
+    fn a_warden_gets_between_the_player_and_the_boss_from_anywhere() {
+        for start in 0..12 {
+            let start = Vec2::from_angle(start as f32) * GUARD_RING;
+            let threat = Vec2::new(-300.0, 120.0);
+            let at = guard(start, 15.0, 0.0, |_| threat);
+            assert!(at.angle_to(threat).abs() < 0.02);
+        }
+    }
+
+    #[test]
+    fn a_tank_can_outflank_a_warden_from_a_fair_way_off() {
+        // Driving round the boss in a circle at top speed, wide of the ring.
+        let radius = 320.0;
+        let turning = HullParams::TANK.max_speed / radius;
+        let round = |time: f32| Vec2::from_angle(turning * time) * radius;
+        let at = guard(Vec2::X * GUARD_RING, 5.0, 0.0, round);
+        let gap = at.angle_to(round(5.0));
+        assert!(gap > 0.6, "only {gap} ahead");
+    }
+
     #[test]
     fn a_group_takes_one_place_until_the_last_of_it_is_gone() {
         use DroneKind::{Drifter, Swarmer};
@@ -592,11 +675,12 @@ mod tests {
     }
 
     #[test]
-    fn only_a_bulwark_survives_a_drone_going_up_beside_it() {
+    fn only_the_toughest_survive_a_drone_going_up_beside_them() {
         for kind in DroneKind::ALL {
             let health = kind.params().health;
             let survives = health > BlastParams::DRONE.force;
-            assert_eq!(survives, kind == DroneKind::Bulwark, "{kind:?}");
+            let tough = matches!(kind, DroneKind::Bulwark | DroneKind::Warden);
+            assert_eq!(survives, tough, "{kind:?}");
             assert!(health <= BlastParams::CORE.force, "{kind:?}");
         }
     }
@@ -646,7 +730,7 @@ mod tests {
             assert!(params.ram > 0, "{kind:?}");
         }
         let unarmed = |kind: &&DroneKind| kind.params().weapon.is_none();
-        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 5);
+        assert_eq!(DroneKind::ALL.iter().filter(unarmed).count(), 6);
     }
 
     #[test]
@@ -672,7 +756,8 @@ mod tests {
 
     #[test]
     fn level_one_builds_nothing_but_the_dumbest_kind() {
-        assert_eq!(spawn_weights(1), [10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(spawn_weights(1)[0], 10.0);
+        assert_eq!(spawn_weights(1)[1..], [0.0; KIND_COUNT - 1]);
         for roll in ROLLS {
             assert_eq!(kind_at(1, roll), Some(DroneKind::Drifter), "roll {roll}");
         }
@@ -725,7 +810,10 @@ mod tests {
         // Not on all-assassins. A late level should be varied, and the cheap
         // drones are what keep something on the screen worth shooting at.
         let settled = spawn_weights(9);
-        assert!(settled.iter().all(|weight| *weight >= 1.0), "{settled:?}");
+        for kind in DroneKind::ALL {
+            let built = settled[kind as usize] >= 1.0;
+            assert_eq!(built, kind != DroneKind::Warden, "{settled:?}");
+        }
         assert_eq!(spawn_weights(40), settled);
     }
 
@@ -753,7 +841,7 @@ mod tests {
         // Not on every level: some of them bring more drones instead.
         let share = |level: u32| {
             let weights = spawn_weights(level);
-            weights[KIND_COUNT - 1] / weights.iter().sum::<f32>()
+            weights[DroneKind::Assassin as usize] / weights.iter().sum::<f32>()
         };
         for level in 2..=12 {
             assert!(share(level) >= share(level - 1), "rarer at level {level}");
