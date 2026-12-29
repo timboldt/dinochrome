@@ -118,6 +118,13 @@ pub struct Swarm {
     pace: f32,
 }
 
+impl Swarm {
+    /// Which swarm it belongs to.
+    pub fn group(&self) -> u64 {
+        self.group
+    }
+}
+
 /// What is left of a swarm with a twist, coming round the side of the player.
 #[derive(Component, Debug)]
 pub struct Flanker {
@@ -830,22 +837,41 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
     }
 }
 
-/// Sends whatever is left of a swarm round the sides of the player.
-fn scatter(commands: &mut Commands, group: u64, quarry: Vec2, swarms: &Swarms) {
-    let left: Vec<(Entity, Vec2)> = swarms
-        .iter()
-        .filter(|(_, swarm, _, health)| swarm.group == group && !health.is_dead())
-        .map(|(entity, _, at, _)| (entity, at.translation.truncate() - quarry))
-        .collect();
-    let middle = left.iter().map(|(_, from)| *from).sum::<Vec2>() / left.len().max(1) as f32;
-    for (entity, from) in left {
-        commands.entity(entity).remove::<Swarm>().insert((
-            Flanker {
-                way: drone::Flank::new(from, middle),
-                left: drone::FLANK_TIME,
-            },
-            Plan::default(),
-        ));
+/// Sends whatever is left of a swarm round the sides of the player, and every other swarm
+/// near where it was hit as well, on levels where they stir each other up.
+fn scatter(
+    commands: &mut Commands,
+    (group, hit_at): (u64, Vec2),
+    level: u32,
+    quarry: Vec2,
+    swarms: &Swarms,
+) {
+    let place = |at: &Transform| at.translation.truncate();
+    let reach = drone::stirs_up(level);
+    let mut angry = vec![group];
+    for (_, swarm, at, _) in swarms {
+        let near = reach.is_some_and(|reach| place(at).distance(hit_at) <= reach);
+        if near && !angry.contains(&swarm.group) {
+            angry.push(swarm.group);
+        }
+    }
+    for group in angry {
+        let left: Vec<(Entity, Vec2)> = swarms
+            .iter()
+            .filter(|(_, swarm, _, health)| swarm.group == group && !health.is_dead())
+            .map(|(entity, _, at, _)| (entity, place(at) - quarry))
+            .collect();
+        let middle = left.iter().map(|(_, from)| *from).sum::<Vec2>() / left.len().max(1) as f32;
+        for (entity, from) in left {
+            commands.entity(entity).remove::<Swarm>().insert((
+                Flanker {
+                    way: drone::Flank::new(from, middle),
+                    left: drone::FLANK_TIME,
+                },
+                Hull(drone::angry_hull(level)),
+                Plan::default(),
+            ));
+        }
     }
 }
 
@@ -868,9 +894,10 @@ pub fn destroy_dead_drones(
             }
             let mut spared = None;
             for (tank, mut fuel, tank_at) in &mut tanks {
-                if let Ok((_, swarm, ..)) = swarms.get(entity) {
+                if let Ok((_, swarm, at, _)) = swarms.get(entity) {
                     let quarry = tank_at.translation.truncate();
-                    scatter(&mut commands, swarm.group, quarry, &swarms);
+                    let hit = (swarm.group, at.translation.truncate());
+                    scatter(&mut commands, hit, run.level, quarry, &swarms);
                 }
                 if rammed {
                     spared = Some(tank);
@@ -1135,6 +1162,24 @@ const TWIST_LIGHT: f32 = 8.0;
 
 /// How often a powderkeg throbs, in radians per second, and by how much of its size.
 const THROB: (f32, f32) = (7.0, 0.12);
+
+/// The bodies of drones, not counting the light that marks a twist.
+type Bodies<'w, 's> = Query<'w, 's, &'static mut Sprite, Without<TwistLight>>;
+
+/// Colours swarmers that have been stirred up, so that the player can tell.
+pub fn show_anger(
+    angry: Query<Entity, Added<Flanker>>,
+    parts: Query<&Children>,
+    mut bodies: Bodies,
+) {
+    for drone in &angry {
+        for part in parts.iter_descendants(drone) {
+            if let Ok(mut body) = bodies.get_mut(part) {
+                body.color = palette::ANGRY;
+            }
+        }
+    }
+}
 
 /// The picture of a shield, which turns by itself.
 #[derive(Component)]
