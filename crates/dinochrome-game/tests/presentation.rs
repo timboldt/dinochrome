@@ -25,12 +25,12 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::PrimaryWindow;
-use dinochrome_core::DroneKind;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_core::{BOSS_LEVEL, DroneKind};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
-use dinochrome_game::drone::{self, DroneArt};
+use dinochrome_game::drone::{self, DroneArt, Guard};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::gallery::Entry;
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
@@ -480,6 +480,27 @@ fn every_kind_of_drone_has_its_own_picture_and_only_the_armed_have_a_barrel() {
         assert!(!outlines.contains(&outline), "{kind:?} looks like another");
         outlines.push(outline);
     }
+}
+
+#[test]
+fn the_two_wardens_are_drawn_in_different_colours() {
+    let mut app = app();
+    app.world_mut().resource_mut::<MazeConfig>().level = BOSS_LEVEL;
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let mut guards = app.world_mut().query::<(&Guard, &Children)>();
+    let mut seen = Vec::new();
+    for (guard, children) in guards.iter(app.world()) {
+        let art = app.world().get::<Children>(children[0]).expect("parts");
+        for part in art.iter() {
+            let color = app.world().get::<Sprite>(part).expect("drawn").color;
+            seen.push((guard.marker.is_some(), color));
+        }
+    }
+    assert!(seen.contains(&(true, palette::DRONE_MARKER)));
+    assert!(seen.contains(&(false, palette::DRONE_WARDEN)));
+    assert!(!seen.contains(&(true, palette::DRONE_WARDEN)));
+    assert!(!seen.contains(&(false, palette::DRONE_MARKER)));
 }
 
 #[test]

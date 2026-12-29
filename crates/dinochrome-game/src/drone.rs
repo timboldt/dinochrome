@@ -30,7 +30,7 @@
 //! [`Hull`]: crate::player::Hull
 //! [`GridCollider`]: crate::player::GridCollider
 
-use std::f32::consts::{FRAC_PI_4, TAU};
+use std::f32::consts::{FRAC_PI_3, FRAC_PI_4, TAU};
 
 use bevy::math::IVec2;
 use bevy::platform::collections::HashMap;
@@ -111,6 +111,51 @@ pub struct Swarm {
     step: u32,
     /// How much of its speed it is using, until it next chooses.
     pace: f32,
+}
+
+/// What a warden is guarding, and how.
+#[derive(Component, Debug)]
+pub struct Guard {
+    /// The middle of what it guards.
+    post: Vec2,
+    /// If it comes out to mark the player, rather than keeping to its ring.
+    pub marker: Option<drone::Marker>,
+}
+
+/// How many wardens a boss has.
+pub const WARDENS: usize = 2;
+
+/// How near a warden must be to where it is going before it slows down, in pixels.
+const SETTLE: f32 = 12.0;
+
+/// Creates the two wardens of the boss at `post`, on the side `threat` is on: one that
+/// keeps to its ring, and one that comes out to meet the player.
+pub fn spawn_wardens(commands: &mut Commands, maze: &Maze, boss: Entity, post: Vec2, threat: Vec2) {
+    let out = (threat - post).normalize_or(Vec2::X);
+    for (out, marks) in [(out, false), (out.perp(), true)] {
+        let at = post + out * drone::GUARD_RING;
+        spawn_warden(commands, (at, maze.grid.cell_at(at)), boss, post, marks);
+    }
+}
+
+/// Creates one warden of the boss at `post`, in the place and cell given. It comes out to
+/// mark the player if `marks`, and keeps to its ring if not.
+pub fn spawn_warden(
+    commands: &mut Commands,
+    (at, cell): (Vec2, IVec2),
+    boss: Entity,
+    post: Vec2,
+    marks: bool,
+) {
+    let warden = spawn(commands, DroneKind::Warden, at, cell, boss, 0);
+    if marks {
+        commands.entity(warden).insert((
+            Hull(drone::MARKER_HULL),
+            Health(health::Health::new(drone::MARKER_HEALTH)),
+        ));
+    }
+    let marker = marks.then(drone::Marker::default);
+    commands.entity(warden).insert(Guard { post, marker });
 }
 
 /// How far ahead a drone that weaves looks out for walls, in pixels.
@@ -307,6 +352,7 @@ type Steerable<'w, 's> = Query<
         Option<&'static mut Plan>,
         Option<&'static mut Swarm>,
         Option<&'static mut Charge>,
+        Option<&'static mut Guard>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -334,7 +380,7 @@ pub fn steer_drones(
     let quarry_cell = quarry.map(|at| nav.open_cell_at(at));
 
     let mut swarms: HashMap<u64, Whereabouts> = HashMap::default();
-    for (_, transform, waypoint, _, swarm, _, _) in &drones {
+    for (_, transform, waypoint, _, swarm, ..) in &drones {
         if let Some(swarm) = swarm {
             let at = transform.translation.truncate();
             let whole = swarms.entry(swarm.group).or_default();
@@ -349,9 +395,24 @@ pub fn steer_drones(
         }
     }
 
-    for (drone, transform, mut waypoint, plan, mut swarm, charge, mut drive) in &mut drones {
+    for (drone, transform, mut waypoint, plan, mut swarm, charge, guard, mut drive) in &mut drones {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
+        if params.pursuit == Pursuit::Guard {
+            // With nobody to guard against, it stays where it is.
+            drive.0 = match (guard, quarry) {
+                (Some(mut guard), Some(quarry)) => {
+                    let (from, threat) = (at - guard.post, quarry - guard.post);
+                    let station = match &mut guard.marker {
+                        Some(marker) => marker.target(from, threat, FIXED_DT),
+                        None => drone::guard_station(from, threat, drone::GUARD_RING, 0.0),
+                    };
+                    hull::clamp_drive((station - from) / SETTLE)
+                }
+                _ => Vec2::ZERO,
+            };
+            continue;
+        }
         let cell = nav.open_cell_at(at);
         let mut plan = plan;
 
@@ -412,7 +473,7 @@ pub fn steer_drones(
                 .as_deref_mut()
                 .and_then(|plan| next_planned(&mut plan.route, from));
             let chosen = match params.pursuit {
-                Pursuit::Wander => drone::wander_step(&nav, from, came_from, roll),
+                Pursuit::Wander | Pursuit::Guard => drone::wander_step(&nav, from, came_from, roll),
                 Pursuit::Greedy => greedy_or_wander(&nav, from, quarry_cell, came_from, roll),
                 // A route that has run out, or one computed before the drone got
                 // shoved somewhere else, falls back on greed rather than on
@@ -733,6 +794,16 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
                 bar(10.0, 16.0, 0.0, 0.0, 0.0),
             ],
         ),
+        // A great cog.
+        DroneKind::Warden => (
+            palette::DRONE_WARDEN,
+            vec![
+                bar(44.0, 13.0, 0.0, 0.0, 0.0),
+                bar(44.0, 13.0, 0.0, 0.0, FRAC_PI_3),
+                bar(44.0, 13.0, 0.0, 0.0, -FRAC_PI_3),
+                bar(28.0, 28.0, 0.0, 0.0, 0.0),
+            ],
+        ),
         // An eight-pointed star.
         DroneKind::Assassin => (
             palette::DRONE_ASSASSIN,
@@ -779,16 +850,44 @@ pub fn pieces(kind: DroneKind) -> Vec<Piece> {
     pieces
 }
 
+/// Both wardens side by side, the one that keeps to its ring on the left.
+pub fn warden_pieces() -> Vec<Piece> {
+    /// How much smaller than usual each is, to make room for the other.
+    const SCALE: f32 = 0.55;
+    /// How far each is from the middle, in pixels.
+    const APART: f32 = 13.0;
+
+    let (steel, bars) = shape(DroneKind::Warden);
+    let mut pieces = Vec::new();
+    for (color, x) in [(steel, -APART), (palette::DRONE_MARKER, APART)] {
+        pieces.extend(bars.iter().map(|&(size, at, tilt)| Piece {
+            color,
+            size: size * SCALE,
+            at: at * SCALE + Vec2::X * x,
+            tilt,
+        }));
+    }
+    pieces
+}
+
+/// Every drone that has no picture yet.
+type Undrawn<'w, 's> = Query<
+    'w,
+    's,
+    (Entity, &'static Drone, Has<Weapon>, Option<&'static Guard>),
+    Without<Visibility>,
+>;
+
 /// Gives every drone its picture, and a barrel if it has a gun.
 ///
 /// Presentation, like the tank's: the simulation has to be able to run a firefight
 /// with no renderer attached.
-pub fn attach_drone_sprites(
-    mut commands: Commands,
-    drones: Query<(Entity, &Drone, Has<Weapon>), Without<Visibility>>,
-) {
-    for (entity, drone, armed) in &drones {
-        let (color, bars) = shape(drone.kind);
+pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
+    for (entity, drone, armed, guard) in &drones {
+        let (mut color, bars) = shape(drone.kind);
+        if guard.is_some_and(|guard| guard.marker.is_some()) {
+            color = palette::DRONE_MARKER;
+        }
         commands
             .entity(entity)
             .insert(Visibility::default())

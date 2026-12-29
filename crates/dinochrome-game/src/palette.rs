@@ -80,6 +80,12 @@ pub const DRONE_DRIFTER: Color = Color::srgb(0.72, 0.30, 0.26);
 /// A swarmer.
 pub const DRONE_SWARMER: Color = Color::srgb(0.95, 0.52, 0.60);
 
+/// The warden that keeps to its ring. Steel.
+pub const DRONE_WARDEN: Color = Color::srgb(0.50, 0.60, 0.66);
+
+/// The warden that comes out to mark the player. White hot.
+pub const DRONE_MARKER: Color = Color::srgb(0.98, 0.98, 1.0);
+
 /// A bulwark. Heavy, and coloured like it.
 pub const DRONE_BULWARK: Color = Color::srgb(0.62, 0.36, 0.60);
 
