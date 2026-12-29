@@ -69,6 +69,9 @@ pub const HOSTILE_SHELL: Color = Color::srgb(1.0, 0.45, 0.35);
 /// A piece of a powderkeg in flight. Pale and hot, with the powderkeg's blue in it.
 pub const SHRAPNEL: Color = Color::srgb(0.82, 0.92, 1.0);
 
+/// The shield on the front of a bulwark with a twist. Bright, to show which side to avoid.
+pub const SHIELD: Color = Color::srgb(0.95, 0.85, 1.0);
+
 /// The light in the middle of a drone with a twist.
 pub const TWIST: Color = Color::srgb(0.85, 1.0, 1.0);
 

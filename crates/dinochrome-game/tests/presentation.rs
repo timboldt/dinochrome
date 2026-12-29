@@ -33,7 +33,7 @@ use dinochrome_core::synth::{self, MOST_VOICES, Sound};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{BOSS_LEVEL, Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
-use dinochrome_game::drone::{self, DroneArt, Guard, TwistLight};
+use dinochrome_game::drone::{self, DroneArt, Guard, ShieldArt, TwistLight};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::gallery::Entry;
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
@@ -1085,5 +1085,32 @@ fn a_drone_with_a_twist_carries_a_light() {
         step(&mut app, 400);
         assert!(count::<DroneArt>(&mut app) > 0);
         assert_eq!(count::<TwistLight>(&mut app) > 0, lit, "level {level}");
+    }
+}
+
+#[test]
+fn only_a_bulwark_with_a_twist_shows_a_shield() {
+    for (level, shown) in [(6, false), (BOSS_LEVEL + 6, true)] {
+        let mut app = app();
+        app.world_mut().resource_mut::<MazeConfig>().level = level;
+        tap(&mut app, KeyCode::Enter);
+        let door = drone::Doorway {
+            at: Vec2::splat(400.0),
+            cell: IVec2::splat(6),
+            out: Vec2::X,
+            inside: 0.0,
+        };
+        let mut commands = app.world_mut().commands();
+        let kind = DroneKind::Bulwark;
+        drone::spawn_group(
+            &mut commands,
+            kind,
+            door,
+            Entity::PLACEHOLDER,
+            (0, level),
+            1,
+        );
+        step(&mut app, 2);
+        assert_eq!(count::<ShieldArt>(&mut app) > 0, shown, "level {level}");
     }
 }
