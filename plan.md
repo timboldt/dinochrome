@@ -209,7 +209,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 
 **The boss**, in four PRs:
 1. **The factory and its clearing.** (Done)
-   - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes five hits. The core turns from amber to red as they land. One explosion counts as one hit.
+   - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes eight hits. A shell takes a bigger bite out of it than out of an ordinary factory: with the usual bite, shots fired while dodging never added up to a hole, and a powderkeg was the only way in. The core turns from amber to red as they land. One explosion counts as one hit.
    - It stands in the middle of a clearing 21 cells across, wider than the screen, with nowhere to hide. The rest of the maze surrounds it, and the player starts there.
    - Destroying it brings up a screen for winning the game, which leads back to the menu.
    - It builds a drone every three and a half seconds and may have six alive. A hit doubles its rate and lets it have two more, but never more than that, and its armor grows back four times slower than usual. The first version had 12 drones, one every two seconds, and a core that took ten hits. In the first playtest that was hopeless.

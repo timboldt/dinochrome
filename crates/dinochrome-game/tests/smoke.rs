@@ -20,7 +20,7 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
-use dinochrome_core::armor::{Armor, HALF_SIZE};
+use dinochrome_core::armor::{Armor, BOSS_CORE_HITS, HALF_SIZE};
 use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
 use dinochrome_core::drone::{GUARD_RING, places_taken};
 use dinochrome_core::maze::MazeParams;
@@ -2496,7 +2496,7 @@ fn one_explosion_hits_the_boss_core_once() {
         query.single(app.world()).expect("the boss").core_health()
     };
     // In the hollow middle, with nothing between it and the core.
-    for left in [0.8, 0.6] {
+    for hits in 1..=2 {
         {
             let mut commands = app.world_mut().commands();
             blast::set_off(
@@ -2507,6 +2507,7 @@ fn one_explosion_hits_the_boss_core_once() {
             );
         }
         step(&mut app, 60);
+        let left = 1.0 - hits as f32 / BOSS_CORE_HITS as f32;
         assert!((core(&mut app) - left).abs() < 1e-4);
     }
 }
@@ -2518,7 +2519,7 @@ fn destroying_the_boss_wins_the_game() {
     let boss = factory_centers(&mut app)[0];
     let far = app.world().resource::<Maze>().spawn;
     let far = app.world().resource::<Maze>().grid.cell_center(far);
-    for _ in 0..5 {
+    for _ in 0..BOSS_CORE_HITS {
         let mut query = app.world_mut().query::<&mut FactoryArmor>();
         let mut armor = query.single_mut(app.world_mut()).expect("the boss");
         assert!(!armor.is_destroyed());
