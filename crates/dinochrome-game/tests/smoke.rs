@@ -3785,7 +3785,7 @@ fn a_hunters_missile_that_is_sidestepped_gives_up() {
 }
 
 #[test]
-fn only_hunters_with_a_twist_fire_missiles() {
+fn hunters_fire_missiles_only_with_a_twist() {
     for twisted in [false, true] {
         let mut app = headless_app(arena());
         start_playing(&mut app);
@@ -3891,4 +3891,39 @@ fn a_sapper_with_a_twist_buries_its_mines_and_lays_fewer() {
         laid.push(mines);
     }
     assert!(laid[1] >= 3 && 2 * laid[1] <= laid[0] + 1, "{laid:?}");
+}
+
+#[test]
+fn an_assassin_with_a_twist_keeps_its_distance_and_fires_only_missiles() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let start = center + Vec2::X * 120.0;
+    let assassin = place_drone(&mut app, DroneKind::Assassin, start);
+    drone::twist(
+        &mut app.world_mut().commands(),
+        assassin,
+        DroneKind::Assassin,
+    );
+    // Time to back off.
+    step(&mut app, 120);
+    let (mut up, mut down, mut fired) = (0.0f32, 0.0f32, 0);
+    for _ in 0..600 {
+        place_tank(&mut app, center);
+        repair_tank(&mut app);
+        step(&mut app, 1);
+        let from = position_of(&app, assassin) - center;
+        assert!((170.0..330.0).contains(&from.length()), "it is at {from}");
+        let velocity = app.world().get::<Velocity>(assassin).expect("alive").0;
+        let aside = from.normalize().perp_dot(velocity);
+        (up, down) = (up.max(aside), down.min(aside));
+        assert_eq!(count::<Shell>(&mut app), count::<Tracker>(&mut app));
+        fired = fired.max(count::<Tracker>(&mut app));
+    }
+    assert!(
+        up > 50.0 && down < -50.0,
+        "it does not weave: {down} to {up}"
+    );
+    assert!(fired > 0);
 }

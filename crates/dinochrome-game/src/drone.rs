@@ -155,6 +155,48 @@ pub fn turn_shields(
     }
 }
 
+/// Which way an assassin with a twist is sidestepping.
+#[derive(Component, Debug)]
+pub struct Sidestep {
+    /// 1 for its left and -1 for its right.
+    side: f32,
+    /// Seconds until it goes the other way.
+    left: f32,
+}
+
+impl Default for Sidestep {
+    fn default() -> Self {
+        Self {
+            side: 1.0,
+            left: drone::SIDESTEP,
+        }
+    }
+}
+
+impl Sidestep {
+    /// Where to drive, given the way to the player and what there is room for.
+    fn drive(&mut self, toward: Vec2, has_room: impl Fn(Vec2) -> bool) -> Vec2 {
+        self.left -= FIXED_DT;
+        if self.left <= 0.0 {
+            self.side = -self.side;
+            self.left = drone::SIDESTEP;
+        }
+        // With a wall on that side it goes the other way, and with walls on both only
+        // backward and forward.
+        for side in [self.side, -self.side, 0.0] {
+            let way = drone::stand_off(toward, side);
+            if has_room(way) {
+                if side != 0.0 && side != self.side {
+                    self.side = side;
+                    self.left = drone::SIDESTEP;
+                }
+                return way;
+            }
+        }
+        Vec2::ZERO
+    }
+}
+
 /// What a warden is guarding, and how.
 #[derive(Component, Debug)]
 pub struct Guard {
@@ -336,6 +378,9 @@ pub fn twist(commands: &mut Commands, drone: Entity, kind: DroneKind) {
         DroneKind::Sapper => {
             drone.insert(mine::Layer::sparing());
         }
+        DroneKind::Assassin => {
+            drone.insert(Sidestep::default());
+        }
         _ => {}
     }
     if let Some(gun) = kind.weapon(true) {
@@ -409,6 +454,7 @@ type Steerable<'w, 's> = Query<
         Option<&'static mut Guard>,
         Has<Twisted>,
         Option<&'static mut Flanker>,
+        Option<&'static mut Sidestep>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -461,6 +507,7 @@ pub fn steer_drones(
         guard,
         twisted,
         flanker,
+        sidestep,
         mut drive,
     ) in &mut drones
     {
@@ -479,6 +526,16 @@ pub fn steer_drones(
                 }
                 _ => Vec2::ZERO,
             };
+            continue;
+        }
+        // Once it sees the player, one that keeps its distance has no use for a route.
+        if let (Some(mut sidestep), Some(quarry)) = (sidestep, quarry)
+            && los::visible(&maze.grid, at, quarry, params.sight)
+        {
+            drive.0 = sidestep.drive(quarry - at, |way| {
+                let to = at + way.normalize_or_zero() * WEAVE_ROOM;
+                collision::is_clear_run(&maze.grid, &buildings, at, params.radius, to)
+            });
             continue;
         }
         let cell = nav.open_cell_at(at);

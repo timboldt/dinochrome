@@ -111,7 +111,8 @@ impl DroneKind {
     /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`]. Powderkegs are
     /// faster too. Hunters fire missiles: see [`DroneKind::weapon`].
     /// Bulwarks carry a shield: see [`shielded`]. Sappers bury their mines, and lay fewer:
-    /// see [`crate::mine::Layer::sparing`].
+    /// see [`crate::mine::Layer::sparing`]. Assassins keep their
+    /// distance and fire missiles: see [`stand_off`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
             Self::Drifter
@@ -120,7 +121,8 @@ impl DroneKind {
             | Self::Powderkeg
             | Self::Hunter
             | Self::Bulwark
-            | Self::Sapper => Some(BOSS_LEVEL + self.unlock_level()),
+            | Self::Sapper
+            | Self::Assassin => Some(BOSS_LEVEL + self.unlock_level()),
             _ => None,
         }
     }
@@ -135,6 +137,7 @@ impl DroneKind {
     pub fn lunge(self, twisted: bool) -> f32 {
         match self {
             Self::Lancer if twisted => FAR_SIGHT,
+            Self::Assassin if twisted => 0.0,
             _ => self.params().lunge,
         }
     }
@@ -142,7 +145,7 @@ impl DroneKind {
     /// What it fires, if anything, with its twist or without.
     pub fn weapon(self, twisted: bool) -> Option<WeaponParams> {
         match self {
-            Self::Hunter if twisted => Some(WeaponParams::TRACKER),
+            Self::Hunter | Self::Assassin if twisted => Some(WeaponParams::TRACKER),
             _ => self.params().weapon,
         }
     }
@@ -698,6 +701,27 @@ pub fn turn_shield(facing: f32, toward: f32, dt: f32) -> f32 {
     wrap_angle(facing + wrap_angle(toward - facing).clamp(-most, most))
 }
 
+/// How far from the player an assassin with a twist likes to be, in pixels. Well within
+/// its sight, and far enough for a missile to have room to turn.
+pub const STAND_OFF: f32 = 250.0;
+
+/// Seconds such an assassin moves to one side before it goes to the other.
+pub const SIDESTEP: f32 = 1.1;
+
+/// How far out of place it is when it stops caring about sidestepping, in pixels.
+const OUT_OF_PLACE: f32 = 100.0;
+
+/// How an assassin with a twist drives when it can see the player, who is `toward` away.
+///
+/// It backs off or comes closer to keep its distance, and moves to one side at the same
+/// time: `side` is 1 for its left, -1 for its right and 0 for neither.
+pub fn stand_off(toward: Vec2, side: f32) -> Vec2 {
+    let ahead = toward.normalize_or(Vec2::X);
+    let closer = ((toward.length() - STAND_OFF) / OUT_OF_PLACE).clamp(-1.0, 1.0);
+    let aside = side * (1.0 - closer.abs() * 0.5);
+    (ahead * closer + ahead.perp() * aside).clamp_length_max(1.0)
+}
+
 /// Seconds a weaving drone takes to swing one way, then the other, and back.
 pub const WEAVE_PERIOD: f32 = 1.2;
 
@@ -1156,6 +1180,8 @@ mod tests {
         assert!(DroneKind::Bulwark.is_twisted(BOSS_LEVEL + 6));
         assert!(!DroneKind::Sapper.is_twisted(BOSS_LEVEL + 6));
         assert!(DroneKind::Sapper.is_twisted(BOSS_LEVEL + 7));
+        assert!(!DroneKind::Assassin.is_twisted(BOSS_LEVEL + 7));
+        assert!(DroneKind::Assassin.is_twisted(BOSS_LEVEL + 8));
     }
 
     #[test]
@@ -1174,7 +1200,7 @@ mod tests {
     fn only_a_twisted_lancer_sees_further_and_never_past_the_players_gun() {
         for kind in DroneKind::ALL {
             assert_eq!(kind.lunge(false), kind.params().lunge);
-            if kind != DroneKind::Lancer {
+            if !matches!(kind, DroneKind::Lancer | DroneKind::Assassin) {
                 assert_eq!(kind.lunge(true), kind.lunge(false));
             }
         }
@@ -1194,6 +1220,19 @@ mod tests {
         // The tank going round at three cells away.
         let round = HullParams::TANK.max_speed / (3.0 * crate::CELL_SIZE);
         assert!(round > SHIELD_TURN);
+    }
+
+    #[test]
+    fn an_assassin_keeps_its_distance_and_sidesteps() {
+        let near = stand_off(Vec2::X * 100.0, 0.0);
+        let far = stand_off(Vec2::X * 400.0, 0.0);
+        assert!(near.x < -0.9 && far.x > 0.9, "{near} and {far}");
+        let left = stand_off(Vec2::X * STAND_OFF, 1.0);
+        let right = stand_off(Vec2::X * STAND_OFF, -1.0);
+        assert!(left.y > 0.9 && right.y < -0.9 && left.x.abs() < 0.01);
+        assert!(STAND_OFF < DroneKind::Assassin.params().sight);
+        assert!(stand_off(Vec2::ZERO, 1.0).is_finite());
+        assert_eq!(DroneKind::Assassin.lunge(true), 0.0);
     }
 
     #[test]
