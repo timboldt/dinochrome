@@ -27,6 +27,9 @@ type Thumb = Option<(u64, Stick)>;
 pub struct Thumbs {
     left: Thumb,
     right: Thumb,
+    /// Every touch that began on either half and is still there, the newest last. On the
+    /// left if `true`.
+    down: Vec<(u64, bool)>,
     /// The right thumb again, for as long as it could still be swiping.
     press: Press,
     /// Where a missile was sent, while the gun is still turning there.
@@ -150,6 +153,27 @@ pub fn track_thumbs(
             Some((id, stick))
         });
     }
+    // Anything else on that side of the screen takes over, so that a palm or a second
+    // finger does not leave the thumb without a stick.
+    thumbs
+        .down
+        .retain(|(id, _)| touches.get_pressed(*id).is_some());
+    for (id, on_the_left) in thumbs.down.iter().rev() {
+        let Some(touch) = touches.get_pressed(*id) else {
+            continue;
+        };
+        let thumb = if *on_the_left {
+            &mut thumbs.left
+        } else {
+            &mut thumbs.right
+        };
+        if thumb.is_none() {
+            *thumb = Some((*id, Stick::new(touch.position())));
+            if !on_the_left {
+                thumbs.press = Press::resting(touch.position());
+            }
+        }
+    }
     // A thumb may rest on the panel, as it does at the edge of a tablet, but not on one of
     // the buttons there.
     let field = window.width() - panel::WIDTH * scale.text;
@@ -164,10 +188,9 @@ pub fn track_thumbs(
         } else {
             &mut thumbs.right
         };
-        if thumb.is_some() {
-            continue;
-        }
+        // The newest touch gets the stick: the last one may not be quite gone yet.
         *thumb = Some((touch.id(), Stick::new(at)));
+        thumbs.down.push((touch.id(), on_the_left));
         if !on_the_left {
             thumbs.press = Press::new(at);
             // Down and up again within one frame.

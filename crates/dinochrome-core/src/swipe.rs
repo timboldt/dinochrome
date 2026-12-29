@@ -34,6 +34,14 @@ impl Press {
         }
     }
 
+    /// A thumb that has been down for a while, so it is not swiping.
+    pub fn resting(at: Vec2) -> Self {
+        Self {
+            age: f32::INFINITY,
+            ..Self::new(at)
+        }
+    }
+
     /// Follows the thumb to where it is some time later. Y goes down, as on a screen.
     pub fn follow(&mut self, to: Vec2, seconds: f32) {
         self.path += self.at.distance(to);
@@ -84,6 +92,7 @@ mod tests {
         let slow = through(&[(40.0, 0.0), (80.0, 0.0)], 0.2);
         assert!(slow.is_held());
         assert_eq!(slow.swipe(), None);
+        assert!(Press::resting(Vec2::ZERO).is_held());
     }
 
     #[test]

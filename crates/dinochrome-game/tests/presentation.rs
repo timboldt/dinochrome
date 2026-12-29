@@ -1440,6 +1440,32 @@ fn a_tap_fires_one_shell_and_a_held_thumb_keeps_firing() {
 }
 
 #[test]
+fn a_thumb_that_comes_down_before_the_last_one_is_gone_still_counts() {
+    let mut app = app();
+    open_window(&mut app, PHONE);
+    tap(&mut app, KeyCode::Enter);
+    let fires = |app: &App| app.world().resource::<Thumbs>().fires();
+    let (old, new) = (Vec2::new(500.0, 250.0), Vec2::new(560.0, 200.0));
+    finger(&mut app, 1, TouchPhase::Started, old);
+    step(&mut app, 60);
+    finger(&mut app, 2, TouchPhase::Started, new);
+    finger(&mut app, 1, TouchPhase::Ended, old);
+    finger(&mut app, 2, TouchPhase::Moved, new + Vec2::X * 60.0);
+    step(&mut app, 60);
+    assert_eq!(app.world().resource::<Thumbs>().aim(), Some(Vec2::X));
+    assert!(fires(&app));
+
+    // A palm that brushes the screen does not take the stick away for good.
+    finger(&mut app, 3, TouchPhase::Started, old);
+    finger(&mut app, 3, TouchPhase::Ended, old);
+    step(&mut app, 10);
+    assert!(fires(&app));
+    finger(&mut app, 2, TouchPhase::Ended, new);
+    step(&mut app, 10);
+    assert!(!fires(&app));
+}
+
+#[test]
 fn the_right_thumb_may_rest_on_the_panel() {
     let mut app = app();
     // A tablet, where the edge of the screen is all panel.
