@@ -198,13 +198,14 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
-- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to five on level 7).
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, four from level 2, five from level 7).
 - Powderkegs scatter shrapnel, in place of smaller explosions nearby, so that shooting one from close by is a risk. (Done)
 - Check the browser frame rate with plenty going on. (Done: a steady 60 frames a second in Chrome, even in a debug build, with many drones and explosions.)
 - The first playtest of all nine levels lost this many tanks on each, on average: 0.3, 1.0, 1.5, 0.1, 0.8, 1.0, 0.8, 1.5, 4.25. The goal is a steady rise to about 2.5 on level 9.
 - First pass (done): level 3 gentler, levels 4 to 7 harder, level 9 gentler. Factory armor takes five to seven shells head-on instead of four, the tank's shells go a third further, bonus tanks come half as often, and assassins fire bullets again. Playtest all nine levels again.
 - Notes from that playtest: hunters are really tough, bulwarks are tough until you learn them, swarmers are about right, powderkegs help the player as much as they hurt, and level 9 had too many mines. Level 9 now builds half as many sappers, and a simulated game has about 50 mines after a minute instead of 135.
 - Decided: no faster drones on higher levels, and no fatal bumps, at least on the first lap. After this step level 9 costs about 2.5 tanks, which was the goal.
+- A full game on normal, watched from start to finish: levels 1 to 4 cost nothing and only piled up bonus tanks, levels 5 to 9 used them up again, and the boss fell to the last tank, with 90,000 points. So levels 2 to 4 now build a drone every five seconds, as level 5 does, and have four alive for each factory. Their drones have no guns, so numbers are what makes them harder. Everything else stays. (Done)
 
 ### 7. A boss, and a second lap
 Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the game for now. Later it will start a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist.
