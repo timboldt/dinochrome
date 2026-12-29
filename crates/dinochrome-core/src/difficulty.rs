@@ -14,7 +14,7 @@ pub enum Difficulty {
     Normal,
     /// Twice as fast as easy.
     Hard,
-    /// Faster still.
+    /// Three times as fast as easy. Not meant to be beaten.
     VeryHard,
 }
 
@@ -25,7 +25,7 @@ impl Difficulty {
             Self::Easy => 1.0,
             Self::Normal => 1.5,
             Self::Hard => 2.0,
-            Self::VeryHard => 2.25,
+            Self::VeryHard => 3.0,
         }
     }
 

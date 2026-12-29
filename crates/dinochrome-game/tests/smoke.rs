@@ -3254,7 +3254,7 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
         (Difficulty::Easy, 200.0),
         (Difficulty::Normal, 300.0),
         (Difficulty::Hard, 400.0),
-        (Difficulty::VeryHard, 450.0),
+        (Difficulty::VeryHard, 600.0),
     ] {
         let mut app = headless_app(MazeConfig {
             difficulty,
