@@ -48,6 +48,7 @@ original where the 1982 version was working around hardware limits.
 | `Enter` / `Space` | Start (from the menu), or leave an end screen |
 | `Esc` | Pause / resume |
 | `Q` | Abandon the run (while paused) |
+| `M` | Turn the sound off or on |
 
 The hull swings round to face the way it is driving, and backs up rather than
 spinning when it reverses. The turret keeps its own bearing while the hull turns.

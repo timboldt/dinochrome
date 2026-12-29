@@ -16,13 +16,14 @@ dinochrome-core.workspace = true
 
 # `2d` and `ui` are Bevy 0.19 feature collections; between them they pull in the
 # renderer, windowing, input, state and font support. `default-features = false`
-# drops the 3D and audio collections we have no use for. Note that `2d` already
+# drops the 3D collection we have no use for, and the audio one, which would bring in a
+# decoder for compressed music: our sounds are made in code, as plain WAV. Note that `2d` already
 # implies `webgl2` (via `default_platform`) — we deliberately never enable
 # `webgpu`, which would override it and cut off browsers without WebGPU.
 [dependencies.bevy]
 version = "0.19"
 default-features = false
-features = ["2d", "ui"]
+features = ["2d", "ui", "bevy_audio", "wav"]
 
 # Browser API access (needed for the canvas, timers and input on wasm32).
 [target.'cfg(target_arch = "wasm32")'.dependencies.bevy]

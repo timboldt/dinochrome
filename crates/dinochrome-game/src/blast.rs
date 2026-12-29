@@ -30,6 +30,13 @@ pub struct Blast {
     opened: Vec<(Entity, bool)>,
 }
 
+impl Blast {
+    /// How far it will spread, in pixels.
+    pub fn reach(&self) -> f32 {
+        self.ring.params().reach
+    }
+}
+
 /// A destroyed factory, still going up.
 #[derive(Component, Debug)]
 pub struct Inferno {

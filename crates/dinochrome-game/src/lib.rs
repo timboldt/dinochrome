@@ -6,7 +6,7 @@
 //! - [`SimPlugin`] — state machine, maze, entities, input, fixed-timestep
 //!   movement. Runs headlessly on `MinimalPlugins`; this is what the smoke test
 //!   drives.
-//! - [`PresentationPlugin`] — camera, sprites, UI overlays. Needs a renderer.
+//! - [`PresentationPlugin`] — camera, sprites, UI overlays, sound. Needs a renderer.
 //! - [`DinochromePlugin`] — both of the above; what `main` adds.
 
 pub mod blast;
@@ -23,6 +23,7 @@ pub mod panel;
 pub mod player;
 pub mod pointer;
 pub mod run;
+pub mod sound;
 pub mod state;
 pub mod turret;
 pub mod weapon;
@@ -200,7 +201,16 @@ pub struct PresentationPlugin;
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(palette::VOID))
-            .add_systems(Startup, (camera::spawn, pointer::show_crosshair))
+            .init_resource::<sound::Muted>()
+            .init_resource::<sound::Desk>()
+            .add_systems(
+                Startup,
+                (camera::spawn, pointer::show_crosshair, sound::make_sounds),
+            )
+            .add_systems(
+                Update,
+                (sound::end_voices, sound::toggle_mute, sound::play_sounds).chain(),
+            )
             .add_systems(
                 RunFixedMainLoop,
                 pointer::track_pointer
