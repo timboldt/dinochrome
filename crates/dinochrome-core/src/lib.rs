@@ -15,6 +15,7 @@ pub mod armor;
 pub mod blast;
 pub mod collision;
 pub mod compass;
+pub mod difficulty;
 pub mod drone;
 pub mod fuel;
 pub mod grid;
@@ -32,6 +33,7 @@ pub mod turret;
 pub mod weapon;
 
 pub use armor::Armor;
+pub use difficulty::Difficulty;
 pub use drone::{DroneKind, DroneParams};
 pub use grid::{Aabb, CELL_SIZE, Cell, Grid, WALL_THICKNESS, WallShape};
 pub use maze::{Maze, MazeParams};

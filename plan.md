@@ -29,9 +29,10 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 6: balance | Done |
 | Step 7: a boss, and a second lap | Started |
 | Step 8: sound | Done |
+| Step 8b: difficulty | Done |
 | Step 9 below | Not started |
 
-The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
+For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
 
 Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is steps 8 and 9.
 
@@ -156,7 +157,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
 - A bonus tank every 10,000 points, up to six tanks. (Done)
-- Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done, but the choice of walls is going away: see "Saved for later".)
+- Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done, but in step 8b the choice of walls went away again and the choice of level was hidden.)
 - Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4 and 7. (The kinds that arrive on levels 4 and 7 never attack.) (Done)
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
@@ -235,12 +236,17 @@ All sounds are made in code, from tones and noise. There are no recordings, so t
 
 Keep the compressed web build under 6 MB.
 
+### 8b. Difficulty
+Left and right on the menu choose between easy, normal, hard and very hard. (Done)
+- Only the game's clock changes: 0.8 times the usual speed on easy, 1.33 on hard and 1.5 on very hard. At two thirds, easy dragged. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
+- The simulation still advances in the same fixed steps, from 48 to 90 a second instead of always 60. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
+- The choice of walls is gone. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it.
+- Games start at level 1. Choosing another level is now a hidden feature for testing.
+
 ### 9. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.
 
 ### Saved for later
-- An overall difficulty setting on the menu: easy, normal or hard. The simplest way is to run the game's clock faster, say by 20% or 50%. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react gets shorter. The simulation still advances in the same fixed steps, just more of them a second, so check the frame rate in the browser. Menus and end screens should keep their normal speed. To decide: whether normal is today's speed, with easy slower than that, or easy is today's speed.
-- Remove the choice of walls from the menu. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it. Do this together with the difficulty setting, which can take over the left and right keys. The menu, the README and the tests that try other densities change with it.
 - The Shade drone described in step 5b.
 
 ## Deliberate differences from the original

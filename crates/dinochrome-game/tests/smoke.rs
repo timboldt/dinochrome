@@ -19,7 +19,6 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
-use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, BOSS_CORE_HITS, HALF_SIZE};
 use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
 use dinochrome_core::drone::{GUARD_RING, places_taken};
@@ -28,7 +27,8 @@ use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::{Production, live_cap};
 use dinochrome_core::score::{BONUS_EVERY, BOSS_POINTS, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
-use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
+use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, FIXED_DT, WALL_THICKNESS, collision, path};
+use dinochrome_core::{Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
 use dinochrome_game::drone::{self, Doorway, Drone, Guard};
 use dinochrome_game::factory::{Factory, FactoryArmor};
@@ -3169,39 +3169,75 @@ fn a_spare_tank_lost_to_the_last_explosion_still_clears_the_sector() {
 }
 
 #[test]
-fn the_menu_chooses_the_level_and_the_walls() {
+fn the_menu_chooses_the_level_and_the_difficulty() {
     let mut app = headless_app(real_maze(3));
     let config = |app: &App| {
         let config = app.world().resource::<MazeConfig>();
-        (config.level, config.params.walls())
+        (config.level, config.difficulty)
     };
-    assert_eq!(config(&app), (1, 3));
+    assert_eq!(config(&app), (1, Difficulty::Normal));
+    tap(&mut app, KeyCode::ArrowUp);
+    assert_eq!(config(&app).0, 1, "the level takes shift as well");
+    press(&mut app, KeyCode::ShiftLeft);
     tap(&mut app, KeyCode::ArrowDown);
-    assert_eq!(config(&app), (1, 3), "there is nothing below level one");
+    assert_eq!(config(&app).0, 1, "there is nothing below level one");
     for _ in 0..2 {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowLeft);
     }
-    assert_eq!(config(&app), (3, 1));
+    assert_eq!(config(&app), (3, Difficulty::Easy));
 
+    release(&mut app, KeyCode::ShiftLeft);
     start_playing(&mut app);
     assert_eq!(app.world().resource::<Run>().level, 3);
     let maze = app.world().resource::<Maze>();
-    let expected = MazeParams::LEVEL_ONE.with_walls(1).grown(2).normalized();
+    let expected = MazeParams::LEVEL_ONE.grown(2).normalized();
     assert_eq!(maze.grid.width(), expected.cols, "as big as any level 3");
     assert!((maze.wall_density() - expected.density).abs() < 0.03);
 
     // Aiming during the game changes nothing.
     tap(&mut app, KeyCode::ArrowRight);
-    assert_eq!(config(&app), (3, 1));
+    assert_eq!(config(&app), (3, Difficulty::Easy));
 
     tap(&mut app, KeyCode::Escape);
     tap(&mut app, KeyCode::KeyQ);
+    press(&mut app, KeyCode::ShiftRight);
     for _ in 0..20 {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowRight);
     }
-    assert_eq!(config(&app), (BOSS_LEVEL, 5));
+    assert_eq!(config(&app), (BOSS_LEVEL, Difficulty::VeryHard));
+}
+
+#[test]
+fn a_harder_game_runs_faster_but_its_menus_do_not() {
+    /// How many ticks go by in a while.
+    fn ticks(app: &mut App) -> f32 {
+        let clock = |app: &App| app.world().resource::<Time<Fixed>>().elapsed_secs();
+        let before = clock(app);
+        step(app, 200);
+        ((clock(app) - before) / FIXED_DT).round()
+    }
+    for (difficulty, expected) in [
+        (Difficulty::Easy, 160.0),
+        (Difficulty::Normal, 200.0),
+        (Difficulty::Hard, 267.0),
+        (Difficulty::VeryHard, 300.0),
+    ] {
+        let mut app = headless_app(MazeConfig {
+            difficulty,
+            ..arena()
+        });
+        let near = |ticks: f32, expected: f32| (ticks - expected).abs() <= 1.0;
+        assert!(near(ticks(&mut app), 200.0), "the menu");
+        start_playing(&mut app);
+        let playing = ticks(&mut app);
+        assert!(near(playing, expected), "{difficulty:?}: {playing}");
+        tap(&mut app, KeyCode::Escape);
+        assert!(near(ticks(&mut app), 200.0), "paused");
+        tap(&mut app, KeyCode::Escape);
+        assert!(near(ticks(&mut app), expected), "and back again");
+    }
 }
 
 #[test]

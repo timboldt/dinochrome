@@ -1,7 +1,6 @@
 //! Full-screen text overlays: the main menu and the pause scrim.
 
 use bevy::prelude::*;
-use dinochrome_core::MazeParams;
 use dinochrome_core::score::Report;
 
 use crate::maze::MazeConfig;
@@ -75,7 +74,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
             heading("DINOCHROME", palette::AMBER),
             line("Dinochrome Brigade: armour command", palette::PHOSPHOR_DIM),
             (GameChoices, line("", palette::AMBER)),
-            line("UP/DOWN and LEFT/RIGHT to change", palette::PHOSPHOR_DIM),
+            line("LEFT/RIGHT to change", palette::PHOSPHOR_DIM),
             line("Press ENTER or SPACE to deploy", palette::PHOSPHOR),
             line("Press G to know your enemy", palette::PHOSPHOR),
             line(
@@ -102,12 +101,11 @@ pub struct GameChoices;
 /// Keeps that line up to date.
 pub fn draw_choices(config: Res<MazeConfig>, mut lines: Query<&mut Text, With<GameChoices>>) {
     for mut text in &mut lines {
-        let now = format!(
-            "Start at level {} of {LAST_START}   Walls {} of {}",
-            config.level,
-            config.params.walls(),
-            MazeParams::MOST_WALLS
-        );
+        let mut now = format!("Difficulty: {}", config.difficulty.name());
+        // Starting further on is for testing, so it only shows once it is used.
+        if config.level != 1 {
+            now = format!("Start at level {} of {LAST_START}   {now}", config.level);
+        }
         if text.0 != now {
             text.0 = now;
         }

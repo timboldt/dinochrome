@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use dinochrome_core::{BOSS_LEVEL, FIXED_DT, MazeParams};
+use dinochrome_core::{BOSS_LEVEL, FIXED_DT};
 
 use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
@@ -167,13 +167,26 @@ pub fn start_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<Ap
     }
 }
 
+/// Runs the game's clock at the speed that was chosen.
+pub fn set_pace(config: Res<MazeConfig>, mut clock: ResMut<Time<Virtual>>) {
+    clock.set_relative_speed(config.difficulty.speed());
+}
+
+/// Lets menus and end screens run at the usual speed.
+pub fn reset_pace(mut clock: ResMut<Time<Virtual>>) {
+    clock.set_relative_speed(1.0);
+}
+
 /// The last level a game can start at.
 pub const LAST_START: u32 = BOSS_LEVEL;
 
-/// Changes the level a game starts at, with up and down, and how much wall its mazes
-/// have, with left and right.
+/// Changes how hard the game is, with left and right.
+///
+/// With shift held, up and down change the level it starts at. That is for testing, and
+/// the menu does not mention it.
 pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfig>) {
-    let pressed = |key| u32::from(keys.just_pressed(key));
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let pressed = |key| u32::from(shift && keys.just_pressed(key));
     let step = |now: u32, up, down, most: u32| {
         (now + pressed(up))
             .saturating_sub(pressed(down))
@@ -188,15 +201,15 @@ pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfi
     if level != config.level && pressed(KeyCode::ArrowUp) + pressed(KeyCode::ArrowDown) > 0 {
         config.level = level;
     }
-    let now = config.params.walls();
-    let walls = step(
-        now,
-        KeyCode::ArrowRight,
-        KeyCode::ArrowLeft,
-        MazeParams::MOST_WALLS,
-    );
-    if walls != now {
-        config.params = config.params.with_walls(walls);
+    let harder = keys.just_pressed(KeyCode::ArrowRight);
+    let easier = keys.just_pressed(KeyCode::ArrowLeft);
+    let difficulty = match (easier, harder) {
+        (true, false) => config.difficulty.easier(),
+        (false, true) => config.difficulty.harder(),
+        _ => config.difficulty,
+    };
+    if difficulty != config.difficulty {
+        config.difficulty = difficulty;
     }
 }
 
