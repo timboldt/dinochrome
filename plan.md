@@ -166,7 +166,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 1. **Drifter:** wanders, unarmed.
 2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of live drones.
 3. **Lancer:** wanders until it sees the player, then homes in to ram, weaving to be harder to hit. No gun.
-4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, and throws out eight pieces that explode where they land or hit something. All of these cut armor, but the pieces cannot destroy a core, so one shot never finishes a factory.
+4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, and throws out eight pieces at random that explode where they land or hit something. All of these cut armor, but the pieces cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
 7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine is dark and blinks only now and then. It goes off when the tank drives over it, and can be shot or set off by any other explosion. Drones do not set mines off. It lays them just too far apart to set each other off, and none right beside the tank. A mine stays until something sets it off. Sappers stop laying at 120, so that a long level does not fill up.

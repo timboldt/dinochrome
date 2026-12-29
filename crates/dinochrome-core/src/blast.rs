@@ -138,7 +138,7 @@ impl BlastParams {
     /// could destroy a whole factory.
     pub const SHRAPNEL: Self = Self {
         reach: 48.0,
-        damage: 18,
+        damage: 14,
         secondary: None,
         shrapnel: None,
         cracks_core: false,
@@ -149,9 +149,9 @@ impl BlastParams {
 /// How many pieces a powderkeg flies into.
 pub const PIECES: u32 = 8;
 
-/// How fast they fly, in pixels per second. A little faster than a ring spreads, so
-/// that they come out of it.
-pub const PIECE_SPEED: f32 = 300.0;
+/// The slowest and the fastest they fly, in pixels per second. A ring spreads at a speed
+/// between the two, so some come out ahead of it and some behind.
+pub const PIECE_SPEED: (f32, f32) = (200.0, 400.0);
 
 /// The nearest and the furthest they come down, in pixels, if nothing is in the way.
 pub const PIECE_FLIGHT: (f32, f32) = (110.0, 260.0);

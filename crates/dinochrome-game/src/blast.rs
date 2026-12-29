@@ -53,7 +53,8 @@ pub struct Bursting {
 /// thing it meets.
 #[derive(Component, Debug)]
 pub struct Shrapnel {
-    bearing: Vec2,
+    /// In pixels per second.
+    velocity: Vec2,
     /// How much further it can fly, in pixels.
     left: f32,
     piece: BlastParams,
@@ -101,22 +102,25 @@ pub fn set_off(commands: &mut Commands, params: BlastParams, at: Vec2, spared: O
     }
 }
 
-/// Throws out the pieces of everything that has just burst, evenly all round.
+/// Throws out the pieces of everything that has just burst.
+///
+/// Each goes its own way at its own speed, so there are clumps and gaps, and no telling
+/// where it is safe to stand.
 pub fn throw_shrapnel(
     mut commands: Commands,
     mut rng: ResMut<SimRandom>,
     bursting: Query<(Entity, &Transform, &Bursting)>,
 ) {
     let (nearest, furthest) = blast::PIECE_FLIGHT;
+    let (slowest, fastest) = blast::PIECE_SPEED;
     for (entity, transform, burst) in &bursting {
         commands.entity(entity).despawn();
         let at = transform.translation;
-        let turned = rng.range(0.0, TAU);
-        for index in 0..blast::PIECES {
-            let angle = turned + TAU * index as f32 / blast::PIECES as f32;
+        for _ in 0..blast::PIECES {
+            let bearing = Vec2::from_angle(rng.range(0.0, TAU));
             commands.spawn((
                 Shrapnel {
-                    bearing: Vec2::from_angle(angle),
+                    velocity: bearing * rng.range(slowest, fastest),
                     left: rng.range(nearest, furthest),
                     piece: burst.piece,
                     spared: burst.spared,
@@ -146,9 +150,9 @@ pub fn fly_shrapnel(
 ) {
     for (entity, mut transform, mut piece) in &mut pieces {
         let from = transform.translation.truncate();
-        let step = (blast::PIECE_SPEED * FIXED_DT).min(piece.left);
+        let step = (piece.velocity.length() * FIXED_DT).min(piece.left);
         let last = step >= piece.left;
-        let delta = piece.bearing * step;
+        let delta = piece.velocity.normalize() * step;
 
         let wall = collision::sweep(&maze.grid, from, PIECE_RADIUS, delta);
         let met = bystanders

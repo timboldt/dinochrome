@@ -2437,8 +2437,8 @@ fn a_powderkeg_throws_pieces_that_each_explode_once() {
 
 #[test]
 fn shrapnel_goes_off_against_the_first_thing_it_meets() {
-    // A ring of tough drones, out of reach of the explosion itself. Pieces that would
-    // have flown on have to stop there.
+    // A ring of drones that nothing can kill, out of reach of the explosion itself.
+    // Pieces that would have flown on have to stop there.
     let mut app = headless_app(arena());
     start_playing(&mut app);
     remove_tank(&mut app);
@@ -2453,9 +2453,10 @@ fn shrapnel_goes_off_against_the_first_thing_it_meets() {
     blow_up_keg(&mut app, center);
     for _ in 0..90 {
         for (drone, spot) in &ring {
-            if app.world().get::<Transform>(*drone).is_some() {
-                place_at(&mut app, *drone, *spot);
-            }
+            place_at(&mut app, *drone, *spot);
+            app.world_mut()
+                .entity_mut(*drone)
+                .insert(Health(dinochrome_core::health::Health::new(10_000)));
         }
         step(&mut app, 1);
         let mut query = app
@@ -2483,7 +2484,7 @@ fn a_powderkeg_is_dangerous_from_further_off_than_its_explosion_reaches() {
         blow_up_keg(&mut app, center + Vec2::X * 170.0);
         step(&mut app, 120);
         let health = tank_health(&mut app);
-        assert!(health >= 60, "{health} left");
+        assert!(health >= 40, "{health} left");
         hurt += u32::from(health < 100);
     }
     assert!((3..=11).contains(&hurt), "hurt {hurt} times of 12");
