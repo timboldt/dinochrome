@@ -3680,3 +3680,42 @@ fn the_survivors_of_an_ordinary_swarm_just_carry_on() {
         assert!(app.world().get::<drone::Swarm>(one).is_some());
     }
 }
+
+/// How many of a few powderkegs, each in a maze of its own, reach a tank that stays put.
+fn powderkegs_that_arrive(twisted: bool) -> usize {
+    (0..8)
+        .filter(|seed| {
+            let mut app = headless_app(empty_maze(*seed));
+            start_playing(&mut app);
+            let maze = app.world().resource::<Maze>();
+            let home = maze.grid.cell_center(maze.spawn);
+            let at = maze
+                .grid
+                .open()
+                .map(|cell| maze.grid.cell_center(cell))
+                .min_by_key(|at| (at.distance(home) - 6.0 * CELL_SIZE).abs() as i32)
+                .expect("an open cell");
+            let keg = place_drone(&mut app, DroneKind::Powderkeg, at);
+            if twisted {
+                drone::twist(&mut app.world_mut().commands(), keg, DroneKind::Powderkeg);
+            }
+            (0..1800).any(|_| {
+                step(&mut app, 1);
+                app.world().get_entity(keg).is_err()
+            })
+        })
+        .count()
+}
+
+// Two tests, so that they run side by side.
+#[test]
+fn powderkegs_with_a_twist_come_to_the_player() {
+    let arrived = powderkegs_that_arrive(true);
+    assert!(arrived >= 5, "only {arrived} of 8");
+}
+
+#[test]
+fn ordinary_powderkegs_mostly_do_not() {
+    let arrived = powderkegs_that_arrive(false);
+    assert!(arrived <= 2, "{arrived} of 8");
+}
