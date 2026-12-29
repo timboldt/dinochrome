@@ -920,10 +920,10 @@ fn the_players_missiles_are_drawn_counted_and_heard() {
             .clone()
     };
     step(&mut app, 1);
-    assert_eq!(line(&mut app), "5");
+    assert_eq!(line(&mut app), "MISSILES 5");
     press(&mut app, KeyCode::KeyE);
     step(&mut app, 2);
-    assert_eq!(line(&mut app), "4");
+    assert_eq!(line(&mut app), "MISSILES 4");
     assert_eq!(count::<MissileArt>(&mut app), 1);
     let heard = playing(&mut app);
     assert!(heard.contains(&Sound::Launch), "{heard:?}");
@@ -1375,7 +1375,7 @@ fn a_small_window_shows_as_much_of_the_maze() {
 }
 
 #[test]
-fn a_missile_is_loaded_then_aimed_then_launched_by_letting_go() {
+fn a_swipe_of_the_right_thumb_launches_a_missile_that_way() {
     let mut app = app();
     open_window(&mut app, PHONE);
     tap(&mut app, KeyCode::Enter);
@@ -1385,28 +1385,17 @@ fn a_missile_is_loaded_then_aimed_then_launched_by_letting_go() {
     };
     finger(&mut app, 1, TouchPhase::Started, Vec2::new(120.0, 250.0));
     finger(&mut app, 1, TouchPhase::Moved, Vec2::new(180.0, 250.0));
-
-    push(&mut app, Tappable::Missile);
-    step(&mut app, 30);
-    assert_eq!(rockets(&mut app), 5, "only loaded");
-    let thumbs = app.world().resource::<Thumbs>();
-    assert!(thumbs.loaded());
-    assert_eq!(thumbs.drive(), Some(Vec2::X), "still driving");
-    assert_eq!(thumbs.aim(), None, "a button is no place for a stick");
-
-    // A flick, too quick for the gun to have turned that far when the thumb lets go.
+    // Backwards, so that the gun has to turn all the way round first.
     finger(&mut app, 2, TouchPhase::Started, Vec2::new(560.0, 250.0));
-    finger(&mut app, 2, TouchPhase::Moved, Vec2::new(500.0, 250.0));
-    finger(&mut app, 2, TouchPhase::Ended, Vec2::new(500.0, 250.0));
+    finger(&mut app, 2, TouchPhase::Moved, Vec2::new(530.0, 250.0));
+    finger(&mut app, 2, TouchPhase::Moved, Vec2::new(490.0, 250.0));
+    finger(&mut app, 2, TouchPhase::Ended, Vec2::new(490.0, 250.0));
     assert_eq!(rockets(&mut app), 5, "still turning");
     let mut heading = None;
     for _ in 0..60 {
         step(&mut app, 1);
-        assert_eq!(
-            count::<Shell>(&mut app),
-            count::<Rocket>(&mut app),
-            "no gun"
-        );
+        let (shells, missiles) = (count::<Shell>(&mut app), count::<Rocket>(&mut app));
+        assert_eq!(shells, missiles, "a swipe does not fire the gun");
         let mut flying = app
             .world_mut()
             .query_filtered::<&dinochrome_game::player::Velocity, With<Rocket>>();
@@ -1417,26 +1406,37 @@ fn a_missile_is_loaded_then_aimed_then_launched_by_letting_go() {
     let heading = heading.expect("launched");
     assert!(heading.distance(Vec2::NEG_X) < 0.05, "{heading}");
     assert_eq!(rockets(&mut app), 4, "just the one");
-
-    // Then the thumb fires the gun again.
-    finger(&mut app, 3, TouchPhase::Started, Vec2::new(560.0, 250.0));
-    assert!(app.world().resource::<Thumbs>().fires());
+    let thumbs = app.world().resource::<Thumbs>();
+    assert_eq!(thumbs.drive(), Some(Vec2::X), "still driving");
 }
 
 #[test]
-fn a_loaded_missile_can_be_taken_out_again() {
+fn a_tap_fires_one_shell_and_a_held_thumb_keeps_firing() {
     let mut app = app();
     open_window(&mut app, PHONE);
     tap(&mut app, KeyCode::Enter);
-    push(&mut app, Tappable::Missile);
-    assert!(app.world().resource::<Thumbs>().loaded());
-    push(&mut app, Tappable::Missile);
-    assert!(!app.world().resource::<Thumbs>().loaded());
-    // There is nothing to load once they are gone.
-    let mut tanks = app.world_mut().query::<&mut Rockets>();
-    tanks.single_mut(app.world_mut()).expect("a tank").0 = 0;
-    push(&mut app, Tappable::Missile);
-    assert!(!app.world().resource::<Thumbs>().loaded());
+    let fired = |app: &mut App, steps: u32| {
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..steps {
+            step(app, 1);
+            let mut shells = app.world_mut().query_filtered::<Entity, With<Shell>>();
+            seen.extend(shells.iter(app.world()));
+        }
+        seen.len()
+    };
+    let at = Vec2::new(560.0, 250.0);
+    finger(&mut app, 1, TouchPhase::Started, at);
+    finger(&mut app, 1, TouchPhase::Ended, at);
+    assert_eq!(fired(&mut app, 90), 1);
+
+    finger(&mut app, 2, TouchPhase::Started, at);
+    assert!(fired(&mut app, 120) >= 3);
+    // A slow slide only aims, however straight it is.
+    finger(&mut app, 2, TouchPhase::Moved, at - Vec2::X * 80.0);
+    finger(&mut app, 2, TouchPhase::Ended, at - Vec2::X * 80.0);
+    step(&mut app, 60);
+    let mut tanks = app.world_mut().query::<&Rockets>();
+    assert_eq!(tanks.single(app.world()).expect("a tank").0, 5);
 }
 
 #[test]

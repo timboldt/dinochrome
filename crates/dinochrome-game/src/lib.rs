@@ -336,7 +336,6 @@ impl Plugin for PresentationPlugin {
                         panel::draw_gauges,
                         (panel::draw_readouts, panel::flash_tanks),
                         panel::draw_compass,
-                        panel::light_missile_button,
                     ),
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.

@@ -10,7 +10,7 @@ use crate::factory::Factory;
 use crate::palette;
 use crate::player::{Fuel, Tank};
 use crate::run::Run;
-use crate::touch::{Tappable, Thumbs};
+use crate::touch::Tappable;
 use crate::weapon::{Health, Rockets};
 
 /// Width of the panel, in pixels.
@@ -144,6 +144,7 @@ pub fn spawn_panel(mut commands: Commands, run: Res<Run>) {
             panel.spawn(label(format!("LEVEL {}", run.level), palette::AMBER));
             panel.spawn((Readout::Score, label("SCORE", palette::AMBER)));
             panel.spawn((Readout::Tanks, label("TANKS", palette::PHOSPHOR)));
+            panel.spawn((Readout::Missiles, label("MISSILES", palette::PHOSPHOR)));
             panel.spawn(label("ARMOR", palette::PHOSPHOR_DIM));
             panel.spawn(gauge(Gauge::Armor));
             panel.spawn(label("FUEL", palette::PHOSPHOR_DIM));
@@ -172,20 +173,6 @@ pub fn spawn_panel(mut commands: Commands, run: Res<Run>) {
             }
             // It comes and goes, so it has nothing below it that could move.
             panel.spawn((Readout::Chain, label("", palette::AMBER)));
-            // At the very bottom, next to the right thumb.
-            panel
-                .spawn(Node {
-                    margin: UiRect::top(auto()),
-                    ..default()
-                })
-                .with_children(|bottom| {
-                    bottom
-                        .spawn(button(Tappable::Missile, 84.0))
-                        .with_children(|button| {
-                            button.spawn(label("MISSILES", palette::PHOSPHOR));
-                            button.spawn((Readout::Missiles, sized("", palette::AMBER, 32.0)));
-                        });
-                });
         });
 }
 
@@ -225,28 +212,11 @@ pub fn draw_readouts(
         let now = match readout {
             Readout::Score => format!("SCORE {}", run.tally.total()),
             Readout::Tanks => format!("TANKS {}", run.tanks),
-            Readout::Missiles => rockets.to_string(),
+            Readout::Missiles => format!("MISSILES {rockets}"),
             Readout::Chain if run.tally.chain() > 1 => format!("CHAIN OF {}", run.tally.chain()),
             Readout::Chain => String::new(),
         };
         set_text(&mut text, now);
-    }
-}
-
-/// Lights the missile button up while one is loaded.
-pub fn light_missile_button(
-    thumbs: Res<Thumbs>,
-    mut buttons: Query<(&Tappable, &mut BackgroundColor)>,
-) {
-    let color = if thumbs.loaded() {
-        palette::BUTTON_LOADED
-    } else {
-        palette::BUTTON
-    };
-    for (button, mut fill) in &mut buttons {
-        if *button == Tappable::Missile {
-            fill.set_if_neq(BackgroundColor(color));
-        }
     }
 }
 

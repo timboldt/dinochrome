@@ -291,13 +291,13 @@ A few powerful shots to save for the right moment, launched with the right mouse
 Comes before the gamepad, because it lets anyone with a phone play from a link. In two PRs:
 1. **Playing at all.** (Done) A stick appears under each thumb: the left drives, the right aims and fires while it is down. The menu has buttons for the difficulty and for starting, and a tap leaves an end screen. In a window too small for the panel, everything is drawn smaller, so that a phone shows as much of the maze as a desk does.
 2. **Everything else.** (Done)
-   - The panel has buttons for missiles, next to the right thumb, and for pausing. The pause screen has buttons to resume, for the sound, and to quit. The game pauses by itself when it cannot be seen.
+   - A swipe launches a missile, and the panel has a button for pausing. The pause screen has buttons to resume, for the sound, and to quit. The game pauses by itself when it cannot be seen.
    - **A simpler panel**, on every screen: four lamps for the four quadrants, as in the original, instead of eight. The nearer the nearest factory in a quadrant, the brighter its lamp. The map and the score for the next tank are gone.
    - In a small window, text shrinks less than the maze does. The page keeps clear of the notch, and asks for a phone held upright to be turned.
    - The page can be added to the Home Screen, to run full screen.
    - For testing, tapping the title five times brings out buttons for the level and the eight tanks.
 
-A tap on the missile button launched one at once at first, which was hard to aim. Now it loads one: the right thumb then aims without firing the gun, and letting go launches. A second tap unloads.
+Missiles went through three versions. A button that launched at once was hard to aim, and one that loaded a missile for the right thumb to aim took a tap too many. Now a quick, straight swipe launches one that way. The gun waits a quarter of a second before it fires, until it is clear that the thumb is not swiping.
 
 ### 10. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. They can feed the same commands as the thumbs.

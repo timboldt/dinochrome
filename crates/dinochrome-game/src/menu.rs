@@ -171,7 +171,7 @@ pub fn spawn_main_menu(mut commands: Commands, mut taps: ResMut<TitleTaps>) {
                     ),
                     small("ESC to pause / M for the sound / G to know your enemy"),
                     small(
-                        "TOUCH: left thumb drives / right thumb aims and fires / MISSILES loads: aim, let go"
+                        "TOUCH: left thumb drives / hold the right one to aim and fire / swipe it for a missile"
                     ),
                 ],
             ),
