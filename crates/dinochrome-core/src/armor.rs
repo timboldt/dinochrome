@@ -46,7 +46,7 @@ pub const CORE_RADIUS: f32 = 6.0;
 ///
 /// Sets both how deep a bite goes and how wide a hole it leaves. The hole has to be
 /// comfortably wider than a shell or the next one could not follow the first in.
-const BITE_RADIUS: f32 = 10.0;
+const BITE_RADIUS: f32 = 8.0;
 
 /// How long armor takes to grow back by at least one layer, in seconds.
 const LAYER_TIME: f32 = 4.0;
@@ -433,30 +433,27 @@ mod tests {
     }
 
     #[test]
-    fn a_head_on_attack_takes_four_shells() {
+    fn a_head_on_attack_takes_five_to_seven_shells() {
         // The number that sets the pace of the game, so a change to it should be
-        // deliberate. Three to get through and one for the core.
+        // deliberate. The chips do not line up the same way on every side.
         for face in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
             let mut armor = Armor::new();
-            for shot in 1..=3 {
+            let mut shots = 0;
+            while !armor.is_destroyed() {
+                shots += 1;
+                assert!(shots <= 7, "still standing after 7 from {face:?}");
                 fire(&mut armor, face * 150.0, Vec2::ZERO);
-                assert!(!armor.is_destroyed(), "gone after {shot} from {face:?}");
             }
-            assert_eq!(
-                fire(&mut armor, face * 150.0, Vec2::ZERO),
-                Some(Struck::Core),
-                "from {face:?}"
-            );
-            assert!(armor.is_destroyed());
+            assert!(shots >= 5, "gone after {shots} from {face:?}");
         }
     }
 
     #[test]
     fn scattered_fire_is_slower_than_aimed_fire() {
-        // Four shells, enough to finish it if they followed each other in, spread
+        // Six shells, enough to finish it if they followed each other in, spread
         // along one face instead.
         let mut armor = Armor::new();
-        for y in [-36.0, -12.0, 12.0, 36.0] {
+        for y in [-40.0, -24.0, -8.0, 8.0, 24.0, 40.0] {
             fire(&mut armor, Vec2::new(150.0, y), Vec2::new(0.0, y));
         }
         assert!(!armor.is_destroyed());
@@ -483,7 +480,7 @@ mod tests {
     #[test]
     fn a_shell_can_fly_through_a_hole_without_touching_the_sides() {
         let mut armor = Armor::new();
-        for _ in 0..3 {
+        for _ in 0..5 {
             fire(&mut armor, Vec2::new(150.0, 0.0), Vec2::ZERO);
         }
         // Far enough to be inside the chamber, and short of the core.

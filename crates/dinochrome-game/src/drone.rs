@@ -702,12 +702,13 @@ fn shape(kind: DroneKind) -> (Color, Vec<Bar>) {
                 bar(14.0, 6.0, 5.0, -8.0, 0.0),
             ],
         ),
-        // A block behind a broad plate.
+        // A great blunt lump, the biggest of them all.
         DroneKind::Bulwark => (
             palette::DRONE_BULWARK,
             vec![
-                bar(26.0, 28.0, -5.0, 0.0, 0.0),
-                bar(7.0, 40.0, 13.0, 0.0, 0.0),
+                bar(40.0, 20.0, 0.0, 0.0, 0.0),
+                bar(32.0, 32.0, 0.0, 0.0, 0.0),
+                bar(20.0, 40.0, 0.0, 0.0, 0.0),
             ],
         ),
         // Two rails and a crossbar.

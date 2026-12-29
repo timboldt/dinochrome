@@ -25,8 +25,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 5: a full campaign | Done |
 | Step 5b: a bigger drone roster | Done |
 | Step 5c: a gallery of enemies | Done |
-| Step 5d: homing missiles | Done |
-| Step 6: balance | Next |
+| Step 5d: homing missiles | Done, saved for the second lap |
+| Step 6: balance | Started |
 | Steps 7 to 9 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
@@ -153,9 +153,9 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Factories build faster with the level, from a drone every 6.5 seconds to one every 3.5, and may have more of them alive. (Done)
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
-- A bonus tank every 5,000 points, up to six tanks. (Done)
+- A bonus tank every 10,000 points, up to six tanks. (Done)
 - Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done)
-- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4, 7 and 9. (The kinds that arrive on levels 4 and 7 never attack.) (Done)
+- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4 and 7. (The kinds that arrive on levels 4 and 7 never attack.) (Done)
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
@@ -169,8 +169,8 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor, but the smaller ones cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
-7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine is dark and blinks only now and then. It goes off when the tank drives over it, and can be shot or set off by any other explosion. Drones do not set mines off. It lays them just too far apart to set each other off, and none right beside the tank. A mine stays until something sets it off. Sappers stop laying at 300, to keep the game running smoothly.
-8. **Assassin:** always finds a route to the player, and fires homing missiles (step 5d).
+7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine is dark and blinks only now and then. It goes off when the tank drives over it, and can be shot or set off by any other explosion. Drones do not set mines off. It lays them just too far apart to set each other off, and none right beside the tank. A mine stays until something sets it off. Sappers stop laying at 120, so that a long level does not fill up.
+8. **Assassin:** armed, and always finds a route to the player.
 
 All eight are built.
 
@@ -187,18 +187,20 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 
 - **Tests:** every kind of drone is on it; it opens from the menu and goes back there, and never starts a game.
 
-### 5d. Homing missiles (done)
-- Assassins fire missiles instead of bullets, which sets them apart from hunters.
-- A missile bends its path toward the tank, but turns slowly enough to dodge or to lead into a wall. It loses sight of the tank round a corner, and runs out of range like any shell.
+### 5d. Homing missiles (done, saved for the second lap)
+- Built for assassins, then taken away again in step 6. In the maze most were fired from close up, just round a corner, where a missile has no room to bend. That made it a bullet the player could shoot down. No drone fires them until step 7.
+- A missile bends its path toward the tank, too sharply to sidestep. The answers are to shoot it down or get behind a wall: it loses sight of the tank round a corner, and runs out of range like any shell.
 - The player can shoot one down. It has a look of its own.
-- **Tests:** it turns no faster than its limit; a tank that sidesteps late escapes; walls stop it.
+- **Tests:** it turns no faster than its limit; a tank that only sidesteps is caught; walls stop it.
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
-- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to six on level 9).
-- Check the browser frame rate on the largest maze, with hundreds of mines, during a long chain.
-- In simulated fights, levels 1 to 4 are nearly flat, and the biggest jumps are at levels 5 and 8. Smooth those out.
-- Check the number of mines on level 9, where a simulated game had about 135 after a minute.
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to five on level 7).
+- Next: powderkegs that scatter shrapnel. Pieces fly out from the explosion and explode again where they land or hit something, in place of today's smaller explosions nearby. That makes one more dangerous to shoot. As now, the pieces cut armor but cannot destroy a core.
+- Check the browser frame rate on the largest maze, full of mines, during a long chain.
+- The first playtest of all nine levels lost this many tanks on each, on average: 0.3, 1.0, 1.5, 0.1, 0.8, 1.0, 0.8, 1.5, 4.25. The goal is a steady rise to about 2.5 on level 9.
+- First pass (done): level 3 gentler, levels 4 to 7 harder, level 9 gentler. Factory armor takes five to seven shells head-on instead of four, the tank's shells go a third further, bonus tanks come half as often, and assassins fire bullets again. Playtest all nine levels again.
+- Notes from that playtest: hunters are really tough, bulwarks are tough until you learn them, swarmers are about right, powderkegs help the player as much as they hurt, and level 9 had too many mines. Level 9 now builds half as many sappers, and a simulated game has about 50 mines after a minute instead of 135.
 - Decide whether higher levels build faster drones. At high levels only, the fastest may match the tank. A test now requires every drone to be slower.
 - Decide whether any bump should be fatal, as in the original, now that there are spare tanks to lose.
 
@@ -206,7 +208,8 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 Level 10 is a boss: a single factory, fiercely guarded. Clearing it starts a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist. The details are open until the first nine levels feel balanced (step 6).
 
 - **Boss ideas:** thicker armor, a crowd already out when the level starts, a ring of mines, and drones that stay close to it (the Warden).
-- **Twist ideas:** drifters and powderkegs drawn toward the player, hunters that fire homing missiles or see further, faster lancers, sappers whose mines are harder to spot.
+- **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
+- **Twist ideas:** drifters and powderkegs drawn toward the player, hunters that see further or fire missiles too, faster lancers, sappers whose mines are harder to spot.
 - **Showing it:** a drone with a twist needs to look a little different, so that it is a fair warning.
 - **Tests:** level 10 has one factory and can be won; each twist starts at its level and not before.
 

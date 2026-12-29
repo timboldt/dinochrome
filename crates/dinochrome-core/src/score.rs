@@ -11,7 +11,7 @@ use crate::mine;
 pub const FACTORY_POINTS: u32 = 500;
 
 /// A bonus tank is earned every time the score passes another of these.
-pub const BONUS_EVERY: u32 = 5000;
+pub const BONUS_EVERY: u32 = 10_000;
 
 /// The most a chain multiplies anything by.
 const MAX_MULTIPLIER: u32 = 10;

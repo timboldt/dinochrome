@@ -46,16 +46,29 @@ impl WeaponParams {
     /// The player tank's main gun.
     ///
     /// A shell crosses one 64 px cell in a tenth of a second and gives out after
-    /// nine of them. That range is further than the player can see and shorter
+    /// twelve of them. That range is further than the player can see and shorter
     /// than the maze, which is the balance being struck: it rewards looking down a
     /// corridor before committing to it, without letting anyone shell a factory
     /// from the far side of the level.
     pub const TANK: Self = Self {
         shell_speed: 640.0,
         cooldown: 0.45,
-        range: 576.0,
+        range: 768.0,
         damage: 20,
         homing: 0.0,
+    };
+
+    /// A launcher of homing missiles. No drone carries one yet: it is for the second
+    /// lap of levels.
+    ///
+    /// A missile goes on well past where it was fired from, so that backing away does
+    /// not lose it, and turns too sharply to sidestep. Shoot it down, or turn a corner.
+    pub const MISSILE: Self = Self {
+        shell_speed: 240.0,
+        cooldown: 3.5,
+        range: 560.0,
+        damage: 30,
+        homing: 2.4,
     };
 }
 
