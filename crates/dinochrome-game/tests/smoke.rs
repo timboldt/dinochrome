@@ -2246,29 +2246,39 @@ fn one_warden_keeps_to_its_ring_and_shields_the_boss() {
 }
 
 #[test]
-fn the_other_warden_comes_out_and_runs_into_a_tank_that_stands_still() {
-    let mut app = headless_app(MazeConfig {
-        level: BOSS_LEVEL,
-        ..real_maze(7)
-    });
+fn the_other_warden_crowds_the_tank_without_ever_touching_it() {
+    let mut app = headless_app(boss_level(7));
     start_playing(&mut app);
     let boss = factory_centers(&mut app)[0];
     let spot = boss + Vec2::X * 450.0;
     let marker = wardens(&mut app, true)[0];
-    let mut nearest = f32::MAX;
-    for _ in 0..900 {
+    let (mut nearest, mut crowding) = (f32::MAX, 0);
+    for _ in 0..1200 {
         repair_tank(&mut app);
         place_tank(&mut app, spot);
         step(&mut app, 1);
-        if app.world().get_entity(marker).is_err() {
-            break;
-        }
-        nearest = nearest.min(position_of(&app, marker).distance(spot));
+        let gap = position_of(&app, marker).distance(spot);
+        nearest = nearest.min(gap);
+        crowding += i32::from(gap < 135.0);
     }
-    assert!(
-        app.world().get_entity(marker).is_err(),
-        "it got to {nearest}"
-    );
+    assert!((60.0..85.0).contains(&nearest), "it came within {nearest}");
+    assert!(crowding > 600, "in front of the tank for {crowding} ticks");
+}
+
+#[test]
+fn a_warden_blowing_up_does_not_hurt_the_tank() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let warden = place_drone(&mut app, DroneKind::Warden, center + Vec2::X * 50.0);
+    app.world_mut()
+        .get_mut::<Health>(warden)
+        .expect("just placed")
+        .damage(1000);
+    step(&mut app, 60);
+    assert!(app.world().get_entity(warden).is_err());
+    assert_eq!(tank_health(&mut app), 100);
 }
 
 #[test]
