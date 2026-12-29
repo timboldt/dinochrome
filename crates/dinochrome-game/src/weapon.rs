@@ -93,6 +93,18 @@ pub struct Shell {
 #[derive(Component, Debug)]
 pub struct Homing(pub f32);
 
+/// Marks a shell that is one of the player's missiles. It explodes wherever it ends up.
+#[derive(Component, Debug)]
+pub struct Rocket;
+
+/// How many rockets a tank has left.
+#[derive(Component, Debug, Deref, DerefMut)]
+pub struct Rockets(pub u32);
+
+/// Whether the player has asked for a rocket since the last tick.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct LaunchCommand(pub bool);
+
 /// How far to one side a missile comes round, in radians. One without this comes straight.
 #[derive(Component, Debug)]
 pub struct Swing(pub f32);
@@ -168,10 +180,94 @@ pub fn sample_fire_input(
     }
 }
 
+/// Notes a right click, or a press of E, for the next tick.
+///
+/// One press is one rocket, however long it is held: there are too few to waste.
+pub fn sample_launch_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    mut launchers: Query<&mut LaunchCommand>,
+) {
+    if keys.just_pressed(KeyCode::KeyE) || buttons.just_pressed(MouseButton::Right) {
+        // Kept until a tick has seen it, because not every frame has one.
+        for mut command in &mut launchers {
+            command.0 = true;
+        }
+    }
+}
+
 /// Releases every trigger, so a gun cannot keep firing on stale input.
-pub fn clear_fire_input(mut shooters: Query<&mut FireCommand>) {
+pub fn clear_fire_input(
+    mut shooters: Query<&mut FireCommand>,
+    mut launchers: Query<&mut LaunchCommand>,
+) {
     for mut command in &mut shooters {
         command.0 = false;
+    }
+    for mut command in &mut launchers {
+        command.0 = false;
+    }
+}
+
+/// Every factory, as something a muzzle may be pressed up against.
+type Walls<'w, 's> = Query<'w, 's, (&'static Transform, &'static FactoryArmor, &'static Faction)>;
+
+/// Where a shell starts out, if the gun is at `from` and its muzzle `reach` from there.
+///
+/// Normally the muzzle is out at the end of the barrel. With the shooter nose-in against
+/// a wall it is inside that wall, and sweeping to it puts the shell wherever it actually
+/// fits — flush against the wall, which it then hits on its first tick. Firing into a
+/// wall you are touching is allowed to be a wasted shell; it is not allowed to spawn one
+/// inside the masonry.
+fn muzzle_at(maze: &Maze, armored: &Walls, side: Faction, from: Vec2, reach: Vec2) -> Vec2 {
+    let mut travel = collision::sweep(&maze.grid, from, SHELL_RADIUS, reach).travel;
+    // The same goes for armor. Parked against a factory the muzzle is inside it, and a
+    // shell that started there would skip the chips in between.
+    for (at, armor, armor_side) in armored {
+        if *armor_side != side
+            && let Some(contact) =
+                armor.contact(from - at.translation.truncate(), reach, SHELL_RADIUS)
+        {
+            travel = travel.min(contact.travel);
+        }
+    }
+    from + reach * travel
+}
+
+/// Launches a rocket for every tank that was asked for one and has any left.
+pub fn launch_rockets(
+    mut commands: Commands,
+    maze: Res<Maze>,
+    armored: Walls,
+    mut launchers: Query<(
+        &Transform,
+        &Turret,
+        &Muzzle,
+        &Faction,
+        &mut Rockets,
+        &mut LaunchCommand,
+    )>,
+) {
+    let params = weapon::WeaponParams::ROCKET;
+    for (transform, turret, muzzle, side, mut rockets, mut command) in &mut launchers {
+        if !std::mem::take(&mut command.0) || rockets.0 == 0 {
+            continue;
+        }
+        rockets.0 -= 1;
+        let heading = Vec2::from_angle(turret.0);
+        let from = transform.translation.truncate();
+        let at = muzzle_at(&maze, &armored, *side, from, heading * muzzle.0);
+        commands.spawn((
+            Shell {
+                damage: params.damage,
+                range_left: params.range,
+            },
+            Rocket,
+            *side,
+            Velocity(heading * params.shell_speed),
+            GridCollider(SHELL_RADIUS),
+            Transform::from_xyz(at.x, at.y, Z_SHELL),
+        ));
     }
 }
 
@@ -193,7 +289,7 @@ type Shooters<'w, 's> = Query<
 pub fn fire_weapons(
     mut commands: Commands,
     maze: Res<Maze>,
-    armored: Query<(&Transform, &FactoryArmor, &Faction)>,
+    armored: Walls,
     mut shooters: Shooters,
 ) {
     for (transform, turret, mut weapon, trigger, muzzle, faction) in &mut shooters {
@@ -207,25 +303,7 @@ pub fn fire_weapons(
         let params = weapon.params();
         let heading = Vec2::from_angle(turret.0);
         let from = transform.translation.truncate();
-        // Normally the muzzle is out at the end of the barrel. With the shooter
-        // nose-in against a wall it is inside that wall, and sweeping to it puts
-        // the shell wherever it actually fits — flush against the wall, which it
-        // then hits on its first tick. Firing into a wall you are touching is
-        // allowed to be a wasted shell; it is not allowed to spawn one inside the
-        // masonry.
-        let reach = heading * muzzle.0;
-        let mut travel = collision::sweep(&maze.grid, from, SHELL_RADIUS, reach).travel;
-        // The same goes for armor. Parked against a factory the muzzle is inside it,
-        // and a shell that started there would skip the chips in between.
-        for (at, armor, side) in &armored {
-            if side != faction
-                && let Some(contact) =
-                    armor.contact(from - at.translation.truncate(), reach, SHELL_RADIUS)
-            {
-                travel = travel.min(contact.travel);
-            }
-        }
-        let at = from + reach * travel;
+        let at = muzzle_at(&maze, &armored, *faction, from, heading * muzzle.0);
 
         let mut shell = commands.spawn((
             Shell {
@@ -295,6 +373,7 @@ type Interceptors<'w, 's> = Query<
         &'static Velocity,
         &'static GridCollider,
         &'static Faction,
+        Has<Rocket>,
     ),
     (With<Shell>, Without<Homing>),
 >;
@@ -303,7 +382,12 @@ type Interceptors<'w, 's> = Query<
 ///
 /// Both have moved by now, so this looks back along the way they came. Seen from the
 /// missile, the shell flew in a straight line.
-pub fn shoot_down_missiles(mut commands: Commands, shells: Interceptors, missiles: Missiles) {
+pub fn shoot_down_missiles(
+    mut commands: Commands,
+    shells: Interceptors,
+    missiles: Missiles,
+    tanks: Query<Entity, With<player::Tank>>,
+) {
     let mut spent = Vec::new();
     for (missile, at, velocity, radius, _, swing) in &missiles {
         let size = if swing.is_some() {
@@ -314,17 +398,22 @@ pub fn shoot_down_missiles(mut commands: Commands, shells: Interceptors, missile
         let at = at.translation.truncate();
         let met = shells
             .iter()
-            .filter(|(shell, .., side)| **side == Faction::Player && !spent.contains(shell))
-            .find(|(_, shell_at, shell_velocity, shell_radius, _)| {
+            .filter(|(shell, .., side, _)| **side == Faction::Player && !spent.contains(shell))
+            .find(|(_, shell_at, shell_velocity, shell_radius, ..)| {
                 let delta = (shell_velocity.0 - velocity.0) * FIXED_DT;
                 let from = shell_at.translation.truncate() - delta;
                 collision::hit_circle(from, delta, shell_radius.0, at, size).is_some()
             });
-        if let Some((shell, ..)) = met {
+        if let Some((shell, .., rocket)) = met {
             spent.push(shell);
             commands.entity(shell).despawn();
             commands.entity(missile).despawn();
-            blast::set_off(&mut commands, BlastParams::MISSILE, at, None);
+            if rocket {
+                let own = tanks.iter().next();
+                blast::set_off(&mut commands, BlastParams::ROCKET, at, own);
+            } else {
+                blast::set_off(&mut commands, BlastParams::MISSILE, at, None);
+            }
         }
     }
 }
@@ -340,6 +429,7 @@ type Shells<'w, 's> = Query<
         &'static GridCollider,
         &'static mut Shell,
         &'static Faction,
+        Has<Rocket>,
     ),
 >;
 
@@ -387,8 +477,9 @@ pub fn move_shells(
     mut shells: Shells,
     mut targets: Targets,
     mut armored: Armored,
+    tanks: Query<Entity, With<player::Tank>>,
 ) {
-    for (entity, mut transform, velocity, collider, mut shell, side) in &mut shells {
+    for (entity, mut transform, velocity, collider, mut shell, side, rocket) in &mut shells {
         let from = transform.translation.truncate();
         let full_step = velocity.0 * FIXED_DT;
         let step_length = full_step.length();
@@ -439,6 +530,14 @@ pub fn move_shells(
         transform.translation.x = end.x;
         transform.translation.y = end.y;
 
+        // A rocket leaves it all to its explosion, whatever it is that stopped it.
+        if rocket && (struck.is_some() || wall.hit.is_some() || last) {
+            commands.entity(entity).despawn();
+            let own = tanks.iter().next();
+            blast::set_off(&mut commands, BlastParams::ROCKET, end, own);
+            continue;
+        }
+
         if let Some(hit) = struck {
             match hit {
                 Hit::Target(target) => {
@@ -474,8 +573,17 @@ pub fn move_shells(
 }
 
 /// Shells that have not been drawn yet.
-type UndrawnShells<'w, 's> =
-    Query<'w, 's, (Entity, &'static Faction), (With<Shell>, Without<Homing>, Without<Sprite>)>;
+type UndrawnShells<'w, 's> = Query<
+    'w,
+    's,
+    (Entity, &'static Faction),
+    (
+        With<Shell>,
+        Without<Homing>,
+        Without<Rocket>,
+        Without<Sprite>,
+    ),
+>;
 
 /// Marks the picture of a missile, which points the way it is going.
 #[derive(Component)]
@@ -485,12 +593,20 @@ pub struct MissileArt;
 #[derive(Component)]
 pub struct Flame;
 
+/// Everything drawn as a missile: theirs and the player's.
+type LooksLikeAMissile = Or<(With<Homing>, With<Rocket>)>;
+
 /// Gives every missile its picture: a slim body with a flame behind it.
 pub fn attach_missile_sprites(
     mut commands: Commands,
-    missiles: Query<Entity, (With<Homing>, Without<Visibility>)>,
+    missiles: Query<(Entity, Has<Rocket>), (LooksLikeAMissile, Without<Visibility>)>,
 ) {
-    for entity in &missiles {
+    for (entity, own) in &missiles {
+        let color = if own {
+            palette::SHELL
+        } else {
+            palette::MISSILE
+        };
         commands
             .entity(entity)
             .insert(Visibility::default())
@@ -498,9 +614,9 @@ pub fn attach_missile_sprites(
                 missile
                     .spawn((MissileArt, Transform::default(), Visibility::default()))
                     .with_children(|art| {
-                        art.spawn(Sprite::from_color(palette::MISSILE, Vec2::new(16.0, 6.0)));
+                        art.spawn(Sprite::from_color(color, Vec2::new(16.0, 6.0)));
                         art.spawn((
-                            Sprite::from_color(palette::MISSILE, Vec2::new(4.0, 13.0)),
+                            Sprite::from_color(color, Vec2::new(4.0, 13.0)),
                             Transform::from_xyz(-5.0, 0.0, 0.0),
                         ));
                         art.spawn((
@@ -516,7 +632,7 @@ pub fn attach_missile_sprites(
 /// Points every missile the way it is going, and makes its flame flicker.
 pub fn sync_missile_art(
     time: Res<Time>,
-    missiles: Query<&Velocity, With<Homing>>,
+    missiles: Query<&Velocity, LooksLikeAMissile>,
     mut art: Query<(&ChildOf, &mut Transform), With<MissileArt>>,
     mut flames: Query<&mut Visibility, With<Flame>>,
 ) {

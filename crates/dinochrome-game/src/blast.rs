@@ -256,7 +256,7 @@ pub fn spread(
                     open
                 }
             };
-            let ring = blast.ring.radius();
+            let ring = blast.ring.radius().min(params.burns(maze.boss));
             let nearest = armor.nearest(local) - local + at;
             if nearest.distance(at) > ring || !los::line_of_sight(&maze.grid, at, nearest) {
                 continue;

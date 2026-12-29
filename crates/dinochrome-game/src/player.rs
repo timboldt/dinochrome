@@ -19,7 +19,7 @@ use crate::palette;
 use crate::run::Run;
 use crate::state::Ending;
 use crate::turret::{AimCommand, MUZZLE_OFFSET, Traverse, TurnCommand, Turret};
-use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
+use crate::weapon::{Faction, FireCommand, Health, LaunchCommand, Muzzle, Rockets, Weapon};
 
 /// Marks the player-controlled tank.
 #[derive(Component, Debug, Default)]
@@ -118,7 +118,7 @@ pub fn respawn_tank(
     put_tank(&mut commands, at);
 }
 
-/// Creates a tank, fully armored and fuelled.
+/// Creates a tank, fully armored, fuelled and loaded.
 fn put_tank(commands: &mut Commands, at: Vec2) {
     commands.spawn((
         Tank,
@@ -140,7 +140,11 @@ fn put_tank(commands: &mut Commands, at: Vec2) {
         ),
         Weapon(weapon::Weapon::new(weapon::WeaponParams::TANK)),
         Muzzle(MUZZLE_OFFSET),
-        FireCommand::default(),
+        (
+            FireCommand::default(),
+            Rockets(weapon::ROCKETS),
+            LaunchCommand::default(),
+        ),
         Transform::from_xyz(at.x, at.y, 0.0),
     ));
 }

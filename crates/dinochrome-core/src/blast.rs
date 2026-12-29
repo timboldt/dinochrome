@@ -99,6 +99,20 @@ impl BlastParams {
         force: 20,
     };
 
+    /// One of the player's own missiles arriving.
+    ///
+    /// Takes out any drone but a keeper, and opens up a factory. It leaves the core
+    /// alone, so finishing a factory is still a matter of aiming. It never hurts the tank
+    /// that launched it.
+    pub const ROCKET: Self = Self {
+        reach: 72.0,
+        damage: 0,
+        secondary: None,
+        shrapnel: None,
+        cracks_core: false,
+        force: 120,
+    };
+
     /// The player's tank going up.
     pub const TANK: Self = Self {
         reach: 72.0,
@@ -167,6 +181,23 @@ impl BlastParams {
         cracks_core: false,
         force: 60,
     };
+}
+
+/// How deep a rocket burns into the boss's armor, in pixels.
+///
+/// No more than a shell does. It would blow the boss wide open otherwise, and five of
+/// them would skip the fight. There they are for clearing the escort out of the way.
+const ROCKET_ON_BOSS: f32 = 20.0;
+
+impl BlastParams {
+    /// How far from its middle it burns away armor, in pixels.
+    pub fn burns(&self, boss: bool) -> f32 {
+        if boss && *self == Self::ROCKET {
+            ROCKET_ON_BOSS
+        } else {
+            self.reach
+        }
+    }
 }
 
 /// How many pieces a powderkeg flies into.

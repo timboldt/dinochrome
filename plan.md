@@ -30,8 +30,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 7: a boss, and a second lap | Started |
 | Step 8: sound | Done |
 | Step 8b: difficulty | Done |
-| Step 8c: fuel as a clock | Built, to be judged |
-| Step 8d: missiles for the player | Not started |
+| Step 8c: fuel as a clock | Done |
+| Step 8d: missiles for the player | Done |
 | Step 9 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
@@ -253,17 +253,17 @@ Playtesting showed that fuel does nothing: a level hands out over eleven minutes
 - On the boss level there is nothing else to refuel from, so each drone gives back 2% there. (It was 1% everywhere.) In simulated fights, a player who circles and shoots never dropped below 80%, at 2% or at 5%, because the boss builds so many drones. So there fuel only presses a player who hides.
 - The warning comes at a quarter of a tank, 30 seconds from empty at top speed.
 - These numbers are first guesses. The largest maze takes about 25 seconds to cross in a straight line. Watch out for nagging, above all on level 1, where a new player is still learning.
-- If running low does not change how people play, or only annoys them, remove fuel altogether.
+- Playtested: playing normally it is never an issue, and hiding too long gets you. That is the goal, so it stays. (Done)
 - **Tests:** standing still runs a tank dry in the end; drones refuel only on the boss level; a factory always gives back the same amount.
 
 ### 8d. Missiles for the player
 A few powerful shots to save for the right moment, launched with the right mouse button.
 - Five to a tank. A new tank brings five more, so losing one is not all bad. The panel shows how many are left.
-- They need a key as well, for playing without a mouse. In the browser, a right click must not open the page's menu.
+- `E` launches one too, for playing without a mouse.
 - Decided: they fly straight where the turret points and make a big explosion. The turret already does the aiming, and homing would make assassins and lancers too easy.
 - Decided: every new level starts with five again. Otherwise people would hoard them for the boss.
 - They are for what shells are poor at: a crowd of drones, a bulwark, or opening up armor. Settle the size of the explosion by playtesting.
-- Check what they do to the boss, whose armor and core were balanced against shells. Five must not be enough to skip the fight.
+- The boss's armor resists them: one takes no bigger a bite than a shell. At full strength a simulated player won every fight, in 36 seconds instead of 111. Now it takes 91, mostly because missiles clear the escort. No missile harms any core.
 - **Tests:** a tank has five and no more; they never hurt the player; the count starts afresh with a new tank.
 
 ### 9. Gamepad

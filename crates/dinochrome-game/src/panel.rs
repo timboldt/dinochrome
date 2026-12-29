@@ -13,7 +13,7 @@ use crate::maze::Maze;
 use crate::palette;
 use crate::player::{Fuel, Tank};
 use crate::run::Run;
-use crate::weapon::Health;
+use crate::weapon::{Health, Rockets};
 
 /// Width of the panel, in pixels.
 pub const WIDTH: f32 = 200.0;
@@ -58,6 +58,8 @@ pub enum Readout {
     NextTank,
     /// Tanks left, including the one being driven.
     Tanks,
+    /// Rockets left in the one being driven.
+    Missiles,
     /// What the chain now going off has destroyed, if there is one.
     Chain,
 }
@@ -133,6 +135,7 @@ pub fn spawn_panel(mut commands: Commands, maze: Res<Maze>, run: Res<Run>) {
             panel.spawn((Readout::Score, label("SCORE", palette::AMBER)));
             panel.spawn((Readout::NextTank, label("NEXT TANK", palette::PHOSPHOR_DIM)));
             panel.spawn((Readout::Tanks, label("TANKS", palette::PHOSPHOR)));
+            panel.spawn((Readout::Missiles, label("MISSILES", palette::PHOSPHOR)));
             panel.spawn(label("ARMOR", palette::PHOSPHOR_DIM));
             panel.spawn(gauge(Gauge::Armor));
             panel.spawn(label("FUEL", palette::PHOSPHOR_DIM));
@@ -222,12 +225,18 @@ pub fn draw_gauges(
 }
 
 /// Keeps the lines about the game up to date.
-pub fn draw_readouts(run: Res<Run>, mut readouts: Query<(&Readout, &mut Text)>) {
+pub fn draw_readouts(
+    run: Res<Run>,
+    tanks: Query<&Rockets, With<Tank>>,
+    mut readouts: Query<(&Readout, &mut Text)>,
+) {
+    let rockets = tanks.iter().next().map_or(0, |rockets| rockets.0);
     for (readout, mut text) in &mut readouts {
         let now = match readout {
             Readout::Score => format!("SCORE {}", run.tally.total()),
             Readout::NextTank => format!("NEXT TANK {}", run.tally.next_bonus()),
             Readout::Tanks => format!("TANKS {}", run.tanks),
+            Readout::Missiles => format!("MISSILES {rockets}"),
             Readout::Chain if run.tally.chain() > 1 => format!("CHAIN OF {}", run.tally.chain()),
             Readout::Chain => String::new(),
         };

@@ -41,7 +41,7 @@ use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon as weapon_systems;
 use dinochrome_game::weapon::{
-    Faction, Health, Homing, MISSILE_RADIUS, SHELL_RADIUS, Shell, Weapon,
+    Faction, Health, Homing, MISSILE_RADIUS, Rocket, Rockets, SHELL_RADIUS, Shell, Weapon,
 };
 use dinochrome_game::{AppState, SimPlugin};
 
@@ -3385,4 +3385,136 @@ fn an_assassin_finds_its_way_to_the_tank_across_a_real_maze() {
         closest <= 2,
         "the assassin got no closer than {closest} steps, having started {started} away"
     );
+}
+
+fn rockets(app: &mut App) -> u32 {
+    let mut tanks = app.world_mut().query_filtered::<&Rockets, With<Tank>>();
+    tanks.single(app.world()).expect("one tank").0
+}
+
+#[test]
+fn a_tank_carries_five_missiles_and_a_new_one_brings_five_more() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    assert_eq!(rockets(&mut app), 5);
+    // One press is one missile, however long it is held.
+    press(&mut app, KeyCode::KeyE);
+    step(&mut app, 20);
+    release(&mut app, KeyCode::KeyE);
+    assert_eq!(rockets(&mut app), 4);
+    assert_eq!(count::<Rocket>(&mut app), 1);
+    for _ in 0..10 {
+        tap(&mut app, KeyCode::KeyE);
+    }
+    assert_eq!(rockets(&mut app), 0);
+    assert!(count::<Rocket>(&mut app) <= 5);
+
+    let mut tanks = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    tanks
+        .single_mut(app.world_mut())
+        .expect("one tank")
+        .damage(1000);
+    let mut waited = 0;
+    step(&mut app, 2);
+    while tank_count(&mut app) == 0 {
+        step(&mut app, 1);
+        waited += 1;
+        assert!(waited < 1200, "no new tank");
+    }
+    assert_eq!(rockets(&mut app), 5);
+}
+
+#[test]
+fn a_right_click_launches_a_missile_and_pausing_forgets_one() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let click = |app: &mut App, state| {
+        app.world_mut().write_message(MouseButtonInput {
+            button: MouseButton::Right,
+            state,
+            window: Entity::PLACEHOLDER,
+        });
+    };
+    click(&mut app, ButtonState::Pressed);
+    step(&mut app, 1);
+    assert_eq!(rockets(&mut app), 4);
+    click(&mut app, ButtonState::Released);
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::KeyE);
+    tap(&mut app, KeyCode::Escape);
+    step(&mut app, 5);
+    assert_eq!(rockets(&mut app), 4);
+}
+
+#[test]
+fn a_missile_takes_out_a_bulwark_and_a_crowd_and_spares_the_tank() {
+    for close in [false, true] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        aim_turret(&mut app, 0.0);
+        if close {
+            // Against a wall right in front of the tank.
+            let edge = maze_size(&app).x - WALL_THICKNESS - 40.0;
+            place_tank(&mut app, Vec2::new(edge, center.y));
+        } else {
+            let at = center + Vec2::X * 300.0;
+            place_drone(&mut app, DroneKind::Bulwark, at);
+            place_drone(&mut app, DroneKind::Drifter, at + Vec2::Y * 60.0);
+        }
+        tap(&mut app, KeyCode::KeyE);
+        step(&mut app, 90);
+        assert_eq!(count::<Drone>(&mut app), 0);
+        assert_eq!(count::<Rocket>(&mut app), 0);
+        assert_eq!(tank_health(&mut app), 100);
+    }
+}
+
+#[test]
+fn missiles_open_a_factory_up_but_a_shell_has_to_finish_it() {
+    let mut app = headless_app(MazeConfig {
+        level: 0,
+        ..arena_with_factories(1)
+    });
+    start_playing(&mut app);
+    let factory = factory_centers(&mut app)[0];
+    take_aim_at(&mut app, factory);
+    let chips = |app: &mut App| {
+        let mut armor = app.world_mut().query::<&FactoryArmor>();
+        armor.single(app.world()).expect("a factory").chips()
+    };
+    let before = chips(&mut app);
+    tap(&mut app, KeyCode::KeyE);
+    step(&mut app, 60);
+    assert!(chips(&mut app) * 4 < before * 3, "a big hole");
+    for _ in 0..4 {
+        tap(&mut app, KeyCode::KeyE);
+        step(&mut app, 60);
+    }
+    assert_eq!(rockets(&mut app), 0);
+    assert_eq!(count::<Factory>(&mut app), 1, "missiles leave the core");
+    tap(&mut app, KeyCode::Space);
+    step(&mut app, 60);
+    assert_eq!(count::<Factory>(&mut app), 0);
+}
+
+#[test]
+fn the_boss_shrugs_most_of_a_missile_off() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    place_tank(&mut app, boss - Vec2::X * 200.0);
+    aim_turret(&mut app, 0.0);
+    let chips = |app: &mut App| {
+        let mut armor = app.world_mut().query::<&FactoryArmor>();
+        armor.single(app.world()).expect("the boss").chips()
+    };
+    let before = chips(&mut app);
+    tap(&mut app, KeyCode::KeyE);
+    step(&mut app, 40);
+    assert_eq!(count::<Rocket>(&mut app), 0);
+    let after = chips(&mut app);
+    assert!(after < before, "it does something");
+    assert!(after * 10 > before * 9, "{before} chips down to {after}");
 }
