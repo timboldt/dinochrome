@@ -260,7 +260,9 @@ Playtesting showed that fuel does nothing: a level hands out over eleven minutes
 A few powerful shots to save for the right moment, launched with the right mouse button.
 - Five to a tank. A new tank brings five more, so losing one is not all bad. The panel shows how many are left.
 - They need a key as well, for playing without a mouse. In the browser, a right click must not open the page's menu.
-- To decide: whether they home in on what the turret points at or fly straight; what they are for that shells are not (a bigger bite out of armor, a crowd of drones, or a bulwark); and whether clearing a level refills them.
+- Decided: they fly straight where the turret points and make a big explosion. The turret already does the aiming, and homing would make assassins and lancers too easy.
+- Decided: every new level starts with five again. Otherwise people would hoard them for the boss.
+- They are for what shells are poor at: a crowd of drones, a bulwark, or opening up armor. Settle the size of the explosion by playtesting.
 - Check what they do to the boss, whose armor and core were balanced against shells. Five must not be enough to skip the fight.
 - **Tests:** a tank has five and no more; they never hurt the player; the count starts afresh with a new tank.
 
