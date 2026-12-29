@@ -297,11 +297,6 @@ pub fn launch_rockets(
     }
 }
 
-/// A second gun beside the first, for missiles. It shares the first one's turret and
-/// trigger, but not its cooldown.
-#[derive(Component, Debug)]
-pub struct Launcher(pub weapon::Weapon);
-
 /// Every gun on the field: the tank's and the drones'.
 type Shooters<'w, 's> = Query<
     'w,
@@ -310,7 +305,6 @@ type Shooters<'w, 's> = Query<
         &'static Transform,
         &'static Turret,
         &'static mut Weapon,
-        Option<&'static mut Launcher>,
         &'static FireCommand,
         &'static Muzzle,
         &'static Faction,
@@ -324,40 +318,35 @@ pub fn fire_weapons(
     armored: Walls,
     mut shooters: Shooters,
 ) {
-    for (transform, turret, mut weapon, launcher, trigger, muzzle, faction) in &mut shooters {
-        let launcher = launcher
-            .map(Mut::into_inner)
-            .map(|launcher| &mut launcher.0);
-        for gun in [Some(&mut weapon.0), launcher].into_iter().flatten() {
-            // The cooldown runs down whether or not the trigger is held, so letting go
-            // of it is never a way to reload faster.
-            gun.tick(FIXED_DT);
-            if !trigger.0 || !gun.fire() {
-                continue;
-            }
+    for (transform, turret, mut weapon, trigger, muzzle, faction) in &mut shooters {
+        // The cooldown runs down whether or not the trigger is held, so letting go
+        // of it is never a way to reload faster.
+        weapon.tick(FIXED_DT);
+        if !trigger.0 || !weapon.fire() {
+            continue;
+        }
 
-            let params = gun.params();
-            let heading = Vec2::from_angle(turret.0);
-            let from = transform.translation.truncate();
-            let at = muzzle_at(&maze, &armored, *faction, from, heading * muzzle.0);
+        let params = weapon.params();
+        let heading = Vec2::from_angle(turret.0);
+        let from = transform.translation.truncate();
+        let at = muzzle_at(&maze, &armored, *faction, from, heading * muzzle.0);
 
-            let mut shell = commands.spawn((
-                Shell {
-                    damage: params.damage,
-                    range_left: params.range,
-                },
-                *faction,
-                Velocity(heading * params.shell_speed),
-                GridCollider(SHELL_RADIUS),
-                Transform::from_xyz(at.x, at.y, Z_SHELL),
+        let mut shell = commands.spawn((
+            Shell {
+                damage: params.damage,
+                range_left: params.range,
+            },
+            *faction,
+            Velocity(heading * params.shell_speed),
+            GridCollider(SHELL_RADIUS),
+            Transform::from_xyz(at.x, at.y, Z_SHELL),
+        ));
+        if params.homing > 0.0 {
+            shell.insert((
+                Homing(params.homing),
+                Tracker::default(),
+                GridCollider(MISSILE_RADIUS),
             ));
-            if params.homing > 0.0 {
-                shell.insert((
-                    Homing(params.homing),
-                    Tracker::default(),
-                    GridCollider(MISSILE_RADIUS),
-                ));
-            }
         }
     }
 }

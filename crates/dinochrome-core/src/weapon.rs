@@ -147,13 +147,6 @@ impl WeaponParams {
         homing: 2.4,
     };
 
-    /// What an assassin with a twist fires as well as its bullets: a hunter's missile, but
-    /// not as often. While the player deals with the one, the other gets through.
-    pub const SIDEARM: Self = Self {
-        cooldown: 5.0,
-        ..Self::TRACKER
-    };
-
     /// What the boss fires: a lot of missiles, none of which hurts much.
     ///
     /// The range is enough to cross the whole clearing and go on into the maze, so there

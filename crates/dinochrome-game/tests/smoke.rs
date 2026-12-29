@@ -3894,28 +3894,36 @@ fn a_sapper_with_a_twist_buries_its_mines_and_lays_fewer() {
 }
 
 #[test]
-fn an_assassin_with_a_twist_fires_a_missile_and_bullets() {
-    for twisted in [false, true] {
-        let mut app = headless_app(arena());
-        start_playing(&mut app);
-        let center = maze_center(&app);
-        let spot = center - Vec2::X * 250.0;
-        let assassin = place_drone(&mut app, DroneKind::Assassin, spot);
-        if twisted {
-            drone::twist(
-                &mut app.world_mut().commands(),
-                assassin,
-                DroneKind::Assassin,
-            );
-        }
-        let (mut most, mut missiles) = (0, 0);
-        for _ in 0..90 {
-            place_tank(&mut app, center);
-            place_at(&mut app, assassin, spot);
-            step(&mut app, 1);
-            most = most.max(count::<Shell>(&mut app));
-            missiles = missiles.max(count::<Homing>(&mut app));
-        }
-        assert_eq!((most, missiles), if twisted { (2, 1) } else { (1, 0) });
+fn an_assassin_with_a_twist_keeps_its_distance_and_fires_only_missiles() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let start = center + Vec2::X * 120.0;
+    let assassin = place_drone(&mut app, DroneKind::Assassin, start);
+    drone::twist(
+        &mut app.world_mut().commands(),
+        assassin,
+        DroneKind::Assassin,
+    );
+    // Time to back off.
+    step(&mut app, 120);
+    let (mut up, mut down, mut fired) = (0.0f32, 0.0f32, 0);
+    for _ in 0..600 {
+        place_tank(&mut app, center);
+        repair_tank(&mut app);
+        step(&mut app, 1);
+        let from = position_of(&app, assassin) - center;
+        assert!((170.0..330.0).contains(&from.length()), "it is at {from}");
+        let velocity = app.world().get::<Velocity>(assassin).expect("alive").0;
+        let aside = from.normalize().perp_dot(velocity);
+        (up, down) = (up.max(aside), down.min(aside));
+        assert_eq!(count::<Shell>(&mut app), count::<Tracker>(&mut app));
+        fired = fired.max(count::<Tracker>(&mut app));
     }
+    assert!(
+        up > 50.0 && down < -50.0,
+        "it does not weave: {down} to {up}"
+    );
+    assert!(fired > 0);
 }
