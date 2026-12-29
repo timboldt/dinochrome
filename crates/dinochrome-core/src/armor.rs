@@ -26,20 +26,51 @@ use crate::grid::Aabb;
 /// blocky, big enough to see one go.
 pub const CHIP_SIZE: f32 = 4.0;
 
-/// Chips along each side of the building.
-const SPAN: i32 = 24;
+/// How big a building is, and how well protected.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shape {
+    /// Chips along each side of the building. No more than [`MOST_SPAN`].
+    span: i32,
+    /// How many chips thick the armor is.
+    thickness: i32,
+    /// Radius of the core, in pixels.
+    core_radius: f32,
+    /// How many hits the core takes.
+    core_hits: u32,
+    /// How long it takes to grow back by at least one layer, in seconds.
+    layer_time: f32,
+}
 
-/// How many chips thick the armor is.
-const THICKNESS: i32 = 6;
+/// An ordinary factory.
+const ORDINARY: Shape = Shape {
+    span: 24,
+    thickness: 6,
+    core_radius: CORE_RADIUS,
+    core_hits: 1,
+    layer_time: LAYER_TIME,
+};
 
-/// Half the width of the whole building, in pixels.
+/// The boss: three cells across, with twice the armor.
+const BOSS: Shape = Shape {
+    span: 48,
+    thickness: 12,
+    core_radius: 12.0,
+    core_hits: 5,
+    // Slow, so that backing off to deal with the drones does not undo everything.
+    layer_time: LAYER_TIME * 4.0,
+};
+
+/// Chips along each side of the biggest building there is.
+const MOST_SPAN: usize = 48;
+
+/// Half the width of an ordinary factory, in pixels.
 ///
 /// The building is 96 px across. Facing walls are 112 px apart, so one standing in
 /// a corridor leaves 8 px either side: it plugs the way through for everything,
 /// which [`crate::maze`] has to allow for when it places them.
-pub const HALF_SIZE: f32 = SPAN as f32 * CHIP_SIZE * 0.5;
+pub const HALF_SIZE: f32 = ORDINARY.span as f32 * CHIP_SIZE * 0.5;
 
-/// Radius of the core, in pixels.
+/// Radius of an ordinary factory's core, in pixels.
 pub const CORE_RADIUS: f32 = 6.0;
 
 /// How far from the point of impact a shell knocks chips out, in pixels.
@@ -48,7 +79,8 @@ pub const CORE_RADIUS: f32 = 6.0;
 /// comfortably wider than a shell or the next one could not follow the first in.
 const BITE_RADIUS: f32 = 8.0;
 
-/// How long armor takes to grow back by at least one layer, in seconds.
+/// How long an ordinary factory's armor takes to grow back by at least one layer, in
+/// seconds.
 const LAYER_TIME: f32 = 4.0;
 
 /// How many turns the chips take at growing back.
@@ -84,9 +116,11 @@ pub struct Contact {
 /// The state of one factory's armor and core.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Armor {
+    shape: Shape,
     /// One bit per chip still in place, a word per row from the bottom up.
-    rows: [u32; SPAN as usize],
-    core_intact: bool,
+    rows: [u64; MOST_SPAN],
+    /// How many more hits the core can take.
+    core_left: u32,
 }
 
 impl Default for Armor {
@@ -98,18 +132,43 @@ impl Default for Armor {
 impl Armor {
     /// An undamaged factory.
     pub fn new() -> Self {
-        let mut rows = [0; SPAN as usize];
-        for y in 0..SPAN {
-            for x in 0..SPAN {
-                if !is_chamber(IVec2::new(x, y)) {
+        Self::shaped(ORDINARY)
+    }
+
+    /// The boss, undamaged.
+    pub fn boss() -> Self {
+        Self::shaped(BOSS)
+    }
+
+    fn shaped(shape: Shape) -> Self {
+        let mut rows = [0; MOST_SPAN];
+        for y in 0..shape.span {
+            for x in 0..shape.span {
+                if !shape.is_chamber(IVec2::new(x, y)) {
                     rows[y as usize] |= 1 << x;
                 }
             }
         }
         Self {
+            shape,
             rows,
-            core_intact: true,
+            core_left: shape.core_hits,
         }
+    }
+
+    /// Half the width of the whole building, in pixels.
+    pub fn half_size(&self) -> f32 {
+        self.shape.half_size()
+    }
+
+    /// Radius of the core, in pixels.
+    pub fn core_radius(&self) -> f32 {
+        self.shape.core_radius
+    }
+
+    /// How much of the core is left, from 1 down to 0.
+    pub fn core_health(&self) -> f32 {
+        self.core_left as f32 / self.shape.core_hits as f32
     }
 
     /// How many chips are left.
@@ -117,15 +176,15 @@ impl Armor {
         self.rows.iter().map(|row| row.count_ones()).sum()
     }
 
-    /// True once a shell has reached the core.
+    /// True once the core has taken all the hits it can.
     pub fn is_destroyed(&self) -> bool {
-        !self.core_intact
+        self.core_left == 0
     }
 
     /// True if there is still a chip at this column and row.
     pub fn has_chip(&self, chip: IVec2) -> bool {
-        (0..SPAN).contains(&chip.x)
-            && (0..SPAN).contains(&chip.y)
+        (0..self.shape.span).contains(&chip.x)
+            && (0..self.shape.span).contains(&chip.y)
             && self.rows[chip.y as usize] & (1 << chip.x) != 0
     }
 
@@ -136,12 +195,15 @@ impl Armor {
     pub fn contact(&self, from: Vec2, delta: Vec2, radius: f32) -> Option<Contact> {
         // Most shells are nowhere near most factories, so ask about the building as
         // a whole before asking about its chips.
-        let half = Vec2::splat(HALF_SIZE);
+        let half = Vec2::splat(self.half_size());
         hit_box(from, delta, radius, -half, half)?;
 
         let to = from + delta;
-        let low = chip_at(from.min(to) - radius).max(IVec2::ZERO);
-        let high = chip_at(from.max(to) + radius).min(IVec2::splat(SPAN - 1));
+        let low = self.shape.chip_at(from.min(to) - radius).max(IVec2::ZERO);
+        let high = self
+            .shape
+            .chip_at(from.max(to) + radius)
+            .min(IVec2::splat(self.shape.span - 1));
 
         let mut first: Option<Contact> = None;
         let mut offer = |travel: f32, struck: Struck| {
@@ -155,15 +217,16 @@ impl Armor {
                 if !self.has_chip(chip) {
                     continue;
                 }
-                let bounds = chip_box(chip);
+                let bounds = self.shape.chip_box(chip);
                 if let Some(travel) = hit_box(from, delta, radius, bounds.min, bounds.max) {
                     offer(travel, Struck::Chip(chip));
                 }
             }
         }
         // Offered last, so a chip wins a dead heat and armor is never beaten by a tie.
-        if self.core_intact
-            && let Some(travel) = hit_circle(from, delta, radius, Vec2::ZERO, CORE_RADIUS)
+        if !self.is_destroyed()
+            && let Some(travel) =
+                hit_circle(from, delta, radius, Vec2::ZERO, self.shape.core_radius)
         {
             offer(travel, Struck::Core);
         }
@@ -178,18 +241,25 @@ impl Armor {
     pub fn strike(&mut self, at: Vec2, contact: Contact) {
         let chip = match contact.struck {
             Struck::Core => {
-                self.core_intact = false;
+                self.core_left = self.core_left.saturating_sub(1);
                 return;
             }
             Struck::Chip(chip) => chip,
         };
 
-        let impact = chip_box(chip).nearest(at);
-        let low = chip_at(impact - BITE_RADIUS).max(IVec2::ZERO);
-        let high = chip_at(impact + BITE_RADIUS).min(IVec2::splat(SPAN - 1));
+        let impact = self.shape.chip_box(chip).nearest(at);
+        let low = self.shape.chip_at(impact - BITE_RADIUS).max(IVec2::ZERO);
+        let high = self
+            .shape
+            .chip_at(impact + BITE_RADIUS)
+            .min(IVec2::splat(self.shape.span - 1));
         for y in low.y..=high.y {
             for x in low.x..=high.x {
-                let near = chip_box(IVec2::new(x, y)).center().distance(impact);
+                let near = self
+                    .shape
+                    .chip_box(IVec2::new(x, y))
+                    .center()
+                    .distance(impact);
                 if near <= BITE_RADIUS {
                     self.rows[y as usize] &= !(1 << x);
                 }
@@ -199,12 +269,15 @@ impl Armor {
 
     /// The nearest point of the whole building to a local position.
     pub fn nearest(&self, local: Vec2) -> Vec2 {
-        local.clamp(Vec2::splat(-HALF_SIZE), Vec2::splat(HALF_SIZE))
+        local.clamp(
+            Vec2::splat(-self.half_size()),
+            Vec2::splat(self.half_size()),
+        )
     }
 
     /// Whether nothing stands between a local position and the core.
     pub fn is_open_from(&self, at: Vec2) -> bool {
-        self.core_intact
+        !self.is_destroyed()
             && !matches!(
                 self.contact(at, -at, 0.0),
                 Some(Contact {
@@ -218,11 +291,14 @@ impl Armor {
     /// whether there were any.
     pub fn burn(&mut self, at: Vec2, radius: f32) -> bool {
         let before = self.rows;
-        let low = chip_at(at - radius).max(IVec2::ZERO);
-        let high = chip_at(at + radius).min(IVec2::splat(SPAN - 1));
+        let low = self.shape.chip_at(at - radius).max(IVec2::ZERO);
+        let high = self
+            .shape
+            .chip_at(at + radius)
+            .min(IVec2::splat(self.shape.span - 1));
         for y in low.y..=high.y {
             for x in low.x..=high.x {
-                if chip_box(IVec2::new(x, y)).center().distance(at) <= radius {
+                if self.shape.chip_box(IVec2::new(x, y)).center().distance(at) <= radius {
                     self.rows[y as usize] &= !(1 << x);
                 }
             }
@@ -230,12 +306,12 @@ impl Armor {
         self.rows != before
     }
 
-    /// Destroys the core if it is within `radius` of a local position, and returns
-    /// whether that was what destroyed it.
+    /// Hits the core if it is within `radius` of a local position, and returns whether
+    /// it did.
     pub fn burn_core(&mut self, at: Vec2, radius: f32) -> bool {
-        let reached = self.core_intact && at.length() <= radius + CORE_RADIUS;
+        let reached = !self.is_destroyed() && at.length() <= radius + self.shape.core_radius;
         if reached {
-            self.core_intact = false;
+            self.core_left -= 1;
         }
         reached
     }
@@ -250,16 +326,16 @@ impl Armor {
             return false;
         }
         let before = self.rows;
-        for y in 0..SPAN {
-            for x in 0..SPAN {
+        for y in 0..self.shape.span {
+            for x in 0..self.shape.span {
                 let chip = IVec2::new(x, y);
                 // Any fixed scramble will do.
                 if (3 * x * x + 5 * x * y + 7 * y) % TURNS != turn || self.has_chip(chip) {
                     continue;
                 }
-                let inward = chamber_side(chip);
-                let rooted = is_chamber(inward) || self.has_chip(inward);
-                if !is_chamber(chip) && rooted && !blocked(chip_box(chip)) {
+                let inward = self.shape.chamber_side(chip);
+                let rooted = self.shape.is_chamber(inward) || self.has_chip(inward);
+                if !self.shape.is_chamber(chip) && rooted && !blocked(self.shape.chip_box(chip)) {
                     self.rows[y as usize] |= 1 << x;
                 }
             }
@@ -272,9 +348,9 @@ impl Armor {
     /// Undamaged armor is a few dozen of these against several hundred chips.
     pub fn strips(&self) -> Vec<Aabb> {
         let mut strips = Vec::new();
-        for y in 0..SPAN {
+        for y in 0..self.shape.span {
             let mut x = 0;
-            while x < SPAN {
+            while x < self.shape.span {
                 if !self.has_chip(IVec2::new(x, y)) {
                     x += 1;
                     continue;
@@ -284,8 +360,8 @@ impl Armor {
                     x += 1;
                 }
                 strips.push(Aabb {
-                    min: chip_box(IVec2::new(start, y)).min,
-                    max: chip_box(IVec2::new(x - 1, y)).max,
+                    min: self.shape.chip_box(IVec2::new(start, y)).min,
+                    max: self.shape.chip_box(IVec2::new(x - 1, y)).max,
                 });
             }
         }
@@ -314,7 +390,7 @@ impl Regrowth {
     /// would fill in local coordinates.
     pub fn tick(&mut self, armor: &mut Armor, dt: f32, blocked: impl Fn(Aabb) -> bool) -> bool {
         self.waited += dt;
-        if self.waited < LAYER_TIME / TURNS as f32 {
+        if self.waited < armor.shape.layer_time / TURNS as f32 {
             return false;
         }
         self.waited = 0.0;
@@ -324,29 +400,39 @@ impl Regrowth {
     }
 }
 
-/// Whether a column and row is in the hollow middle, where no chip belongs.
-fn is_chamber(chip: IVec2) -> bool {
-    let solid = THICKNESS..SPAN - THICKNESS;
-    solid.contains(&chip.x) && solid.contains(&chip.y)
-}
+impl Shape {
+    /// Half the width of the whole building, in pixels.
+    fn half_size(self) -> f32 {
+        self.span as f32 * CHIP_SIZE * 0.5
+    }
 
-/// The neighbour of a chip that is one layer nearer the chamber.
-fn chamber_side(chip: IVec2) -> IVec2 {
-    let nearest = chip.clamp(IVec2::splat(THICKNESS), IVec2::splat(SPAN - THICKNESS - 1));
-    chip + (nearest - chip).signum()
-}
+    /// Whether a column and row is in the hollow middle, where no chip belongs.
+    fn is_chamber(self, chip: IVec2) -> bool {
+        let solid = self.thickness..self.span - self.thickness;
+        solid.contains(&chip.x) && solid.contains(&chip.y)
+    }
 
-/// The column and row of the chip covering a local position. May be off the building.
-fn chip_at(local: Vec2) -> IVec2 {
-    ((local + HALF_SIZE) / CHIP_SIZE).floor().as_ivec2()
-}
+    /// The neighbour of a chip that is one layer nearer the chamber.
+    fn chamber_side(self, chip: IVec2) -> IVec2 {
+        let nearest = chip.clamp(
+            IVec2::splat(self.thickness),
+            IVec2::splat(self.span - self.thickness - 1),
+        );
+        chip + (nearest - chip).signum()
+    }
 
-/// The space a chip fills.
-fn chip_box(chip: IVec2) -> Aabb {
-    let min = chip.as_vec2() * CHIP_SIZE - HALF_SIZE;
-    Aabb {
-        min,
-        max: min + CHIP_SIZE,
+    /// The column and row of the chip covering a local position. May be off the building.
+    fn chip_at(self, local: Vec2) -> IVec2 {
+        ((local + self.half_size()) / CHIP_SIZE).floor().as_ivec2()
+    }
+
+    /// The space a chip fills.
+    fn chip_box(self, chip: IVec2) -> Aabb {
+        let min = chip.as_vec2() * CHIP_SIZE - self.half_size();
+        Aabb {
+            min,
+            max: min + CHIP_SIZE,
+        }
     }
 }
 
@@ -380,7 +466,7 @@ mod tests {
         assert!(armor.has_chip(IVec2::ZERO));
         assert!(!armor.has_chip(IVec2::splat(12)), "the chamber is hollow");
         assert!(!armor.has_chip(IVec2::new(-1, 0)));
-        assert!(!armor.has_chip(IVec2::new(0, SPAN)));
+        assert!(!armor.has_chip(IVec2::new(0, ORDINARY.span)));
     }
 
     #[test]
@@ -498,7 +584,7 @@ mod tests {
     #[test]
     fn stripped_armor_grows_back_to_exactly_its_original_shape() {
         let mut armor = Armor::new();
-        armor.rows = [0; SPAN as usize];
+        armor.rows = [0; MOST_SPAN];
         let mut regrowth = Regrowth::default();
         heal(&mut armor, &mut regrowth, LAYER_TIME * 2.0);
         assert_ne!(
@@ -510,7 +596,7 @@ mod tests {
         heal(
             &mut armor,
             &mut regrowth,
-            LAYER_TIME * (THICKNESS + 1) as f32,
+            LAYER_TIME * (ORDINARY.thickness + 1) as f32,
         );
         assert_eq!(armor, Armor::new());
         heal(&mut armor, &mut regrowth, 60.0);
@@ -520,17 +606,20 @@ mod tests {
     #[test]
     fn armor_grows_from_the_chamber_outward() {
         let mut armor = Armor::new();
-        armor.rows = [0; SPAN as usize];
+        armor.rows = [0; MOST_SPAN];
         let mut regrowth = Regrowth::default();
         for _ in 0..3000 {
             let before = armor.clone();
             regrowth.tick(&mut armor, FIXED_DT, |_| false);
-            for y in 0..SPAN {
-                for x in 0..SPAN {
+            for y in 0..ORDINARY.span {
+                for x in 0..ORDINARY.span {
                     let chip = IVec2::new(x, y);
                     if armor.has_chip(chip) && !before.has_chip(chip) {
-                        let inward = chamber_side(chip);
-                        assert!(is_chamber(inward) || armor.has_chip(inward), "{chip}");
+                        let inward = ORDINARY.chamber_side(chip);
+                        assert!(
+                            ORDINARY.is_chamber(inward) || armor.has_chip(inward),
+                            "{chip}"
+                        );
                     }
                 }
             }
@@ -589,11 +678,11 @@ mod tests {
         let mut armor = Armor::new();
         let at = Vec2::new(HALF_SIZE + 16.0, 0.0);
         assert!(armor.burn(at, 28.0));
-        for y in 0..SPAN {
-            for x in 0..SPAN {
+        for y in 0..ORDINARY.span {
+            for x in 0..ORDINARY.span {
                 let chip = IVec2::new(x, y);
-                let covered = chip_box(chip).center().distance(at) <= 28.0;
-                assert_eq!(armor.has_chip(chip), !is_chamber(chip) && !covered);
+                let covered = ORDINARY.chip_box(chip).center().distance(at) <= 28.0;
+                assert_eq!(armor.has_chip(chip), !ORDINARY.is_chamber(chip) && !covered);
             }
         }
         assert!(!armor.is_destroyed());
@@ -631,5 +720,52 @@ mod tests {
             .map(|strip| strip.size().x * strip.size().y)
             .sum();
         assert_eq!(area, armor.chips() as f32 * CHIP_SIZE * CHIP_SIZE);
+    }
+
+    #[test]
+    fn the_boss_is_twice_the_size_with_twice_the_armor() {
+        let boss = Armor::boss();
+        assert_eq!(boss.half_size(), HALF_SIZE * 2.0);
+        assert_eq!(boss.chips(), 48 * 48 - 24 * 24);
+        assert!(boss.core_radius() > CORE_RADIUS);
+    }
+
+    #[test]
+    fn the_boss_can_be_dug_out_and_takes_five_hits_on_the_core() {
+        // Regrowing all the while, as it does in the game.
+        let cooldown = (WeaponParams::TANK.cooldown / FIXED_DT).ceil() as u32 + 1;
+        for bearing in bearings() {
+            let mut boss = Armor::boss();
+            let mut regrowth = Regrowth::default();
+            let (mut shots, mut on_the_core) = (0, 0);
+            while !boss.is_destroyed() {
+                shots += 1;
+                assert!(shots <= 40, "no way in from {bearing}");
+                if fire(&mut boss, bearing * 250.0, Vec2::ZERO) == Some(Struck::Core) {
+                    on_the_core += 1;
+                    let left = 1.0 - on_the_core as f32 / 5.0;
+                    assert!((boss.core_health() - left).abs() < 1e-6);
+                }
+                regrowth.interrupt();
+                for _ in 0..cooldown {
+                    regrowth.tick(&mut boss, FIXED_DT, |_| false);
+                }
+            }
+            assert_eq!(on_the_core, 5);
+            assert!(shots >= 12, "only {shots} from {bearing}");
+        }
+    }
+
+    #[test]
+    fn the_boss_grows_back_to_exactly_its_original_shape() {
+        let mut boss = Armor::boss();
+        boss.rows = [0; MOST_SPAN];
+        let mut regrowth = Regrowth::default();
+        heal(
+            &mut boss,
+            &mut regrowth,
+            BOSS.layer_time * (BOSS.thickness + 1) as f32,
+        );
+        assert_eq!(boss, Armor::boss());
     }
 }

@@ -12,7 +12,7 @@ use dinochrome_core::{FIXED_DT, collision, fuel, health, hull, turret, weapon};
 
 use crate::blast;
 use crate::drone::Drone;
-use crate::factory::{self, Factory};
+use crate::factory::{self, Factory, FactoryArmor};
 use crate::maze::{Maze, NavGrid};
 use crate::mine::Mine;
 use crate::palette;
@@ -247,7 +247,11 @@ type Hulls<'w, 's> = Query<
 /// Factories are buildings the maze grid knows nothing about, so they come in
 /// separately — the `Without<Factory>` is what proves to Bevy that this
 /// `&mut Transform` and the factories' `&Transform` can never be the same entity.
-pub fn move_hulls(maze: Res<Maze>, factories: Query<&Transform, With<Factory>>, mut hulls: Hulls) {
+pub fn move_hulls(
+    maze: Res<Maze>,
+    factories: Query<(&Transform, &FactoryArmor), With<Factory>>,
+    mut hulls: Hulls,
+) {
     let buildings = factory::footprints(&factories);
     for (mut transform, mut velocity, command, params, collider, heading) in &mut hulls {
         velocity.0 = hull::step_velocity(velocity.0, command.0, params.0, FIXED_DT);

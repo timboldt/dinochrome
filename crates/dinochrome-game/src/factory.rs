@@ -20,14 +20,14 @@
 //! drones.
 
 use bevy::prelude::*;
-use dinochrome_core::armor::{self, Armor, Regrowth};
+use dinochrome_core::armor::{Armor, Regrowth};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::{self, Production};
 use dinochrome_core::{Aabb, Cell, FIXED_DT, drone as core_drone};
 
 use crate::blast;
-use crate::drone::{self, BuiltBy, Drone};
+use crate::drone::{self, BuiltBy, Doorway, Drone};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
@@ -100,7 +100,11 @@ pub fn spawn_factories(
                 built: 0,
             },
             Faction::Hostile,
-            FactoryArmor::default(),
+            FactoryArmor(if maze.boss {
+                Armor::boss()
+            } else {
+                Armor::new()
+            }),
             Healing::default(),
             Transform::from_xyz(at.x, at.y, Z_FACTORY),
         ));
@@ -116,19 +120,19 @@ pub fn build_drones(
     (maze, nav): (Res<Maze>, Res<NavGrid>),
     run: Res<Run>,
     mut rng: ResMut<SimRandom>,
-    mut factories: Query<(Entity, &Transform, &mut Factory)>,
+    mut factories: Query<(Entity, &Transform, &FactoryArmor, &mut Factory)>,
     built: Query<(&BuiltBy, &Drone)>,
     tanks: Query<&Transform, With<Tank>>,
 ) {
     let tank = tanks.iter().next().map(|at| at.translation.truncate());
-    for (entity, transform, mut factory) in &mut factories {
+    for (entity, transform, armor, mut factory) in &mut factories {
         if !factory.line.tick(FIXED_DT) {
             continue;
         }
 
         // Counted rather than tracked on the factory, because a drone can die to
         // anything at any time and a counter maintained from three places is a
-        // counter that eventually disagrees with the world. At a cap of six or less
+        // counter that eventually disagrees with the world. At a cap of a dozen or less
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
         let mine = built.iter().filter(|(by, _)| by.0 == entity);
@@ -140,17 +144,22 @@ pub fn build_drones(
 
         let at = transform.translation.truncate();
         let cell = maze.grid.cell_at(at);
-        let mut doors: Vec<_> = nav.open_neighbours(cell).collect();
+        let mut doors: Vec<_> = maze
+            .doorways(cell)
+            .filter(|(door, _)| nav.is_open(*door))
+            .collect();
         // Touching a drone hurts, so one should not appear on top of the tank if it
         // can come out somewhere else. If that is the only way out, it does: a
         // factory cannot be corked by parking against it.
         if let Some(tank) = tank {
-            let clear = |door: &IVec2| maze.grid.cell_center(*door).distance(tank) > DOOR_CLEARANCE;
+            let clear = |(door, _): &(IVec2, IVec2)| {
+                maze.grid.cell_center(*door).distance(tank) > DOOR_CLEARANCE
+            };
             if doors.iter().any(clear) {
                 doors.retain(clear);
             }
         }
-        let Some(door) = rng.below(doors.len()).map(|index| doors[index]) else {
+        let Some((door, out)) = rng.below(doors.len()).map(|index| doors[index]) else {
             // A factory with no open cell beside it cannot ship, and never will —
             // but maze generation refuses to place one anywhere that could be
             // walled in, so this is a belt-and-braces case rather than a real one.
@@ -167,7 +176,12 @@ pub fn build_drones(
         drone::spawn_group(
             &mut commands,
             kind,
-            (center, door, (center - at).normalize_or_zero()),
+            Doorway {
+                at: center,
+                cell: door,
+                out: out.as_vec2(),
+                inside: armor.half_size() - at.distance(center),
+            },
             entity,
             factory.built,
             u64::from(rng.unit().to_bits()),
@@ -206,14 +220,14 @@ pub fn regrow_armor(
 /// it.
 ///
 /// The whole square, holes and all: a tank does not fit through a hole shells made.
-pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
+pub fn footprints(factories: &Query<(&Transform, &FactoryArmor), With<Factory>>) -> Vec<Aabb> {
     factories
         .iter()
-        .map(|transform| {
+        .map(|(transform, armor)| {
             let center = transform.translation.truncate();
             Aabb {
-                min: center - armor::HALF_SIZE,
-                max: center + armor::HALF_SIZE,
+                min: center - armor.half_size(),
+                max: center + armor.half_size(),
             }
         })
         .collect()
@@ -223,7 +237,7 @@ pub fn footprints(factories: &Query<&Transform, With<Factory>>) -> Vec<Aabb> {
 /// the level with the last of them.
 pub fn destroy_dead_factories(
     mut commands: Commands,
-    mut nav: ResMut<NavGrid>,
+    (maze, mut nav): (Res<Maze>, ResMut<NavGrid>),
     factories: Query<(Entity, &Transform, &FactoryArmor)>,
     mut tanks: Query<&mut Fuel, With<Tank>>,
     mut run: ResMut<Run>,
@@ -240,7 +254,9 @@ pub fn destroy_dead_factories(
             }
             let at = transform.translation.truncate();
             let cell = nav.cell_at(at);
-            nav.set(cell, Cell::Open);
+            for cell in maze.footprint(cell) {
+                nav.set(cell, Cell::Open);
+            }
             blast::set_off(&mut commands, BlastParams::CORE, at, None);
             commands.entity(entity).despawn();
         } else {
@@ -257,15 +273,16 @@ pub fn destroy_dead_factories(
     }
 }
 
-/// Gives every factory the part of its look that never changes: the core.
+/// Factories that have not been drawn yet.
+type Undrawn<'w, 's> =
+    Query<'w, 's, (Entity, &'static FactoryArmor), (With<Factory>, Without<Visibility>)>;
+
+/// Gives every factory the part of its look that is always there: the core.
 ///
 /// The factory itself has no sprite, only a [`Visibility`] for its parts to inherit,
 /// and not having one yet is what marks it as undrawn.
-pub fn attach_factory_sprites(
-    mut commands: Commands,
-    factories: Query<Entity, (With<Factory>, Without<Visibility>)>,
-) {
-    for entity in &factories {
+pub fn attach_factory_sprites(mut commands: Commands, factories: Undrawn) {
+    for (entity, armor) in &factories {
         commands
             .entity(entity)
             .insert(Visibility::default())
@@ -274,7 +291,7 @@ pub fn attach_factory_sprites(
                     FactoryCore,
                     Sprite::from_color(
                         palette::FACTORY_CORE,
-                        Vec2::splat(armor::CORE_RADIUS * 2.0),
+                        Vec2::splat(armor.core_radius() * 2.0),
                     ),
                     Transform::from_xyz(0.0, 0.0, Z_CORE),
                 ));
@@ -291,11 +308,19 @@ pub fn draw_armor(
     mut commands: Commands,
     damaged: Query<(Entity, &FactoryArmor), Changed<FactoryArmor>>,
     drawn: Query<(Entity, &ChildOf), With<ArmorStrip>>,
+    mut cores: Query<(&ChildOf, &mut Sprite), With<FactoryCore>>,
 ) {
     for (factory, armor) in &damaged {
         for (strip, parent) in &drawn {
             if parent.parent() == factory {
                 commands.entity(strip).despawn();
+            }
+        }
+        // A core that takes several hits goes from amber to red as they land.
+        for (parent, mut sprite) in &mut cores {
+            if parent.parent() == factory {
+                let hurt = 1.0 - armor.core_health();
+                sprite.color = palette::FACTORY_CORE.mix(&palette::FACTORY, hurt);
             }
         }
         commands.entity(factory).with_children(|parts| {

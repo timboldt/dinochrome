@@ -27,6 +27,7 @@ use std::f32::consts::TAU;
 
 use glam::{IVec2, Vec2};
 
+use crate::BOSS_LEVEL;
 use crate::blast::BlastParams;
 use crate::grid::Grid;
 use crate::hull::HullParams;
@@ -363,11 +364,20 @@ const MIX: [[u8; KIND_COUNT]; 9] = [
     [1, 1, 2, 1, 1, 1, 1, 1],
 ];
 
+/// The same for the boss.
+///
+/// No sappers. A mine going off burns armor, so a field of them round the boss would
+/// do the player's work.
+const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 1, 1, 1, 0, 1];
+
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
 /// All zero for level zero, which builds nothing. Levels past the last of [`MIX`] are
 /// like the last.
 pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
+    if level == BOSS_LEVEL {
+        return BOSS_MIX.map(f32::from);
+    }
     let Some(row) = (level as usize).checked_sub(1) else {
         return [0.0; KIND_COUNT];
     };

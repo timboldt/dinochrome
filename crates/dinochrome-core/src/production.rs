@@ -4,6 +4,8 @@
 //! builds, up to a limit, and it calms down in stages once it is left alone. An
 //! attack that is not finished therefore leaves things worse than before it.
 
+use crate::BOSS_LEVEL;
+
 /// Seconds between drones on the first level, for a factory nobody is bothering.
 const FIRST_INTERVAL: f32 = 6.5;
 
@@ -20,11 +22,23 @@ const SHORTEST_INTERVAL: f32 = 3.5;
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
+    if level == BOSS_LEVEL {
+        return BOSS_CAP;
+    }
     3 + [4, 7].iter().filter(|more| level >= **more).count()
 }
 
+/// The same for the boss.
+const BOSS_CAP: usize = 6;
+
+/// Seconds between drones when the boss is calm.
+const BOSS_INTERVAL: f32 = 3.5;
+
 /// How many times over a factory can double its rate.
 const MAX_ALARM: u32 = 2;
+
+/// The same for the boss. It takes so many hits that it is alarmed for the whole fight.
+const BOSS_ALARM: u32 = 1;
 
 /// How many drones over its usual limit each doubling lets a factory have.
 ///
@@ -47,6 +61,8 @@ pub struct Production {
     countdown: f32,
     /// How many times the rate is doubled at the moment.
     alarm: u32,
+    /// The most it can be.
+    most_alarm: u32,
     /// Seconds until the alarm drops by one stage.
     calm: f32,
 }
@@ -55,11 +71,20 @@ impl Production {
     /// A calm factory with a full interval to go before its first drone.
     pub fn new(level: u32) -> Self {
         let sooner = INTERVAL_STEP * level.saturating_sub(1) as f32;
-        let calm_interval = (FIRST_INTERVAL - sooner).max(SHORTEST_INTERVAL);
+        let calm_interval = if level == BOSS_LEVEL {
+            BOSS_INTERVAL
+        } else {
+            (FIRST_INTERVAL - sooner).max(SHORTEST_INTERVAL)
+        };
         Self {
             calm_interval,
             countdown: calm_interval,
             alarm: 0,
+            most_alarm: if level == BOSS_LEVEL {
+                BOSS_ALARM
+            } else {
+                MAX_ALARM
+            },
             calm: 0.0,
         }
     }
@@ -91,7 +116,7 @@ impl Production {
     /// The drone already on the line is hurried along too, so the first hit is felt
     /// straight away.
     pub fn hit(&mut self) {
-        if self.alarm < MAX_ALARM {
+        if self.alarm < self.most_alarm {
             self.alarm += 1;
             self.countdown *= 0.5;
         }
@@ -210,7 +235,7 @@ mod tests {
 
     #[test]
     fn factories_get_busier_with_the_level_up_to_a_limit() {
-        for level in 1..12 {
+        for level in (1..12).filter(|level| ![BOSS_LEVEL - 1, BOSS_LEVEL].contains(level)) {
             let (now, next) = (Production::new(level), Production::new(level + 1));
             assert!(next.interval() <= now.interval());
             assert!(live_cap(level + 1) >= live_cap(level));
@@ -219,5 +244,16 @@ mod tests {
         assert_eq!((live_cap(7), live_cap(u32::MAX)), (5, 5));
         assert_eq!(Production::new(9).interval(), SHORTEST_INTERVAL);
         assert_eq!(Production::new(u32::MAX).interval(), SHORTEST_INTERVAL);
+    }
+
+    #[test]
+    fn the_boss_has_more_drones_but_panics_less() {
+        assert!(live_cap(BOSS_LEVEL) > live_cap(BOSS_LEVEL - 1));
+        let mut boss = Production::new(BOSS_LEVEL);
+        for _ in 0..5 {
+            boss.hit();
+        }
+        assert_eq!(boss.interval(), BOSS_INTERVAL / 2.0);
+        assert_eq!(live_cap(BOSS_LEVEL + 1), live_cap(BOSS_LEVEL - 1));
     }
 }

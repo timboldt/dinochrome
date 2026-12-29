@@ -26,8 +26,9 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 5b: a bigger drone roster | Done |
 | Step 5c: a gallery of enemies | Done |
 | Step 5d: homing missiles | Done, saved for the second lap |
-| Step 6: balance | Started |
-| Steps 7 to 9 below | Not started |
+| Step 6: balance | Done |
+| Step 7: a boss, and a second lap | Started |
+| Steps 8 and 9 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
 
@@ -175,7 +176,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 All eight are built.
 
 Saved for later, if these leave a gap:
-- **Warden:** circles its factory, and chases the player only when they come close.
+- **Warden:** now part of the boss level, in step 7.
 - **Shade:** nearly invisible until it is close.
 
 Dropped: the **Mender**, a drone that repaired factories. Armor already regrows and a factory already speeds up when hit, so it would have added little.
@@ -197,21 +198,30 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
 - Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to five on level 7).
 - Powderkegs scatter shrapnel, in place of smaller explosions nearby, so that shooting one from close by is a risk. (Done)
-- Check the browser frame rate on the largest maze, full of mines, during a long chain.
+- Check the browser frame rate with plenty going on. (Done: a steady 60 frames a second in Chrome, even in a debug build, with many drones and explosions.)
 - The first playtest of all nine levels lost this many tanks on each, on average: 0.3, 1.0, 1.5, 0.1, 0.8, 1.0, 0.8, 1.5, 4.25. The goal is a steady rise to about 2.5 on level 9.
 - First pass (done): level 3 gentler, levels 4 to 7 harder, level 9 gentler. Factory armor takes five to seven shells head-on instead of four, the tank's shells go a third further, bonus tanks come half as often, and assassins fire bullets again. Playtest all nine levels again.
 - Notes from that playtest: hunters are really tough, bulwarks are tough until you learn them, swarmers are about right, powderkegs help the player as much as they hurt, and level 9 had too many mines. Level 9 now builds half as many sappers, and a simulated game has about 50 mines after a minute instead of 135.
-- Decide whether higher levels build faster drones. At high levels only, the fastest may match the tank. A test now requires every drone to be slower.
-- Decide whether any bump should be fatal, as in the original, now that there are spare tanks to lose.
+- Decided: no faster drones on higher levels, and no fatal bumps, at least on the first lap. After this step level 9 costs about 2.5 tanks, which was the goal.
 
 ### 7. A boss, and a second lap
-Level 10 is a boss: a single factory, fiercely guarded. Clearing it starts a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist. The details are open until the first nine levels feel balanced (step 6).
+Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the game for now. Later it will start a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist.
 
-- **Boss ideas:** thicker armor, a crowd already out when the level starts, a ring of mines, and drones that stay close to it (the Warden).
+**The boss**, in three PRs:
+1. **The factory and its clearing.** (Done)
+   - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes five hits. The core turns from amber to red as they land. One explosion counts as one hit.
+   - It stands in the middle of a clearing 21 cells across, wider than the screen, with nowhere to hide. The rest of the maze surrounds it, and the player starts there.
+   - Destroying it brings up a screen for winning the game, which leads back to the menu.
+   - It builds a drone every three and a half seconds and may have six alive. A hit doubles its rate and lets it have two more, but never more than that, and its armor grows back four times slower than usual. The first version had 12 drones, one every two seconds, and a core that took ten hits. In the first playtest that was hopeless.
+   - No sappers: a mine going off burns armor, so mines round the boss would do the player's work.
+2. **The Warden.** A living shield, not a hunter. It takes about ten shells and has no gun. It keeps itself between the player and the boss and never chases, and it is slower than the tank, so the way past is to outflank it. Touching one costs a bump. A few are out when the level starts.
+3. **The launcher and the reward.** The boss is the only factory with a gun: fast homing missiles, one every second and a half or so. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor. Then a huge explosion, a big score and a bonus tank.
+
+**The second lap**
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
 - **Twist ideas:** drifters and powderkegs drawn toward the player, hunters that see further or fire missiles too, faster lancers, sappers whose mines are harder to spot.
 - **Showing it:** a drone with a twist needs to look a little different, so that it is a fair warning.
-- **Tests:** level 10 has one factory and can be won; each twist starts at its level and not before.
+- **Tests:** level 10 has one factory and can be won; a Warden stays by the boss; each twist starts at its level and not before.
 
 ### 8. Sound
 - Sounds for firing, armor chipping, explosions, low fuel, a bonus tank and a missile on its way. Browsers only allow audio after a key press, so start it when the player leaves the menu. A key turns it off.
@@ -222,7 +232,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it starts a sec
 
 ### Saved for later
 - An overall difficulty setting: easy, normal or hard.
-- The Warden and Shade drones described in step 5b. The Warden may suit the boss level.
+- The Shade drone described in step 5b.
 
 ## Deliberate differences from the original
 

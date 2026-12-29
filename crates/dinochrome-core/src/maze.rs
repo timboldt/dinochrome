@@ -152,9 +152,33 @@ pub struct Maze {
     pub seed: u64,
     /// The parameters actually used, after [`MazeParams::normalized`].
     pub params: MazeParams,
+    /// Whether this is a boss's maze, in which the one factory is three cells across.
+    pub boss: bool,
 }
 
 impl Maze {
+    /// How many cells a factory takes up on each side of the one it is centred on.
+    fn factory_reach(&self) -> i32 {
+        if self.boss { 1 } else { 0 }
+    }
+
+    /// Every cell a factory centred on `factory` stands in.
+    pub fn footprint(&self, factory: IVec2) -> impl Iterator<Item = IVec2> + use<> {
+        let reach = self.factory_reach();
+        (-reach..=reach)
+            .flat_map(move |y| (-reach..=reach).map(move |x| factory + IVec2::new(x, y)))
+    }
+
+    /// Every cell beside a factory centred on `factory`, and the way out to it. Some may
+    /// be wall.
+    pub fn doorways(&self, factory: IVec2) -> impl Iterator<Item = (IVec2, IVec2)> + use<> {
+        let reach = self.factory_reach();
+        ORTHOGONAL.into_iter().flat_map(move |out| {
+            (-reach..=reach)
+                .map(move |along| (factory + out * (reach + 1) + out.perp() * along, out))
+        })
+    }
+
     /// Fraction of the interior wall segments that are standing.
     ///
     /// Compare against [`MazeParams::density`]; the two agree unless the request
@@ -193,6 +217,59 @@ pub fn generate(params: MazeParams, seed: u64) -> Maze {
         factories,
         seed,
         params,
+        boss: false,
+    }
+}
+
+/// How many cells a boss's maze is across.
+const BOSS_SIZE: IVec2 = IVec2::new(45, 37);
+
+/// How far the clearing round a boss reaches, in cells.
+///
+/// Even, so that it ends where a corridor does and is walled in neatly. It is wider
+/// than the screen, so that there is nothing to hide behind.
+const CLEARING: i32 = 10;
+
+/// Generates the maze a boss stands in: one big factory in the middle of a wide
+/// clearing, with ordinary maze around it. The player starts out in the maze.
+///
+/// Only the density of `params` counts. The size is always the same.
+pub fn generate_boss(params: MazeParams, seed: u64) -> Maze {
+    let params = MazeParams {
+        cols: BOSS_SIZE.x,
+        rows: BOSS_SIZE.y,
+        factories: 1,
+        ..params
+    }
+    .normalized();
+    let mut rng = Xoshiro256PlusPlus::seed_from_u64(seed);
+
+    let mut grid = Grid::solid(params.cols, params.rows);
+    carve(&mut grid, &mut rng);
+    thin(&mut grid, params.density, &mut rng);
+
+    // The nearest junction to the middle.
+    let boss = (BOSS_SIZE / 2) | IVec2::ONE;
+    for y in -CLEARING..=CLEARING {
+        for x in -CLEARING..=CLEARING {
+            grid.set(boss + IVec2::new(x, y), Cell::Open);
+        }
+    }
+    clear_posts(&mut grid);
+
+    let outside: Vec<IVec2> = grid
+        .open()
+        .filter(|cell| (*cell - boss).abs().max_element() > CLEARING + 1)
+        .collect();
+    let spawn = outside[rng.random_range(0..outside.len())];
+
+    Maze {
+        grid,
+        spawn,
+        factories: vec![boss],
+        seed,
+        params,
+        boss: true,
     }
 }
 
@@ -281,6 +358,11 @@ fn thin(grid: &mut Grid, density: f32, rng: &mut impl Rng) {
         }
     }
 
+    clear_posts(grid);
+}
+
+/// Opens every corner post that has nothing attached to it.
+fn clear_posts(grid: &mut Grid) {
     let lone: Vec<IVec2> = corners(grid)
         .filter(|corner| ORTHOGONAL.iter().all(|step| grid.is_open(*corner + *step)))
         .collect();
@@ -900,5 +982,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_boss_stands_alone_in_a_clearing_that_can_be_reached() {
+        for seed in 0..SEEDS {
+            let walls = seed as u32 % MazeParams::MOST_WALLS + 1;
+            let m = generate_boss(MazeParams::LEVEL_ONE.with_walls(walls), seed);
+            let [boss] = m.factories[..] else {
+                panic!("{} factories", m.factories.len());
+            };
+            assert!(m.grid.is_connected());
+            // Nothing to hide behind, all the way out.
+            for y in -CLEARING..=CLEARING {
+                for x in -CLEARING..=CLEARING {
+                    assert!(m.grid.is_open(boss + IVec2::new(x, y)), "seed {seed}");
+                }
+            }
+            assert!((m.spawn - boss).abs().max_element() > CLEARING + 1);
+            assert!(m.grid.is_open(m.spawn));
+            // Still in one piece round the building, with a way out on every side.
+            let mut sealed = m.grid.clone();
+            assert_eq!(m.footprint(boss).count(), 9);
+            for cell in m.footprint(boss) {
+                sealed.set(cell, Cell::Wall);
+            }
+            assert!(sealed.is_connected());
+            assert_eq!(m.doorways(boss).count(), 12);
+            assert!(m.doorways(boss).all(|(cell, _)| sealed.is_open(cell)));
+        }
+    }
+
+    #[test]
+    fn an_ordinary_factory_takes_up_one_cell_with_four_doorways() {
+        let m = generate(MazeParams::LEVEL_ONE, 5);
+        let factory = m.factories[0];
+        assert_eq!(m.footprint(factory).collect::<Vec<_>>(), [factory]);
+        let doorways: Vec<IVec2> = m.doorways(factory).map(|(cell, _)| cell).collect();
+        assert_eq!(doorways, ORTHOGONAL.map(|step| factory + step));
     }
 }

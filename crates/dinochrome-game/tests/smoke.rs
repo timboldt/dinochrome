@@ -28,9 +28,9 @@ use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::live_cap;
 use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
-use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
+use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Drone};
+use dinochrome_game::drone::{self, Doorway, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -967,6 +967,7 @@ fn tapping_fire_does_not_skip_an_end_screen_the_player_has_not_seen() {
     for (end, after) in [
         (AppState::LevelComplete, AppState::Playing),
         (AppState::GameOver, AppState::MainMenu),
+        (AppState::Victory, AppState::MainMenu),
     ] {
         let mut app = headless_app(arena());
         start_playing(&mut app);
@@ -2168,6 +2169,119 @@ fn every_shell_goes_away_at_the_end_of_its_range() {
     assert_eq!(count::<Shell>(&mut app), 0, "some never went away");
 }
 
+/// The level with the boss on it.
+fn boss_level(seed: u64) -> MazeConfig {
+    MazeConfig {
+        level: BOSS_LEVEL,
+        ..real_maze(seed)
+    }
+}
+
+/// How far a point is from the edge of a square building. Negative inside it.
+fn gap_to(building: Vec2, half: f32, at: Vec2) -> f32 {
+    let near = at.clamp(building - half, building + half);
+    if near == at { -1.0 } else { near.distance(at) }
+}
+
+#[test]
+fn the_boss_builds_a_crowd_that_never_gets_inside_it() {
+    let mut app = headless_app(boss_level(4242));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let boss = factory_centers(&mut app);
+    assert_eq!(boss.len(), 1);
+    let half = Armor::boss().half_size();
+    let mut most = 0;
+    for _ in 0..2400 {
+        step(&mut app, 1);
+        for at in drone_positions(&mut app) {
+            let gap = gap_to(boss[0], half, at);
+            assert!(gap > 5.0, "a drone is {gap} from the boss");
+        }
+        let mut drones = app.world_mut().query::<&Drone>();
+        assert!(
+            drones
+                .iter(app.world())
+                .all(|it| it.kind != DroneKind::Sapper)
+        );
+        most = most.max(places(&mut app));
+    }
+    assert_eq!(most, live_cap(BOSS_LEVEL));
+}
+
+#[test]
+fn a_tank_cannot_drive_into_the_boss() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let half = Armor::boss().half_size();
+    place_tank(&mut app, boss - Vec2::X * 200.0);
+    press(&mut app, KeyCode::KeyD);
+    for _ in 0..90 {
+        repair_tank(&mut app);
+        step(&mut app, 1);
+        if tank_count(&mut app) == 0 {
+            break;
+        }
+        let gap = gap_to(boss, half, tank_position(&mut app));
+        assert!(gap >= TANK_RADIUS - 0.1, "{gap} from the boss");
+    }
+}
+
+#[test]
+fn one_explosion_hits_the_boss_core_once() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let core = |app: &mut App| {
+        let mut query = app.world_mut().query::<&FactoryArmor>();
+        query.single(app.world()).expect("the boss").core_health()
+    };
+    // In the hollow middle, with nothing between it and the core.
+    for left in [0.8, 0.6] {
+        {
+            let mut commands = app.world_mut().commands();
+            blast::set_off(
+                &mut commands,
+                BlastParams::DRONE,
+                boss + Vec2::X * 40.0,
+                None,
+            );
+        }
+        step(&mut app, 60);
+        assert!((core(&mut app) - left).abs() < 1e-4);
+    }
+}
+
+#[test]
+fn destroying_the_boss_wins_the_game() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let far = app.world().resource::<Maze>().spawn;
+    let far = app.world().resource::<Maze>().grid.cell_center(far);
+    for _ in 0..5 {
+        let mut query = app.world_mut().query::<&mut FactoryArmor>();
+        let mut armor = query.single_mut(app.world_mut()).expect("the boss");
+        assert!(!armor.is_destroyed());
+        armor.burn_core(Vec2::ZERO, 1.0);
+    }
+    for _ in 0..600 {
+        if state(&app) != AppState::Playing {
+            break;
+        }
+        place_tank(&mut app, far);
+        repair_tank(&mut app);
+        step(&mut app, 1);
+    }
+    assert_eq!(state(&app), AppState::Victory);
+    assert_eq!(count::<Factory>(&mut app), 0);
+    // The ground it stood on is open again.
+    let nav = app.world().resource::<NavGrid>();
+    assert!(nav.is_open(nav.cell_at(boss)));
+}
+
 #[test]
 fn a_swarm_stays_together_without_bunching_up() {
     let mut app = headless_app(real_maze(4242));
@@ -2181,7 +2295,12 @@ fn a_swarm_stays_together_without_bunching_up() {
             drone::spawn_group(
                 &mut commands,
                 DroneKind::Swarmer,
-                (at, cell, Vec2::X),
+                Doorway {
+                    at,
+                    cell,
+                    out: Vec2::X,
+                    inside: HALF_SIZE - CELL_SIZE,
+                },
                 Entity::PLACEHOLDER,
                 0,
                 group,
@@ -2780,7 +2899,7 @@ fn the_menu_chooses_the_level_and_the_walls() {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowRight);
     }
-    assert_eq!(config(&app), (9, 5));
+    assert_eq!(config(&app), (BOSS_LEVEL, 5));
 }
 
 #[test]

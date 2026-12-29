@@ -35,7 +35,6 @@ use std::f32::consts::{FRAC_PI_4, TAU};
 use bevy::math::IVec2;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::drone::Pursuit;
 use dinochrome_core::fuel::DRONE_REFILL;
 use dinochrome_core::grid::ORTHOGONAL;
@@ -45,7 +44,7 @@ use dinochrome_core::{
 };
 
 use crate::blast;
-use crate::factory::{self, Factory};
+use crate::factory::{self, Factory, FactoryArmor};
 use crate::gallery::Piece;
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::mine;
@@ -238,21 +237,35 @@ pub fn spawn(
     drone.id()
 }
 
+/// Where a factory puts a new drone.
+#[derive(Clone, Copy, Debug)]
+pub struct Doorway {
+    /// The middle of the cell.
+    pub at: Vec2,
+    /// The cell.
+    pub cell: IVec2,
+    /// The way out from the factory.
+    pub out: Vec2,
+    /// How far past the middle of the cell the building comes. Negative if it stops
+    /// short of it, as it always does.
+    pub inside: f32,
+}
+
 /// Creates as many drones of `kind` as a factory builds at once, in one of its doorways.
 ///
-/// `out` is the direction from the factory to the doorway, and `group` is any number
-/// that differs from one group to the next.
+/// `group` is any number that differs from one group to the next.
 pub fn spawn_group(
     commands: &mut Commands,
     kind: DroneKind,
-    (door, cell, out): (Vec2, IVec2, Vec2),
+    door: Doorway,
     factory: Entity,
     serial: u32,
     group: u64,
 ) {
     let params = kind.params();
     // A wide drone starts a little further out, so as not to be inside the building.
-    let at = door + out * (HALF_SIZE + params.radius - CELL_SIZE).max(0.0);
+    let at = door.at + door.out * (door.inside + params.radius).max(0.0);
+    let cell = door.cell;
     if params.group == 1 {
         spawn(commands, kind, at, cell, factory, serial);
         return;
@@ -310,7 +323,7 @@ pub fn steer_drones(
     nav: Res<NavGrid>,
     mut rng: ResMut<SimRandom>,
     tanks: Query<&Transform, With<Tank>>,
-    factories: Query<&Transform, With<Factory>>,
+    factories: Query<(&Transform, &FactoryArmor), With<Factory>>,
     mut drones: Steerable,
 ) {
     let buildings = factory::footprints(&factories);

@@ -625,6 +625,7 @@ fn every_screen_sticks_to_characters_the_font_has() {
         AppState::Playing,
         AppState::LevelComplete,
         AppState::GameOver,
+        AppState::Victory,
     ] {
         if state(&app) != screen {
             app.world_mut()

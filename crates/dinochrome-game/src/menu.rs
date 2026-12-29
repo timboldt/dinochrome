@@ -17,6 +17,10 @@ pub struct MainMenuUi;
 #[derive(Component)]
 pub struct PauseUi;
 
+/// Marks entities belonging to the screen for winning the game.
+#[derive(Component)]
+pub struct VictoryUi;
+
 /// Marks entities belonging to the level-cleared overlay.
 #[derive(Component)]
 pub struct LevelCompleteUi;
@@ -188,6 +192,34 @@ pub fn spawn_game_over_overlay(mut commands: Commands, run: Res<Run>) {
                     run.tally.total()
                 ),
                 palette::AMBER,
+            ),
+            line("ENTER or SPACE to return to command", palette::PHOSPHOR_DIM),
+        ],
+    ));
+}
+
+/// The dispatch that comes in when the boss goes down.
+pub fn spawn_victory_overlay(mut commands: Commands, run: Res<Run>) {
+    let report = run.tally.sector();
+    commands.spawn((
+        VictoryUi,
+        overlay_root(palette::SCRIM),
+        children![
+            heading("YOU WIN!", palette::AMBER),
+            line(
+                "Brigade to unit: the last and biggest of them is gone. Come home.",
+                palette::PHOSPHOR,
+            ),
+            line(
+                &format!(
+                    "Drones destroyed {} / Longest chain {} / Tanks lost {}",
+                    report.drones, report.longest_chain, report.tanks_lost
+                ),
+                palette::PHOSPHOR,
+            ),
+            line(
+                &format!("Final score {}", run.tally.total()),
+                palette::AMBER
             ),
             line("ENTER or SPACE to return to command", palette::PHOSPHOR_DIM),
         ],
