@@ -283,6 +283,7 @@ impl Plugin for PresentationPlugin {
                         drone::attach_drone_sprites,
                         drone::sync_drone_art,
                         drone::sync_shield_art,
+                        drone::show_anger,
                     )
                         .chain(),
                     // The armor hangs off what the first of these attaches.

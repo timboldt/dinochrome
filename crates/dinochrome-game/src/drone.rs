@@ -118,6 +118,13 @@ pub struct Swarm {
     pace: f32,
 }
 
+impl Swarm {
+    /// Which swarm it belongs to.
+    pub fn group(&self) -> u64 {
+        self.group
+    }
+}
+
 /// What is left of a swarm with a twist, coming round the side of the player.
 #[derive(Component, Debug)]
 pub struct Flanker {
@@ -1154,6 +1161,24 @@ const TWIST_LIGHT: f32 = 8.0;
 
 /// How often a powderkeg throbs, in radians per second, and by how much of its size.
 const THROB: (f32, f32) = (7.0, 0.12);
+
+/// The bodies of drones, not counting the light that marks a twist.
+type Bodies<'w, 's> = Query<'w, 's, &'static mut Sprite, Without<TwistLight>>;
+
+/// Colours swarmers that have been stirred up, so that the player can tell.
+pub fn show_anger(
+    angry: Query<Entity, Added<Flanker>>,
+    parts: Query<&Children>,
+    mut bodies: Bodies,
+) {
+    for drone in &angry {
+        for part in parts.iter_descendants(drone) {
+            if let Ok(mut body) = bodies.get_mut(part) {
+                body.color = palette::ANGRY;
+            }
+        }
+    }
+}
 
 /// The picture of a shield, which turns by itself.
 #[derive(Component)]

@@ -72,6 +72,9 @@ pub const SHRAPNEL: Color = Color::srgb(0.82, 0.92, 1.0);
 /// The shield on the front of a bulwark with a twist. Bright, to show which side to avoid.
 pub const SHIELD: Color = Color::srgb(0.95, 0.85, 1.0);
 
+/// A swarmer that has been stirred up. Nothing else is this colour.
+pub const ANGRY: Color = Color::srgb(1.0, 0.10, 0.85);
+
 /// The light in the middle of a drone with a twist.
 pub const TWIST: Color = Color::srgb(0.85, 1.0, 1.0);
 

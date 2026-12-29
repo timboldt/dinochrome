@@ -13,7 +13,7 @@ use dinochrome_core::synth::{self, MOST_VOICES, SAMPLE_RATE, Sound};
 use dinochrome_core::{SimRng, is_boss_level};
 
 use crate::blast::Blast;
-use crate::drone::Drone;
+use crate::drone::{Drone, Flanker};
 use crate::factory::FactoryArmor;
 use crate::player::{Fuel, Tank};
 use crate::run::Run;
@@ -152,6 +152,7 @@ pub struct News<'w, 's> {
     run: Res<'w, Run>,
     fuel: Query<'w, 's, &'static Fuel, With<Tank>>,
     missiles: Query<'w, 's, (), (Added<Shell>, With<Homing>)>,
+    angry: Query<'w, 's, (), Added<Flanker>>,
     /// Tanks left, as it was.
     tanks: Local<'s, u32>,
     /// Seconds until the next warning about fuel.
@@ -181,6 +182,9 @@ impl News<'_, '_> {
         *self.tanks = self.run.tanks;
         if !self.missiles.is_empty() {
             news.push(Sound::Missile);
+        }
+        if !self.angry.is_empty() {
+            news.push(Sound::Buzz);
         }
         if state == AppState::Playing {
             *self.warning = (*self.warning - self.time.delta_secs()).max(0.0);

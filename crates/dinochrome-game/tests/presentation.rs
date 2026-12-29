@@ -1131,3 +1131,50 @@ fn a_buried_mine_is_only_a_light() {
     let light = app.world().get::<Children>(mine).expect("a picture")[0];
     assert!(app.world().get::<mine::Light>(light).is_some());
 }
+
+#[test]
+fn a_swarm_that_is_stirred_up_changes_colour_and_buzzes() {
+    for (level, angry) in [(2, false), (BOSS_LEVEL + 2, true)] {
+        let mut app = app_with_sound();
+        let door = drone::Doorway {
+            at: Vec2::splat(400.0),
+            cell: IVec2::splat(6),
+            out: Vec2::X,
+            inside: 0.0,
+        };
+        let mut commands = app.world_mut().commands();
+        let kind = DroneKind::Swarmer;
+        drone::spawn_group(
+            &mut commands,
+            kind,
+            door,
+            Entity::PLACEHOLDER,
+            (0, level),
+            77,
+        );
+        step(&mut app, 2);
+        let mut swarm = app.world_mut().query::<(Entity, &drone::Swarm)>();
+        let member = swarm
+            .iter(app.world())
+            .find(|(_, swarm)| swarm.group() == 77)
+            .expect("one of them")
+            .0;
+        // Out of reach of the others, so that they survive it.
+        app.world_mut()
+            .get_mut::<Transform>(member)
+            .expect("placed")
+            .translation
+            .y += 150.0;
+        app.world_mut()
+            .get_mut::<Health>(member)
+            .expect("alive")
+            .damage(1000);
+        step(&mut app, 3);
+        assert_eq!(playing(&mut app).contains(&Sound::Buzz), angry);
+        let mut sprites = app.world_mut().query::<&Sprite>();
+        let coloured = sprites
+            .iter(app.world())
+            .any(|sprite| sprite.color == palette::ANGRY);
+        assert_eq!(coloured, angry, "level {level}");
+    }
+}

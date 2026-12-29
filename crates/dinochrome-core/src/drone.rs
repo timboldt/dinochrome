@@ -565,8 +565,8 @@ const TWIST_SHARE: f32 = 0.2;
 const NEST_LEVEL: u32 = 2 * BOSS_LEVEL - 1;
 
 /// How common each kind is on [`NEST_LEVEL`]: enough swarmers for there to be others
-/// nearby, and more of the kinds that hunt the player, which make them dangerous.
-const NEST_MIX: [u8; KIND_COUNT] = [1, 3, 2, 1, 3, 1, 1, 3, 0];
+/// nearby, and not many of the kinds that take the player's mind off them.
+const NEST_MIX: [u8; KIND_COUNT] = [1, 5, 2, 1, 2, 1, 1, 1, 0];
 
 /// How near a swarm must be to one that is hit to be stirred up as well, in pixels, or
 /// `None` on levels where that does not happen. Four cells, so a careful player can wait

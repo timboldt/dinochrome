@@ -63,11 +63,13 @@ pub enum Sound {
     Defeat,
     /// The boss is beaten.
     Victory,
+    /// A swarm has been stirred up.
+    Buzz,
 }
 
 impl Sound {
     /// All of them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Shot,
         Self::Launch,
         Self::EnemyShot,
@@ -86,6 +88,7 @@ impl Sound {
         Self::Cleared,
         Self::Defeat,
         Self::Victory,
+        Self::Buzz,
     ];
 
     /// What an explosion sounds like.
@@ -118,6 +121,7 @@ impl Sound {
             // Steady notes sound far louder than noise that dies away.
             Self::Missile => 0.14,
             Self::LowFuel => 0.18,
+            Self::Buzz => 0.25,
             Self::Bonus | Self::Cleared | Self::Defeat => 0.3,
             Self::Core | Self::Blast | Self::Rumble | Self::Launch => 0.45,
             Self::Victory => 0.5,
@@ -136,6 +140,7 @@ impl Sound {
             Self::Rumble | Self::Launch => 0.1,
             Self::Hurt => 0.15,
             Self::Boom | Self::Missile => 0.25,
+            Self::Buzz => 0.5,
             Self::Cataclysm
             | Self::LowFuel
             | Self::Bonus
@@ -232,6 +237,16 @@ impl Sound {
                     }
                 }
                 whole
+            }
+            // Wings: a rough low note that flutters.
+            Self::Buzz => {
+                let (mut low, mut high) = (Tone::default(), Tone::default());
+                make(0.6, |t| {
+                    let pitch = 170.0 + 25.0 * (TAU * 5.0 * t).sin();
+                    let flutter = 0.6 + 0.4 * (TAU * 32.0 * t).sin();
+                    let wings = low.square(pitch) + 0.6 * high.square(pitch * 1.51);
+                    wings * flutter * (t / 0.04).min(1.0) * decay(t, 0.3)
+                })
             }
             // A quick warble.
             Self::Missile => {
