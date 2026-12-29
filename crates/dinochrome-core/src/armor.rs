@@ -39,6 +39,8 @@ struct Shape {
     core_hits: u32,
     /// How long it takes to grow back by at least one layer, in seconds.
     layer_time: f32,
+    /// How far from the point of impact a shell knocks chips out, in pixels.
+    bite: f32,
 }
 
 /// An ordinary factory.
@@ -48,16 +50,24 @@ const ORDINARY: Shape = Shape {
     core_radius: CORE_RADIUS,
     core_hits: 1,
     layer_time: LAYER_TIME,
+    bite: BITE_RADIUS,
 };
 
-/// The boss: three cells across, with twice the armor.
+/// How many hits the boss's core takes.
+pub const BOSS_CORE_HITS: u32 = 8;
+
+/// The boss: three cells across, with thicker armor.
+///
+/// The only way to survive near it is to keep moving round it, so shots land all over the
+/// armor. The bite and the core are big enough for them to add up all the same.
 const BOSS: Shape = Shape {
     span: 48,
-    thickness: 12,
-    core_radius: 12.0,
-    core_hits: 5,
+    thickness: 8,
+    core_radius: 18.0,
+    core_hits: BOSS_CORE_HITS,
     // Slow, so that backing off to deal with the drones does not undo everything.
     layer_time: LAYER_TIME * 4.0,
+    bite: BITE_RADIUS * 2.5,
 };
 
 /// Chips along each side of the biggest building there is.
@@ -73,7 +83,8 @@ pub const HALF_SIZE: f32 = ORDINARY.span as f32 * CHIP_SIZE * 0.5;
 /// Radius of an ordinary factory's core, in pixels.
 pub const CORE_RADIUS: f32 = 6.0;
 
-/// How far from the point of impact a shell knocks chips out, in pixels.
+/// How far from the point of impact a shell knocks chips out of an ordinary factory, in
+/// pixels.
 ///
 /// Sets both how deep a bite goes and how wide a hole it leaves. The hole has to be
 /// comfortably wider than a shell or the next one could not follow the first in.
@@ -247,11 +258,12 @@ impl Armor {
             Struck::Chip(chip) => chip,
         };
 
+        let bite = self.shape.bite;
         let impact = self.shape.chip_box(chip).nearest(at);
-        let low = self.shape.chip_at(impact - BITE_RADIUS).max(IVec2::ZERO);
+        let low = self.shape.chip_at(impact - bite).max(IVec2::ZERO);
         let high = self
             .shape
-            .chip_at(impact + BITE_RADIUS)
+            .chip_at(impact + bite)
             .min(IVec2::splat(self.shape.span - 1));
         for y in low.y..=high.y {
             for x in low.x..=high.x {
@@ -260,7 +272,7 @@ impl Armor {
                     .chip_box(IVec2::new(x, y))
                     .center()
                     .distance(impact);
-                if near <= BITE_RADIUS {
+                if near <= bite {
                     self.rows[y as usize] &= !(1 << x);
                 }
             }
@@ -440,6 +452,7 @@ impl Shape {
 mod tests {
     use super::*;
     use crate::FIXED_DT;
+    use crate::rng::SimRng;
     use crate::weapon::WeaponParams;
 
     /// A shell's radius, as the game sets it.
@@ -723,15 +736,15 @@ mod tests {
     }
 
     #[test]
-    fn the_boss_is_twice_the_size_with_twice_the_armor() {
+    fn the_boss_is_twice_the_size_with_thicker_armor() {
         let boss = Armor::boss();
         assert_eq!(boss.half_size(), HALF_SIZE * 2.0);
-        assert_eq!(boss.chips(), 48 * 48 - 24 * 24);
+        assert_eq!(boss.chips(), 48 * 48 - 32 * 32);
         assert!(boss.core_radius() > CORE_RADIUS);
     }
 
     #[test]
-    fn the_boss_can_be_dug_out_and_takes_five_hits_on_the_core() {
+    fn the_boss_can_be_dug_out_and_its_core_takes_several_hits() {
         // Regrowing all the while, as it does in the game.
         let cooldown = (WeaponParams::TANK.cooldown / FIXED_DT).ceil() as u32 + 1;
         for bearing in bearings() {
@@ -743,7 +756,7 @@ mod tests {
                 assert!(shots <= 40, "no way in from {bearing}");
                 if fire(&mut boss, bearing * 250.0, Vec2::ZERO) == Some(Struck::Core) {
                     on_the_core += 1;
-                    let left = 1.0 - on_the_core as f32 / 5.0;
+                    let left = 1.0 - on_the_core as f32 / BOSS_CORE_HITS as f32;
                     assert!((boss.core_health() - left).abs() < 1e-6);
                 }
                 regrowth.interrupt();
@@ -751,8 +764,8 @@ mod tests {
                     regrowth.tick(&mut boss, FIXED_DT, |_| false);
                 }
             }
-            assert_eq!(on_the_core, 5);
-            assert!(shots >= 12, "only {shots} from {bearing}");
+            assert_eq!(on_the_core, BOSS_CORE_HITS);
+            assert!(shots >= 10, "only {shots} from {bearing}");
         }
     }
 
@@ -767,5 +780,44 @@ mod tests {
             BOSS.layer_time * (BOSS.thickness + 1) as f32,
         );
         assert_eq!(boss, Armor::boss());
+    }
+
+    /// Seconds it takes to destroy the boss, for a tank that drives round it at full speed
+    /// and turns back every `swing` radians. Its aim is shaky and it gets a shot off now
+    /// and then, some of which never arrive.
+    fn seconds_to_dig(swing: f32, seed: u64) -> f32 {
+        let mut rng = SimRng::from_seed(seed);
+        let mut boss = Armor::boss();
+        let mut regrowth = Regrowth::default();
+        let (mut bearing, mut way) = (0.0f32, 1.0);
+        for tick in 1.. {
+            regrowth.tick(&mut boss, FIXED_DT, |_| false);
+            bearing += way * 0.35 * FIXED_DT;
+            if bearing.abs() > swing {
+                way = -bearing.signum();
+            }
+            if tick % 72 != 0 || rng.chance(0.25) {
+                continue;
+            }
+            let from = Vec2::from_angle(bearing) * 500.0;
+            let aim = Vec2::from_angle(rng.range(-0.04, 0.04)).rotate(-from);
+            if let Some(contact) = boss.contact(from, aim, 4.0) {
+                regrowth.interrupt();
+                boss.strike(from + aim * contact.travel, contact);
+            }
+            if boss.is_destroyed() {
+                return tick as f32 * FIXED_DT;
+            }
+        }
+        unreachable!("it keeps shooting until it is done")
+    }
+
+    #[test]
+    fn the_boss_can_be_dug_out_by_a_tank_that_keeps_moving() {
+        for (swing, most) in [(0.4, 45.0), (1.5, 95.0), (f32::MAX, 160.0)] {
+            let mut times: Vec<f32> = (0..15).map(|seed| seconds_to_dig(swing, seed)).collect();
+            times.sort_by(f32::total_cmp);
+            assert!(times[7] < most, "{} s when swinging {swing}", times[7]);
+        }
     }
 }

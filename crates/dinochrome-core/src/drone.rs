@@ -378,7 +378,7 @@ pub const MARKER_HEALTH: i32 = 100;
 
 /// How far in front of the tank a marker keeps, in pixels.
 ///
-/// Far enough that the tank is just out of reach of its explosion.
+/// Far enough to leave the tank room to turn, and near enough to be in the way.
 pub const MARKING: f32 = 125.0;
 
 /// The furthest from the middle of what it guards a marker goes, in pixels. Short of the
@@ -391,13 +391,16 @@ const LUNGE_AFTER: f32 = 3.0;
 /// How long a lunge lasts, in seconds.
 const LUNGE_TIME: f32 = 1.0;
 
+/// How near a lunge gets to the tank, in pixels. It is a feint, and stops short.
+const LUNGE_SHORT: f32 = 75.0;
+
 /// How near the tank must be for a marker to bother lunging, in pixels.
 const LUNGE_FROM: f32 = 200.0;
 
 /// A warden that comes out to mark the player, as in basketball.
 ///
 /// It gets between them and what it guards, close in front of them, and lunges at them
-/// every so often. It gives up at the end of its [`LEASH`].
+/// every so often, though never all the way. It gives up at the end of its [`LEASH`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Marker {
     /// Seconds it has been close to the player, since it last lunged.
@@ -415,11 +418,11 @@ impl Marker {
             0.0
         };
         if self.close > LUNGE_AFTER {
-            return threat;
+            return threat + (at - threat).normalize_or(Vec2::X) * LUNGE_SHORT;
         }
         let ring = threat.length() - MARKING;
         if ring < GUARD_RING {
-            // The player is right up against the boss, so it helps the other one.
+            // The player is right up against the boss, where there is no room in between.
             guard_station(at, threat, GUARD_RING, SHOULDER)
         } else {
             guard_station(at, threat, ring.min(LEASH), 0.0)
@@ -427,8 +430,7 @@ impl Marker {
     }
 }
 
-/// How far round the ring one warden stands from another beside it, in radians. Too near
-/// for a shell to get between.
+/// How far to one side of such a player it stands, in radians, so as not to run into them.
 const SHOULDER: f32 = 0.29;
 
 /// Everything that distinguishes one kind of drone from another.
@@ -485,9 +487,9 @@ const MIX: [[u8; KIND_COUNT]; 9] = [
 
 /// The same for the boss.
 ///
-/// No sappers. A mine going off burns armor, so a field of them round the boss would
-/// do the player's work.
-const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 1, 1, 1, 0, 1, 0];
+/// No sappers and no powderkegs. Mines and powderkegs going off burn armor, so having
+/// them round the boss would do the player's work.
+const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 0, 1, 1, 0, 1, 0];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
@@ -726,7 +728,6 @@ mod tests {
     #[test]
     fn a_marker_stays_in_front_of_the_player_and_then_lunges() {
         const { assert!(MARKER_HULL.max_speed < HullParams::TANK.max_speed) };
-        const { assert!(MARKING > BlastParams::BULWARK.reach + 20.0) };
         let threat = Vec2::new(400.0, 0.0);
         let mut marker = Marker::default();
         let mut at = Vec2::new(0.0, GUARD_RING);
@@ -737,7 +738,8 @@ mod tests {
             assert!(at.length() > GUARD_RING - 5.0, "it cut through the boss");
             let gap = at.distance(threat);
             held += i32::from((gap - MARKING).abs() < 2.0);
-            lunged += i32::from(gap < 40.0);
+            lunged += i32::from(gap < LUNGE_SHORT + 5.0);
+            assert!(gap > LUNGE_SHORT - 1.0, "it came within {gap}");
         }
         assert!(held > 60, "it held its place for {held} ticks");
         assert!(lunged > 0, "it never lunged");
@@ -752,6 +754,13 @@ mod tests {
             at += (to - at).clamp_length_max(MARKER_HULL.max_speed * FIXED_DT);
             assert!(at.length() <= LEASH + 0.1);
         }
+    }
+
+    #[test]
+    fn the_boss_builds_nothing_that_would_blow_it_open() {
+        let weights = spawn_weights(BOSS_LEVEL);
+        assert_eq!(weights[DroneKind::Sapper as usize], 0.0);
+        assert_eq!(weights[DroneKind::Powderkeg as usize], 0.0);
     }
 
     #[test]
@@ -943,8 +952,11 @@ mod tests {
             let weights = spawn_weights(level);
             weights[DroneKind::Assassin as usize] / weights.iter().sum::<f32>()
         };
-        for level in 2..=12 {
-            assert!(share(level) >= share(level - 1), "rarer at level {level}");
+        // The boss has a mix of its own.
+        let levels: Vec<u32> = (1..=12).filter(|level| *level != BOSS_LEVEL).collect();
+        for pair in levels.windows(2) {
+            let level = pair[1];
+            assert!(share(level) >= share(pair[0]), "rarer at level {level}");
         }
         assert!(share(9) > share(7));
     }

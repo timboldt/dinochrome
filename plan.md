@@ -207,18 +207,19 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 ### 7. A boss, and a second lap
 Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the game for now. Later it will start a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist.
 
-**The boss**, in three PRs:
+**The boss**, in four PRs:
 1. **The factory and its clearing.** (Done)
-   - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes five hits. The core turns from amber to red as they land. One explosion counts as one hit.
+   - It is three cells across, twice as wide as an ordinary factory, with armor a third thicker and a big core that takes eight hits. The only way to survive near it is to keep moving round it, so shots land all over the armor. Shells take a much bigger bite out of it than out of an ordinary factory, so that they add up to a hole all the same. With twice the armor and the usual bite they never did, and a powderkeg was the only way in. The core turns from amber to red as they land. One explosion counts as one hit.
    - It stands in the middle of a clearing 21 cells across, wider than the screen, with nowhere to hide. The rest of the maze surrounds it, and the player starts there.
    - Destroying it brings up a screen for winning the game, which leads back to the menu.
    - It builds a drone every three and a half seconds and may have six alive. A hit doubles its rate and lets it have two more, but never more than that, and its armor grows back four times slower than usual. The first version had 12 drones, one every two seconds, and a core that took ten hits. In the first playtest that was hopeless.
-   - No sappers: a mine going off burns armor, so mines round the boss would do the player's work.
-2. **The Wardens.** (Done) Two living shields without guns, which play defense as in basketball. Touching one costs a bump, which destroys it. When the boss loses one, the next thing it builds is another of the same, so blowing one up buys a few seconds and costs the boss a drone.
-   - **The keeper**, steel gray, goes round the boss on a ring of its own, always heading for the side the player is on, and never leaves it. It takes ten shells, and is slow enough to outflank from a fair way off.
-   - **The marker**, white, comes out to meet the player. It stays between them and the boss, close in front of them, and lunges every few seconds. It is slower than the tank, takes five shells, and does not leave the clearing.
-   - At first both kept to the ring, side by side. That made one obstacle instead of two, and one exploding set off the other.
-3. **The launcher and the reward.** The boss is the only factory with a gun: fast homing missiles, one every second and a half or so. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor. Then a huge explosion, a big score and a bonus tank.
+   - No sappers and no powderkegs: both blow holes in armor, so they would do the player's work. While the boss still built powderkegs, waiting for one to drift close was the best way to win.
+2. **The Wardens.** (Done) Living shields without guns, which play defense as in basketball. Driving into one costs a bump, which destroys it, and one blowing up close by hurts. The boss has one at a time. When it loses that, the next thing it builds is one of the other kind, so blowing one up buys a few seconds and costs the boss a drone.
+   - **The keeper**, steel gray, comes first. It goes round the boss on a ring of its own, always heading for the side the player is on, and never leaves it. It takes ten shells, and is slow enough to outflank from a fair way off.
+   - **The marker**, white, comes out to meet the player. It stays between them and the boss, close in front of them, and every few seconds makes a lunge that stops short. It is slower than the tank, takes five shells, and does not leave the clearing.
+   - At first there were two at once. Side by side on the ring they made one obstacle, and one exploding set off the other. One of each kind, together with the missiles, made it nearly impossible to shoot into a hole in the armor.
+3. **The launcher.** (Done) The boss is the only factory with a gun: fast homing missiles, whenever it can see the player. They fly in on a curve, from one side and then the other, so they have to be led to be shot down. Close to the player they stop steering and fly straight on, so holding still gets you hit and a late sidestep does not. In playtests, missiles that steered all the way were too hard, even at a slower rate. Their range takes them right across the clearing and into the maze, so a doorway is no shelter. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor.
+4. **The reward.** A huge explosion, a big score and a bonus tank.
 
 **The second lap**
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.

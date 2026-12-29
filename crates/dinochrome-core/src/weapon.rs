@@ -26,6 +26,27 @@ pub fn home_in(velocity: Vec2, toward: Vec2, rate: f32, dt: f32) -> Vec2 {
     Vec2::from_angle(off.clamp(-most, most)).rotate(velocity)
 }
 
+/// How far from its target a missile that comes round the side starts to straighten up,
+/// in pixels.
+const STRAIGHTEN: f32 = 280.0;
+
+/// How near its target such a missile stops steering and flies straight on, in pixels.
+///
+/// So holding still gets you hit, and moving across its path at the last moment does not.
+pub const COMMIT: f32 = 90.0;
+
+/// Where a missile that comes round the side should head, if its target is `toward` away.
+///
+/// It keeps the target `swing` radians off its nose, which makes it fly in on a curve. So
+/// its bearing keeps changing, and it takes leading to shoot one down.
+pub fn swing_in(toward: Vec2, swing: f32) -> Vec2 {
+    let share = ((toward.length() - COMMIT) / (STRAIGHTEN - COMMIT)).clamp(0.0, 1.0);
+    Vec2::from_angle(swing * share).rotate(toward)
+}
+
+/// The least and the most a missile from the boss swings to one side, in radians.
+pub const SWING: (f32, f32) = (0.3, 0.8);
+
 /// Tunable weapon characteristics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeaponParams {
@@ -69,6 +90,19 @@ impl WeaponParams {
         range: 560.0,
         damage: 30,
         homing: 2.4,
+    };
+
+    /// What the boss fires: a lot of missiles, none of which hurts much.
+    ///
+    /// The range is enough to cross the whole clearing and go on into the maze, so there
+    /// is no shelling the boss in safety from a doorway. They stop steering at
+    /// [`COMMIT`], so they can be dodged.
+    pub const BOSS: Self = Self {
+        shell_speed: 340.0,
+        cooldown: 2.0,
+        range: 1600.0,
+        damage: 12,
+        homing: 2.6,
     };
 }
 
@@ -148,6 +182,24 @@ mod tests {
             }
         }
         shells
+    }
+
+    #[test]
+    fn a_missile_that_swings_in_arrives_from_the_side() {
+        let gun = WeaponParams::BOSS;
+        for swing in [SWING.0, SWING.1, -SWING.0, -SWING.1] {
+            let mut at = Vec2::X * -500.0;
+            let mut velocity = Vec2::from_angle(swing) * gun.shell_speed;
+            let mut ticks = 0;
+            while at.length() > 20.0 {
+                velocity = home_in(velocity, swing_in(-at, swing), gun.homing, 1.0 / 60.0);
+                at += velocity / 60.0;
+                ticks += 1;
+                assert!(ticks < 240, "{swing} never got there");
+            }
+            let from = at.angle_to(Vec2::NEG_X);
+            assert!(from.abs() > 0.3 && from * swing > 0.0, "{swing}: {from}");
+        }
     }
 
     #[test]

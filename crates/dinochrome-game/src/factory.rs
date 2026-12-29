@@ -15,6 +15,7 @@
 //! [`NavGrid`], which counts a standing factory as wall.
 //!
 //! A factory builds drones on a timer, and they are its only defence: it has no gun.
+//! Only the boss does, a [`Launcher`].
 //! It may only have so many alive at once ([`production::live_cap`]), because unbounded
 //! production would let a player who ignored a factory come back to a maze full of
 //! drones.
@@ -24,16 +25,17 @@ use dinochrome_core::armor::{Armor, Regrowth};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::{self, Production};
-use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone};
+use dinochrome_core::weapon::{SWING, Weapon as Gun, WeaponParams, swing_in};
+use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone, los};
 
 use crate::blast;
-use crate::drone::{self, BuiltBy, Doorway, Drone, Guard};
+use crate::drone::{self, BuiltBy, Doorway, Drone};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
 use crate::run::Run;
 use crate::state::Ending;
-use crate::weapon::{Faction, Shell};
+use crate::weapon::{self, Faction, Shell};
 
 /// Marks a drone factory, and holds its production line.
 #[derive(Component, Debug)]
@@ -47,7 +49,36 @@ pub struct Factory {
     pub built: u32,
     /// Whether what it is building is a new warden.
     pub replacing: bool,
+    /// Whether the last warden it had is the kind that marks the player.
+    pub marking: bool,
 }
+
+/// The boss's missile launcher.
+#[derive(Component, Debug)]
+pub struct Launcher {
+    /// What it fires, and when it next can.
+    pub gun: Gun,
+    /// Which side the next missile comes round: 1 or -1.
+    side: f32,
+    /// Seconds it has had the tank in sight.
+    sighted: f32,
+}
+
+impl Default for Launcher {
+    fn default() -> Self {
+        Self {
+            gun: Gun::new(WeaponParams::BOSS),
+            side: 1.0,
+            sighted: 0.0,
+        }
+    }
+}
+
+/// How far the boss can see, in pixels. Right across the clearing and out of its doors.
+const BOSS_SIGHT: f32 = 1100.0;
+
+/// How long the tank must be in sight before the boss fires at it, in seconds.
+const BOSS_REACTION: f32 = 0.5;
 
 /// Seconds before a factory at its cap tries again.
 ///
@@ -101,6 +132,7 @@ pub fn spawn_factories(
                 line: Production::part_way(run.level, share),
                 built: 0,
                 replacing: false,
+                marking: false,
             },
             Faction::Hostile,
             FactoryArmor(if maze.boss {
@@ -114,7 +146,12 @@ pub fn spawn_factories(
         if maze.boss {
             let factory = factory.id();
             let player = maze.grid.cell_center(maze.spawn);
-            drone::spawn_wardens(&mut commands, &maze, factory, at, player);
+            commands.entity(factory).insert(Launcher::default());
+            // On the side the player will come from.
+            let out = (player - at).normalize_or(Vec2::X);
+            let post = at + out * core_drone::GUARD_RING;
+            let place = (post, maze.grid.cell_at(post));
+            drone::spawn_warden(&mut commands, place, factory, at, false);
         }
     }
 }
@@ -129,22 +166,22 @@ pub fn build_drones(
     run: Res<Run>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &FactoryArmor, &mut Factory)>,
-    built: Query<(&BuiltBy, &Drone, Option<&Guard>)>,
+    built: Query<(&BuiltBy, &Drone)>,
     tanks: Query<&Transform, With<Tank>>,
 ) {
     let tank = tanks.iter().next().map(|at| at.translation.truncate());
     for (entity, transform, armor, mut factory) in &mut factories {
-        // A boss that has lost a warden drops what it is doing and builds another, from
-        // the beginning, so that there is always a while without it.
-        let lost = if maze.boss {
-            lost_warden(entity, &built)
-        } else {
-            None
-        };
-        if lost.is_some() && !factory.replacing {
+        // A boss has one warden at a time. When it loses that, it drops what it is doing
+        // and builds one of the other kind, from the beginning, so that there is always a
+        // while without.
+        let guarded = built
+            .iter()
+            .any(|(by, drone)| by.0 == entity && drone.kind == DroneKind::Warden);
+        let lost = maze.boss && !guarded;
+        if lost && !factory.replacing {
             factory.line.restart();
         }
-        factory.replacing = lost.is_some();
+        factory.replacing = lost;
 
         if !factory.line.tick(FIXED_DT) {
             continue;
@@ -159,10 +196,10 @@ pub fn build_drones(
         // Wardens are extra, so they do not count.
         let mine = built
             .iter()
-            .filter(|(by, drone, _)| by.0 == entity && drone.kind != DroneKind::Warden);
-        let live = core_drone::places_taken(mine.map(|(_, drone, _)| drone.kind));
+            .filter(|(by, drone)| by.0 == entity && drone.kind != DroneKind::Warden);
+        let live = core_drone::places_taken(mine.map(|(_, drone)| drone.kind));
         let room = production::live_cap(run.level) + factory.line.extra_room();
-        if lost.is_none() && live >= room {
+        if !lost && live >= room {
             factory.line.hold(CAP_RETRY);
             continue;
         }
@@ -193,8 +230,9 @@ pub fn build_drones(
         };
 
         let center = maze.grid.cell_center(door);
-        if let Some(marks) = lost {
-            drone::spawn_warden(&mut commands, (center, door), entity, at, marks);
+        if lost {
+            factory.marking = !factory.marking;
+            drone::spawn_warden(&mut commands, (center, door), entity, at, factory.marking);
             factory.line.restart();
             continue;
         }
@@ -222,14 +260,65 @@ pub fn build_drones(
     }
 }
 
-/// Which of its wardens a boss is missing, if either: `true` for the one that marks the
-/// player. The one that shields the boss comes first.
-fn lost_warden(boss: Entity, built: &Query<(&BuiltBy, &Drone, Option<&Guard>)>) -> Option<bool> {
-    [false, true].into_iter().find(|marks| {
-        !built.iter().any(|(by, _, guard)| {
-            by.0 == boss && guard.is_some_and(|guard| guard.marker.is_some() == *marks)
-        })
-    })
+/// Fires the boss's missiles at the tank whenever it is in sight.
+///
+/// They come round from one side and then the other, each by a different amount.
+pub fn launch_missiles(
+    mut commands: Commands,
+    maze: Res<Maze>,
+    mut rng: ResMut<SimRandom>,
+    mut bosses: Query<(&Transform, &FactoryArmor, &mut Launcher)>,
+    tanks: Query<&Transform, With<Tank>>,
+) {
+    let tank = tanks.iter().next().map(|at| at.translation.truncate());
+    for (transform, armor, mut launcher) in &mut bosses {
+        launcher.gun.tick(FIXED_DT);
+        let post = transform.translation.truncate();
+        // It looks out from its corners as well as its middle, or the tank could shell a
+        // corner of it from where the middle is out of sight.
+        let half = armor.half_size();
+        let eyes = [
+            (0.0, 0.0),
+            (1.0, 1.0),
+            (1.0, -1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+        ]
+        .map(|(x, y)| Vec2::new(x, y) * half);
+        let seen = tank.and_then(|tank| {
+            let sees = |eye: &Vec2| los::visible(&maze.grid, post + *eye, tank, BOSS_SIGHT);
+            Some((tank, eyes.into_iter().find(sees)?))
+        });
+        let Some((tank, eye)) = seen else {
+            launcher.sighted = 0.0;
+            continue;
+        };
+        launcher.sighted += FIXED_DT;
+        if launcher.sighted < BOSS_REACTION || !launcher.gun.fire() {
+            continue;
+        }
+        let mut swing = launcher.side * rng.range(SWING.0, SWING.1);
+        launcher.side = -launcher.side;
+        // From the corner that saw the tank, or else from whichever edge faces it.
+        let toward = (tank - post - eye).normalize_or(Vec2::X);
+        let edge = if eye == Vec2::ZERO {
+            toward / toward.abs().max_element() * half
+        } else {
+            eye
+        };
+        let round = swing_in(tank - post - edge, swing);
+        if !weapon::can_swing(&maze, post + edge, round, tank) {
+            swing = 0.0;
+        }
+        let heading = Vec2::from_angle(swing).rotate(toward);
+        weapon::spawn_missile(
+            &mut commands,
+            launcher.gun.params(),
+            post + edge,
+            heading,
+            swing,
+        );
+    }
 }
 
 /// Grows every factory's armor back, a little at a time.

@@ -20,7 +20,7 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
-use dinochrome_core::armor::{Armor, HALF_SIZE};
+use dinochrome_core::armor::{Armor, BOSS_CORE_HITS, HALF_SIZE};
 use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
 use dinochrome_core::drone::{GUARD_RING, places_taken};
 use dinochrome_core::maze::MazeParams;
@@ -30,7 +30,7 @@ use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Doorway, Drone, Guard, WARDENS};
+use dinochrome_game::drone::{self, Doorway, Drone, Guard};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -39,6 +39,7 @@ use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
+use dinochrome_game::weapon as weapon_systems;
 use dinochrome_game::weapon::{
     Faction, Health, Homing, MISSILE_RADIUS, SHELL_RADIUS, Shell, Weapon,
 };
@@ -2206,10 +2207,10 @@ fn the_boss_builds_a_crowd_that_never_gets_inside_it() {
         );
         most = most.max(places(&mut app));
     }
-    assert_eq!(most, live_cap(BOSS_LEVEL) + WARDENS);
+    assert_eq!(most, live_cap(BOSS_LEVEL) + 1);
 }
 
-/// The wardens: the one that keeps to its ring, or the one that marks the player.
+/// The wardens of one kind: those that keep to the ring, or those that mark the player.
 fn wardens(app: &mut App, marking: bool) -> Vec<Entity> {
     let mut query = app.world_mut().query::<(Entity, &Guard)>();
     query
@@ -2220,7 +2221,7 @@ fn wardens(app: &mut App, marking: bool) -> Vec<Entity> {
 }
 
 #[test]
-fn one_warden_keeps_to_its_ring_and_shields_the_boss() {
+fn the_first_warden_keeps_to_its_ring_and_shields_the_boss() {
     let mut app = headless_app(boss_level(7));
     start_playing(&mut app);
     let boss = factory_centers(&mut app)[0];
@@ -2245,103 +2246,224 @@ fn one_warden_keeps_to_its_ring_and_shields_the_boss() {
 }
 
 #[test]
-fn the_other_warden_comes_out_and_runs_into_a_tank_that_stands_still() {
-    let mut app = headless_app(MazeConfig {
-        level: BOSS_LEVEL,
-        ..real_maze(7)
-    });
-    start_playing(&mut app);
-    let boss = factory_centers(&mut app)[0];
-    let spot = boss + Vec2::X * 450.0;
-    let marker = wardens(&mut app, true)[0];
-    let mut nearest = f32::MAX;
-    for _ in 0..900 {
-        repair_tank(&mut app);
-        place_tank(&mut app, spot);
-        step(&mut app, 1);
-        if app.world().get_entity(marker).is_err() {
-            break;
-        }
-        nearest = nearest.min(position_of(&app, marker).distance(spot));
-    }
-    assert!(
-        app.world().get_entity(marker).is_err(),
-        "it got to {nearest}"
-    );
-}
-
-#[test]
-fn one_warden_going_up_leaves_the_other_alone() {
+fn the_other_kind_of_warden_crowds_the_tank_without_ever_touching_it() {
     let mut app = headless_app(boss_level(7));
     start_playing(&mut app);
     let boss = factory_centers(&mut app)[0];
-    let (keeper, marker) = (wardens(&mut app, false)[0], wardens(&mut app, true)[0]);
     let spot = boss + Vec2::X * 450.0;
-    for _ in 0..150 {
+    // The boss starts with the other kind, so swap it.
+    let keeper = wardens(&mut app, false)[0];
+    app.world_mut().despawn(keeper);
+    let place = boss + Vec2::Y * GUARD_RING;
+    let cell = app.world().resource::<Maze>().grid.cell_at(place);
+    let mut query = app.world_mut().query_filtered::<Entity, With<Factory>>();
+    let factory = query.single(app.world()).expect("one boss");
+    let mut commands = app.world_mut().commands();
+    drone::spawn_warden(&mut commands, (place, cell), factory, boss, true);
+    app.world_mut().flush();
+    let marker = wardens(&mut app, true)[0];
+    let (mut nearest, mut crowding) = (f32::MAX, 0);
+    for _ in 0..1200 {
         repair_tank(&mut app);
         place_tank(&mut app, spot);
         step(&mut app, 1);
+        let gap = position_of(&app, marker).distance(spot);
+        nearest = nearest.min(gap);
+        crowding += i32::from(gap < 135.0);
     }
-    app.world_mut()
-        .get_mut::<Health>(marker)
-        .expect("still there")
-        .damage(1000);
-    let before = app.world().get::<Health>(keeper).expect("alive").current();
-    step(&mut app, 60);
-    let after = app.world().get::<Health>(keeper).expect("alive").current();
-    assert_eq!(after, before);
+    assert!((60.0..85.0).contains(&nearest), "it came within {nearest}");
+    assert!(crowding > 600, "in front of the tank for {crowding} ticks");
 }
 
 #[test]
-fn wardens_do_not_use_up_the_boss_factory_limit() {
+fn a_warden_blowing_up_close_by_hurts_the_tank() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let warden = place_drone(&mut app, DroneKind::Warden, center + Vec2::X * 50.0);
+    app.world_mut()
+        .get_mut::<Health>(warden)
+        .expect("just placed")
+        .damage(1000);
+    step(&mut app, 60);
+    assert!(app.world().get_entity(warden).is_err());
+    let left = 100 - BlastParams::BULWARK.damage;
+    assert_eq!(tank_health(&mut app), left);
+}
+
+#[test]
+fn the_warden_does_not_use_up_the_boss_factory_limit() {
     let mut app = headless_app(boss_level(7));
     start_playing(&mut app);
     remove_tank(&mut app);
     step(&mut app, 2400);
-    assert_eq!(count::<Guard>(&mut app), WARDENS);
-    assert_eq!(places(&mut app), live_cap(BOSS_LEVEL) + WARDENS);
+    assert_eq!(count::<Guard>(&mut app), 1);
+    assert_eq!(places(&mut app), live_cap(BOSS_LEVEL) + 1);
 }
 
 #[test]
-fn a_lost_warden_is_the_next_thing_the_boss_builds() {
-    for marking in [false, true] {
-        let mut app = headless_app(boss_level(7));
-        start_playing(&mut app);
-        remove_tank(&mut app);
-        // Long enough for the boss to have all the drones it may.
-        step(&mut app, 2400);
-        let full = places(&mut app);
+fn a_lost_warden_is_replaced_next_by_one_of_the_other_kind() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    // Long enough for the boss to have all the drones it may.
+    step(&mut app, 2400);
+    let full = places(&mut app);
+    for marking in [false, true, false] {
+        assert_eq!(count::<Guard>(&mut app), 1);
         let lost = wardens(&mut app, marking)[0];
         app.world_mut().despawn(lost);
 
         // Not at once, even though the boss had a drone waiting for a place.
         let wait = (Production::new(BOSS_LEVEL).interval() * 60.0) as u32;
         step(&mut app, wait - 30);
-        assert_eq!(wardens(&mut app, marking).len(), 0, "too soon");
+        assert_eq!(count::<Guard>(&mut app), 0, "too soon");
         step(&mut app, 60);
-        assert_eq!(wardens(&mut app, marking).len(), 1, "marking: {marking}");
-        assert_eq!(wardens(&mut app, !marking).len(), 1);
+        assert_eq!(wardens(&mut app, !marking).len(), 1, "after {marking}");
         step(&mut app, 600);
-        assert_eq!(count::<Guard>(&mut app), WARDENS);
         assert_eq!(places(&mut app), full);
     }
 }
 
+/// Leaves the boss with nothing but its missiles, and no more than a tank to fire at.
+fn only_missiles(app: &mut App) {
+    let mut drones = app.world_mut().query_filtered::<Entity, With<Drone>>();
+    let drones: Vec<Entity> = drones.iter(app.world()).collect();
+    for drone in drones {
+        app.world_mut().despawn(drone);
+    }
+}
+
 #[test]
-fn a_boss_that_loses_both_wardens_builds_the_shield_first() {
+fn the_boss_hits_a_tank_that_stands_still_from_both_sides() {
     let mut app = headless_app(boss_level(7));
     start_playing(&mut app);
-    remove_tank(&mut app);
-    for marking in [false, true] {
-        let lost = wardens(&mut app, marking)[0];
-        app.world_mut().despawn(lost);
+    let boss = factory_centers(&mut app)[0];
+    for bearing in [0.0, 1.0, 2.5, 4.0] {
+        let spot = boss + Vec2::from_angle(bearing) * 450.0;
+        let (mut hits, mut left, mut right) = (0, 0, 0);
+        for _ in 0..600 {
+            only_missiles(&mut app);
+            repair_tank(&mut app);
+            place_tank(&mut app, spot);
+            step(&mut app, 1);
+            hits += i32::from(tank_health(&mut app) == 100 - WeaponParams::BOSS.damage);
+            let mut missiles = app.world_mut().query_filtered::<&Transform, With<Homing>>();
+            for at in missiles.iter(app.world()) {
+                let off = (spot - boss).angle_to(at.translation.truncate() - boss);
+                left += i32::from(off > 0.15);
+                right += i32::from(off < -0.15);
+            }
+        }
+        assert!((4..=7).contains(&hits), "{hits} hits from {bearing}");
+        assert!(left > 10 && right > 10, "{left} and {right} from {bearing}");
     }
-    let wait = (Production::new(BOSS_LEVEL).interval() * 60.0) as u32;
-    step(&mut app, wait + 30);
-    assert_eq!(wardens(&mut app, false).len(), 1);
-    assert_eq!(wardens(&mut app, true).len(), 0);
-    step(&mut app, wait);
-    assert_eq!(wardens(&mut app, true).len(), 1);
+}
+
+/// Checks that the boss can hit a tank everywhere in the maze that it can be shelled from.
+fn no_hiding(seed: u64) {
+    let mut app = headless_app(boss_level(seed));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let grid = app.world().resource::<Maze>().grid.clone();
+    // Places out in the maze from which some part of the boss can be shelled.
+    let half = Armor::boss().half_size() - 8.0;
+    let parts = [
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (1.0, -1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+    ]
+    .map(|(x, y)| boss + Vec2::new(x, y) * half);
+    let spots: Vec<Vec2> = grid
+        .open()
+        .map(|cell| grid.cell_center(cell))
+        .filter(|at| (at - boss).abs().max_element() > 700.0)
+        .filter(|at| {
+            parts.iter().any(|part| {
+                at.distance(*part) < WeaponParams::TANK.range
+                    && collision::is_clear_run(&grid, &[], *at, SHELL_RADIUS * 2.0, *part)
+            })
+        })
+        .collect();
+    assert!(!spots.is_empty());
+    for spot in spots {
+        repair_tank(&mut app);
+        let mut hurt = false;
+        for _ in 0..600 {
+            only_missiles(&mut app);
+            place_tank(&mut app, spot);
+            step(&mut app, 1);
+            hurt |= tank_health(&mut app) < 100;
+            if hurt {
+                break;
+            }
+        }
+        assert!(hurt, "safe at {spot}, seed {seed}");
+    }
+}
+
+#[test]
+fn there_is_no_hiding_from_the_boss_in_a_doorway() {
+    std::thread::scope(|scope| {
+        for seed in 0..4 {
+            scope.spawn(move || no_hiding(seed));
+        }
+    });
+}
+
+#[test]
+fn a_missile_from_the_boss_can_be_dodged_but_not_ignored() {
+    let gun = WeaponParams::BOSS;
+    for swing in [-0.8, -0.3, 0.3, 0.8] {
+        // How near it is when the tank sets off, if it does.
+        for start in [0.0, 130.0, 160.0, 190.0] {
+            let mut app = headless_app(arena());
+            start_playing(&mut app);
+            let center = maze_center(&app);
+            place_tank(&mut app, center);
+            let heading = Vec2::from_angle(swing);
+            let at = center - Vec2::X * 400.0;
+            weapon_systems::spawn_missile(&mut app.world_mut().commands(), gun, at, heading, swing);
+            app.world_mut().flush();
+            for _ in 0..200 {
+                let mut query = app.world_mut().query_filtered::<&Transform, With<Homing>>();
+                let near = query
+                    .iter(app.world())
+                    .next()
+                    .is_some_and(|at| at.translation.truncate().distance(center) < start);
+                if near {
+                    // Across its path, away from the side it is coming from.
+                    let away = if swing > 0.0 {
+                        KeyCode::KeyS
+                    } else {
+                        KeyCode::KeyW
+                    };
+                    press(&mut app, away);
+                }
+                step(&mut app, 1);
+            }
+            let hurt = tank_health(&mut app) < 100;
+            assert_eq!(hurt, start == 0.0, "swing {swing}, set off at {start}");
+        }
+    }
+}
+
+#[test]
+fn the_boss_only_fires_at_what_it_can_see() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    // The tank starts out in the maze.
+    for _ in 0..300 {
+        only_missiles(&mut app);
+        step(&mut app, 1);
+        assert_eq!(count::<Homing>(&mut app), 0);
+    }
+    remove_tank(&mut app);
+    step(&mut app, 300);
+    assert_eq!(count::<Homing>(&mut app), 0);
 }
 
 #[test]
@@ -2374,7 +2496,7 @@ fn one_explosion_hits_the_boss_core_once() {
         query.single(app.world()).expect("the boss").core_health()
     };
     // In the hollow middle, with nothing between it and the core.
-    for left in [0.8, 0.6] {
+    for hits in 1..=2 {
         {
             let mut commands = app.world_mut().commands();
             blast::set_off(
@@ -2385,6 +2507,7 @@ fn one_explosion_hits_the_boss_core_once() {
             );
         }
         step(&mut app, 60);
+        let left = 1.0 - hits as f32 / BOSS_CORE_HITS as f32;
         assert!((core(&mut app) - left).abs() < 1e-4);
     }
 }
@@ -2396,7 +2519,7 @@ fn destroying_the_boss_wins_the_game() {
     let boss = factory_centers(&mut app)[0];
     let far = app.world().resource::<Maze>().spawn;
     let far = app.world().resource::<Maze>().grid.cell_center(far);
-    for _ in 0..5 {
+    for _ in 0..BOSS_CORE_HITS {
         let mut query = app.world_mut().query::<&mut FactoryArmor>();
         let mut armor = query.single_mut(app.world_mut()).expect("the boss");
         assert!(!armor.is_destroyed());
