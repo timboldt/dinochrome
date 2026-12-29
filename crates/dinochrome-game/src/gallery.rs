@@ -65,7 +65,7 @@ fn describe(kind: DroneKind) -> (&'static str, &'static str) {
         DroneKind::Bulwark => ("BULWARK", "Slow, armed, and very hard to stop."),
         DroneKind::Sapper => ("SAPPER", "Leaves mines wherever it goes."),
         DroneKind::Assassin => ("ASSASSIN", "Armed, and always knows the way to you."),
-        DroneKind::Warden => ("WARDEN", "Defends the biggest factory. Get round it."),
+        DroneKind::Warden => ("WARDENS", "One shields the big factory, one hounds you."),
     }
 }
 
@@ -113,14 +113,11 @@ pub fn show_gallery(
                 for kind in DroneKind::ALL {
                     let (name, about) = describe(kind);
                     let worth = (kind.points(), kind.unlock_level());
-                    entry(
-                        list,
-                        name,
-                        worth,
-                        about,
-                        (&drone::pieces(kind), CLOSE_UP),
-                        fit,
-                    );
+                    let picture = match kind {
+                        DroneKind::Warden => drone::warden_pieces(),
+                        _ => drone::pieces(kind),
+                    };
+                    entry(list, name, worth, about, (&picture, CLOSE_UP), fit);
                 }
                 entry(
                     list,

@@ -850,16 +850,44 @@ pub fn pieces(kind: DroneKind) -> Vec<Piece> {
     pieces
 }
 
+/// Both wardens side by side, the one that keeps to its ring on the left.
+pub fn warden_pieces() -> Vec<Piece> {
+    /// How much smaller than usual each is, to make room for the other.
+    const SCALE: f32 = 0.55;
+    /// How far each is from the middle, in pixels.
+    const APART: f32 = 13.0;
+
+    let (steel, bars) = shape(DroneKind::Warden);
+    let mut pieces = Vec::new();
+    for (color, x) in [(steel, -APART), (palette::DRONE_MARKER, APART)] {
+        pieces.extend(bars.iter().map(|&(size, at, tilt)| Piece {
+            color,
+            size: size * SCALE,
+            at: at * SCALE + Vec2::X * x,
+            tilt,
+        }));
+    }
+    pieces
+}
+
+/// Every drone that has no picture yet.
+type Undrawn<'w, 's> = Query<
+    'w,
+    's,
+    (Entity, &'static Drone, Has<Weapon>, Option<&'static Guard>),
+    Without<Visibility>,
+>;
+
 /// Gives every drone its picture, and a barrel if it has a gun.
 ///
 /// Presentation, like the tank's: the simulation has to be able to run a firefight
 /// with no renderer attached.
-pub fn attach_drone_sprites(
-    mut commands: Commands,
-    drones: Query<(Entity, &Drone, Has<Weapon>), Without<Visibility>>,
-) {
-    for (entity, drone, armed) in &drones {
-        let (color, bars) = shape(drone.kind);
+pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
+    for (entity, drone, armed, guard) in &drones {
+        let (mut color, bars) = shape(drone.kind);
+        if guard.is_some_and(|guard| guard.marker.is_some()) {
+            color = palette::DRONE_MARKER;
+        }
         commands
             .entity(entity)
             .insert(Visibility::default())
