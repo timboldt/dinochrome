@@ -13,7 +13,7 @@ use dinochrome_core::{FIXED_DT, collision, fuel, health, hull, turret, weapon};
 use crate::blast;
 use crate::drone::Drone;
 use crate::factory::{self, Factory, FactoryArmor};
-use crate::maze::{Maze, NavGrid};
+use crate::maze::{Maze, MazeConfig, NavGrid};
 use crate::mine::Mine;
 use crate::palette;
 use crate::run::Run;
@@ -72,9 +72,15 @@ const TRACK_SIZE: Vec2 = Vec2::new(32.0, 6.0);
 /// it is a decision.
 const TANK_HEALTH: i32 = 100;
 
+/// How many times faster than the rest of the game this tank is. More than 1 on the easier
+/// settings.
+#[derive(Component, Debug, Clone, Copy, Deref)]
+pub struct Pace(pub f32);
+
 /// Creates the tank on the maze's spawn cell.
-pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>) {
-    put_tank(&mut commands, maze.grid.cell_center(maze.spawn));
+pub fn spawn_tank(mut commands: Commands, maze: Res<Maze>, config: Res<MazeConfig>) {
+    let at = maze.grid.cell_center(maze.spawn);
+    put_tank(&mut commands, at, config.difficulty.tank_pace());
 }
 
 /// How far from every drone and factory the next tank tries to start, in pixels.
@@ -93,6 +99,7 @@ pub fn respawn_tank(
     mut ending: ResMut<Ending>,
     maze: Res<Maze>,
     nav: Res<NavGrid>,
+    config: Res<MazeConfig>,
     threats: Query<&Transform, Threat>,
 ) {
     if !ending.take_respawn() {
@@ -115,11 +122,11 @@ pub fn respawn_tank(
             quiet(*a).total_cmp(&quiet(*b)).then(nearer)
         })
         .unwrap_or(start);
-    put_tank(&mut commands, at);
+    put_tank(&mut commands, at, config.difficulty.tank_pace());
 }
 
 /// Creates a tank, fully armored, fuelled and loaded.
-fn put_tank(commands: &mut Commands, at: Vec2) {
+fn put_tank(commands: &mut Commands, at: Vec2, pace: f32) {
     commands.spawn((
         Tank,
         Faction::Player,
@@ -127,18 +134,20 @@ fn put_tank(commands: &mut Commands, at: Vec2) {
         Fuel::default(),
         Velocity::default(),
         DriveCommand::default(),
-        Hull(hull::HullParams::TANK),
+        (Hull(hull::HullParams::TANK.at_pace(pace)), Pace(pace)),
         GridCollider(TANK_RADIUS),
         // The turret starts pointing where the hull does, which is +X because
         // nothing has told it otherwise yet.
         Heading::default(),
         (
             Turret::default(),
-            Traverse(turret::TurretParams::TANK),
+            Traverse(turret::TurretParams::TANK.at_pace(pace)),
             AimCommand::default(),
             TurnCommand::default(),
         ),
-        Weapon(weapon::Weapon::new(weapon::WeaponParams::TANK)),
+        Weapon(weapon::Weapon::new(
+            weapon::WeaponParams::TANK.at_pace(pace),
+        )),
         Muzzle(MUZZLE_OFFSET),
         (
             FireCommand::default(),
@@ -150,11 +159,11 @@ fn put_tank(commands: &mut Commands, at: Vec2) {
 }
 
 /// Burns fuel, more of it the faster the tank is going, and destroys the tank when it
-/// runs dry.
-pub fn burn_fuel(mut tanks: Query<(&Velocity, &Hull, &mut Fuel, &mut Health), With<Tank>>) {
-    for (velocity, hull, mut fuel, mut health) in &mut tanks {
+/// runs dry. A tank lasts as long by the player's clock on the easier settings as on normal.
+pub fn burn_fuel(mut tanks: Query<(&Velocity, &Hull, &Pace, &mut Fuel, &mut Health), With<Tank>>) {
+    for (velocity, hull, pace, mut fuel, mut health) in &mut tanks {
         let throttle = velocity.length() / hull.max_speed;
-        fuel.burn(throttle, FIXED_DT);
+        fuel.burn(throttle, FIXED_DT * pace.0);
         if fuel.is_empty() && !health.is_dead() {
             info!("out of fuel");
             let left = health.current();

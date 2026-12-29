@@ -12,6 +12,7 @@
 //! wall", and where that wall is depends on the seed.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
+use std::time::Duration;
 
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input::mouse::MouseButtonInput;
@@ -71,8 +72,8 @@ fn arena() -> MazeConfig {
             ..MazeParams::LEVEL_ONE
         },
         seed: Some(1),
-        // One tick to a frame.
-        difficulty: Difficulty::Easy,
+        // The plain game: the tank is faster than the rest of it on the easier settings.
+        difficulty: Difficulty::Normal,
         ..default()
     }
 }
@@ -93,8 +94,8 @@ fn real_maze(seed: u64) -> MazeConfig {
     MazeConfig {
         params: MazeParams::LEVEL_ONE,
         seed: Some(seed),
-        // One tick to a frame.
-        difficulty: Difficulty::Easy,
+        // The plain game: the tank is faster than the rest of it on the easier settings.
+        difficulty: Difficulty::Normal,
         ..default()
     }
 }
@@ -113,10 +114,16 @@ fn empty_maze(seed: u64) -> MazeConfig {
             ..MazeParams::LEVEL_ONE
         },
         seed: Some(seed),
-        // One tick to a frame.
-        difficulty: Difficulty::Easy,
+        // The plain game: the tank is faster than the rest of it on the easier settings.
+        difficulty: Difficulty::Normal,
         ..default()
     }
+}
+
+/// How long a frame must be for one tick of a game on normal. A hair over, so that rounding
+/// never leaves one out.
+fn one_tick() -> Duration {
+    Duration::from_secs_f32(FIXED_DT / Difficulty::Normal.speed()) + Duration::from_nanos(2)
 }
 
 /// A simulation-only app: everything `SimPlugin` needs and nothing else.
@@ -130,7 +137,7 @@ fn headless_app(config: MazeConfig) -> App {
         // on an idle machine a tight update loop can complete without the
         // accumulator ever reaching a full timestep, and the simulation would
         // silently never advance.
-        .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+        .insert_resource(TimeUpdateStrategy::ManualDuration(one_tick()));
     // One update to let plugin setup and the initial state transition settle.
     app.update();
     app
@@ -3341,6 +3348,38 @@ fn a_game_can_be_started_with_more_tanks_for_testing() {
 }
 
 #[test]
+fn an_easier_game_slows_everything_down_but_the_tank() {
+    // What the tank does in two seconds of the player's time.
+    let drive = |difficulty: Difficulty| {
+        let mut app = headless_app(MazeConfig {
+            difficulty,
+            ..arena()
+        });
+        app.insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+        start_playing(&mut app);
+        let from = tank_position(&mut app);
+        press(&mut app, KeyCode::KeyD);
+        press(&mut app, KeyCode::Space);
+        let (mut shots, mut before) = (0, 0);
+        for _ in 0..120 {
+            step(&mut app, 1);
+            let now = count::<Shell>(&mut app);
+            shots += now.saturating_sub(before);
+            before = now;
+        }
+        let far = tank_position(&mut app).distance(from);
+        (far, shots, 1.0 - fuel_left(&mut app))
+    };
+    let (far, shots, burned) = drive(Difficulty::Normal);
+    for difficulty in [Difficulty::Easy, Difficulty::VeryEasy] {
+        let easier = drive(difficulty);
+        assert!((easier.0 / far - 1.0).abs() < 0.04, "{easier:?}, not {far}");
+        assert!(easier.1.abs_diff(shots) <= 1, "{easier:?}, not {shots}");
+        assert!((easier.2 / burned - 1.0).abs() < 0.04, "{easier:?}");
+    }
+}
+
+#[test]
 fn a_harder_game_runs_faster_but_its_menus_do_not() {
     /// How many ticks go by in a while.
     fn ticks(app: &mut App) -> f32 {
@@ -3360,6 +3399,7 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
             difficulty,
             ..arena()
         });
+        app.insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
         let near = |ticks: f32, expected: f32| (ticks - expected).abs() <= 1.0;
         assert!(near(ticks(&mut app), 200.0), "the menu");
         start_playing(&mut app);

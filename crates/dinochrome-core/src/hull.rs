@@ -35,6 +35,15 @@ impl HullParams {
         accel: 720.0,
         brake: 960.0,
     };
+
+    /// The same hull as if its clock ran `pace` times as fast.
+    pub fn at_pace(self, pace: f32) -> Self {
+        Self {
+            max_speed: self.max_speed * pace,
+            accel: self.accel * pace * pace,
+            brake: self.brake * pace * pace,
+        }
+    }
 }
 
 impl Default for HullParams {
