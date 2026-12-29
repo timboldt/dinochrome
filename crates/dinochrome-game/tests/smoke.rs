@@ -26,7 +26,7 @@ use dinochrome_core::drone::{GUARD_RING, places_taken};
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::{Production, live_cap};
-use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
+use dinochrome_core::score::{BONUS_EVERY, BOSS_POINTS, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
@@ -2510,6 +2510,46 @@ fn one_explosion_hits_the_boss_core_once() {
         let left = 1.0 - hits as f32 / BOSS_CORE_HITS as f32;
         assert!((core(&mut app) - left).abs() < 1e-4);
     }
+}
+
+#[test]
+fn the_boss_going_up_takes_everything_along_but_the_tank() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    place_tank(&mut app, boss + Vec2::X * 200.0);
+    let mut drones = app.world_mut().query_filtered::<Entity, With<Drone>>();
+    let drones: Vec<Entity> = drones.iter(app.world()).collect();
+    for drone in drones {
+        app.world_mut().despawn(drone);
+    }
+    for bearing in [0.5, 2.0, 3.5, 5.0] {
+        let at = boss + Vec2::from_angle(bearing) * 500.0;
+        place_drone(&mut app, DroneKind::Warden, at);
+    }
+    // Nearly dead, and right beside one of them.
+    place_drone(&mut app, DroneKind::Bulwark, boss + Vec2::X * 260.0);
+    let mut healths = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    healths
+        .single_mut(app.world_mut())
+        .expect("a tank")
+        .damage(95);
+    let mut query = app.world_mut().query::<&mut FactoryArmor>();
+    let mut armor = query.single_mut(app.world_mut()).expect("the boss");
+    for _ in 0..BOSS_CORE_HITS {
+        armor.burn_core(Vec2::ZERO, 1.0);
+    }
+    let mut ticks = 0;
+    while state(&app) == AppState::Playing {
+        step(&mut app, 1);
+        ticks += 1;
+        assert_eq!(tank_count(&mut app), 1, "the winner was destroyed");
+        assert!(ticks < 60 * 6, "it never ends");
+    }
+    assert_eq!(state(&app), AppState::Victory);
+    assert!(ticks > 60 * 3, "over in {ticks} ticks");
+    assert_eq!(count::<Drone>(&mut app), 0);
+    assert!(app.world().resource::<Run>().tally.total() >= BOSS_POINTS);
 }
 
 #[test]

@@ -219,7 +219,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
    - **The marker**, white, comes out to meet the player. It stays between them and the boss, close in front of them, and every few seconds makes a lunge that stops short. It is slower than the tank, takes five shells, and does not leave the clearing.
    - At first there were two at once. Side by side on the ring they made one obstacle, and one exploding set off the other. One of each kind, together with the missiles, made it nearly impossible to shoot into a hole in the armor.
 3. **The launcher.** (Done) The boss is the only factory with a gun: fast homing missiles, whenever it can see the player. They fly in on a curve, from one side and then the other, so they have to be led to be shot down. Close to the player they stop steering and fly straight on, so holding still gets you hit and a late sidestep does not. In playtests, missiles that steered all the way were too hard, even at a slower rate. Their range takes them right across the clearing and into the maze, so a doorway is no shelter. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor.
-4. **The reward.** A huge explosion, a big score and a bonus tank.
+4. **The reward.** (Done) A string of explosions that goes on for three seconds, and a shock wave that sweeps the clearing and destroys everything in it but the player, who cannot lose a tank any more. It is worth 5,000 points, ten times a factory. The bonus tank comes with the second lap, because until then there is nothing to use it on.
 
 **The second lap**
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
@@ -235,7 +235,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.
 
 ### Saved for later
-- An overall difficulty setting: easy, normal or hard.
+- An overall difficulty setting on the menu: easy, normal or hard. The simplest way is to run the game's clock faster, say by 20% or 50%. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react gets shorter. The simulation still advances in the same fixed steps, just more of them a second, so check the frame rate in the browser. Menus and end screens should keep their normal speed. To decide: whether normal is today's speed, with easy slower than that, or easy is today's speed.
 - The Shade drone described in step 5b.
 
 ## Deliberate differences from the original

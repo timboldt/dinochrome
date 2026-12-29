@@ -28,7 +28,7 @@ pub struct BlastParams {
     pub damage: i32,
     /// The smaller explosions it goes on setting off around itself, if it does: an
     /// [`Inferno`].
-    pub secondary: Option<&'static BlastParams>,
+    pub secondary: Option<&'static Fire>,
     /// The explosion each of the pieces it throws out ends in, if it throws any.
     pub shrapnel: Option<&'static BlastParams>,
     /// Whether it can destroy a factory's core, once there is a way in.
@@ -113,10 +113,33 @@ impl BlastParams {
     pub const CORE: Self = Self {
         reach: 120.0,
         damage: 50,
-        secondary: Some(&Self::DEBRIS),
+        secondary: Some(&Fire::FACTORY),
         shrapnel: None,
         cracks_core: true,
         force: 200,
+    };
+
+    /// The boss going up.
+    ///
+    /// It sweeps the whole clearing and takes everything in it along, except the tank,
+    /// which has won.
+    pub const BOSS: Self = Self {
+        reach: 700.0,
+        damage: 0,
+        secondary: Some(&Fire::BOSS),
+        shrapnel: None,
+        cracks_core: true,
+        force: 200,
+    };
+
+    /// One of the many explosions that follow the boss's.
+    pub const BOSS_DEBRIS: Self = Self {
+        reach: 80.0,
+        damage: 0,
+        secondary: None,
+        shrapnel: None,
+        cracks_core: true,
+        force: 60,
     };
 
     /// One of the smaller explosions that follow a core's.
@@ -203,28 +226,65 @@ impl Blast {
     }
 }
 
-/// How long a factory goes on exploding, in seconds.
-const INFERNO_TIME: f32 = 1.5;
+/// A string of smaller explosions that follows a big one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fire {
+    /// What each of them is like.
+    pub debris: BlastParams,
+    /// How far from the first they can be, in pixels.
+    pub scatter: f32,
+    /// How long they go on, in seconds.
+    time: f32,
+    /// Seconds between them.
+    interval: f32,
+}
 
-/// Seconds between the explosions that follow the first.
-const DEBRIS_INTERVAL: f32 = 0.125;
+impl Fire {
+    /// What follows a factory going up.
+    pub const FACTORY: Self = Self {
+        debris: BlastParams::DEBRIS,
+        scatter: 90.0,
+        time: 1.5,
+        interval: 0.125,
+    };
 
-/// How far from the first those can be, in pixels.
-pub const DEBRIS_SCATTER: f32 = 90.0;
+    /// What follows the boss going up.
+    pub const BOSS: Self = Self {
+        debris: BlastParams::BOSS_DEBRIS,
+        scatter: 210.0,
+        time: 3.2,
+        interval: 0.04,
+    };
+}
 
-/// The string of smaller explosions a factory sets off around itself.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// A [`Fire`] that is burning.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inferno {
+    fire: Fire,
     age: f32,
     since_last: f32,
 }
 
 impl Inferno {
+    /// One that has only just begun.
+    pub fn new(fire: Fire) -> Self {
+        Self {
+            fire,
+            age: 0.0,
+            since_last: 0.0,
+        }
+    }
+
+    /// What kind it is.
+    pub fn fire(&self) -> Fire {
+        self.fire
+    }
+
     /// Advances by one tick, and returns whether another explosion is due.
     pub fn tick(&mut self, dt: f32) -> bool {
         self.age += dt;
         self.since_last += dt;
-        let due = !self.is_over() && self.since_last >= DEBRIS_INTERVAL;
+        let due = !self.is_over() && self.since_last >= self.fire.interval;
         if due {
             self.since_last = 0.0;
         }
@@ -233,7 +293,7 @@ impl Inferno {
 
     /// Whether it has burned itself out.
     pub fn is_over(&self) -> bool {
-        self.age >= INFERNO_TIME
+        self.age >= self.fire.time
     }
 }
 
@@ -312,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_whole_inferno_is_ruinous_but_not_fatal() {
-        let mut inferno = Inferno::default();
+        let mut inferno = Inferno::new(Fire::FACTORY);
         let mut damage = BlastParams::CORE.damage;
         while !inferno.is_over() {
             if inferno.tick(FIXED_DT) {

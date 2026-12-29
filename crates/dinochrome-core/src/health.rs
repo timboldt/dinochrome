@@ -47,6 +47,11 @@ impl Health {
         self.current <= 0
     }
 
+    /// Makes everything good again.
+    pub fn repair(&mut self) {
+        self.current = self.max;
+    }
+
     /// Applies damage, and reports whether *this* blow was the killing one.
     ///
     /// Only one blow can ever be the killing one. Two shells landing on the same

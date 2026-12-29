@@ -34,8 +34,6 @@ pub struct Blast {
 #[derive(Component, Debug)]
 pub struct Inferno {
     burn: blast::Inferno,
-    /// The explosions it sets off.
-    debris: BlastParams,
     /// What it leaves alone, if anything.
     spared: Option<Entity>,
 }
@@ -83,14 +81,10 @@ pub fn set_off(commands: &mut Commands, params: BlastParams, at: Vec2, spared: O
         },
         Transform::from_xyz(at.x, at.y, Z_BLAST),
     ));
-    if let Some(&debris) = params.secondary {
-        let burn = blast::Inferno::default();
+    if let Some(&fire) = params.secondary {
+        let burn = blast::Inferno::new(fire);
         commands.spawn((
-            Inferno {
-                burn,
-                debris,
-                spared,
-            },
+            Inferno { burn, spared },
             Transform::from_xyz(at.x, at.y, 0.0),
         ));
     }
@@ -292,12 +286,13 @@ pub fn feed_infernos(
 ) {
     for (entity, transform, mut inferno) in &mut infernos {
         if inferno.burn.tick(FIXED_DT) {
+            let fire = inferno.burn.fire();
             let bearing = Vec2::from_angle(rng.range(0.0, TAU));
-            let offset = bearing * rng.range(0.0, blast::DEBRIS_SCATTER);
+            let offset = bearing * rng.range(0.0, fire.scatter);
             let from = transform.translation.truncate();
             // Swept, so that it cannot come up on the far side of a wall.
             let at = collision::sweep(&maze.grid, from, SPARK_SIZE, offset).position;
-            set_off(&mut commands, inferno.debris, at, inferno.spared);
+            set_off(&mut commands, fire.debris, at, inferno.spared);
         }
         if inferno.burn.is_over() {
             commands.entity(entity).despawn();
