@@ -1010,7 +1010,12 @@ fn strides(difficulty: Difficulty) -> Vec<f32> {
 #[test]
 fn things_move_evenly_at_every_speed() {
     let mut usual = 0.0;
-    for difficulty in [Difficulty::Normal, Difficulty::Easy, Difficulty::Hard] {
+    for difficulty in [
+        Difficulty::Normal,
+        Difficulty::Easy,
+        Difficulty::Hard,
+        Difficulty::VeryHard,
+    ] {
         let strides = strides(difficulty);
         let mean = strides.iter().sum::<f32>() / strides.len() as f32;
         if difficulty == Difficulty::Normal {

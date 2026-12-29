@@ -14,15 +14,18 @@ pub enum Difficulty {
     Normal,
     /// Faster than usual.
     Hard,
+    /// Faster still.
+    VeryHard,
 }
 
 impl Difficulty {
-    /// How fast the game's clock runs. Each choice is a quarter faster than the last.
+    /// How fast the game's clock runs.
     pub const fn speed(self) -> f32 {
         match self {
-            Self::Easy => 0.8,
+            Self::Easy => 2.0 / 3.0,
             Self::Normal => 1.0,
-            Self::Hard => 1.25,
+            Self::Hard => 4.0 / 3.0,
+            Self::VeryHard => 1.5,
         }
     }
 
@@ -32,6 +35,7 @@ impl Difficulty {
             Self::Easy => "easy",
             Self::Normal => "normal",
             Self::Hard => "hard",
+            Self::VeryHard => "very hard",
         }
     }
 
@@ -39,7 +43,8 @@ impl Difficulty {
     pub const fn harder(self) -> Self {
         match self {
             Self::Easy => Self::Normal,
-            Self::Normal | Self::Hard => Self::Hard,
+            Self::Normal => Self::Hard,
+            Self::Hard | Self::VeryHard => Self::VeryHard,
         }
     }
 
@@ -48,6 +53,7 @@ impl Difficulty {
         match self {
             Self::Easy | Self::Normal => Self::Easy,
             Self::Hard => Self::Normal,
+            Self::VeryHard => Self::Hard,
         }
     }
 }
@@ -57,19 +63,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normal_is_the_usual_speed_and_the_steps_are_even() {
-        assert_eq!(Difficulty::default().speed(), 1.0);
-        let [easy, normal, hard] =
-            [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard].map(Difficulty::speed);
-        assert!((normal / easy - hard / normal).abs() < 1e-6);
-        assert!(easy < normal);
-    }
-
-    #[test]
-    fn the_choices_stop_at_both_ends() {
+    fn each_choice_is_faster_than_the_last_and_normal_is_the_usual_speed() {
+        assert_eq!(Difficulty::default(), Difficulty::Normal);
+        assert_eq!(Difficulty::Normal.speed(), 1.0);
+        let mut choice = Difficulty::Easy;
+        let mut names = vec![choice.name()];
+        while choice.harder() != choice {
+            assert!(choice.harder().speed() > choice.speed());
+            assert_eq!(choice.harder().easier(), choice);
+            choice = choice.harder();
+            names.push(choice.name());
+        }
+        assert_eq!(names, ["easy", "normal", "hard", "very hard"]);
         assert_eq!(Difficulty::Easy.easier(), Difficulty::Easy);
-        assert_eq!(Difficulty::Easy.harder().harder(), Difficulty::Hard);
-        assert_eq!(Difficulty::Hard.harder(), Difficulty::Hard);
-        assert_eq!(Difficulty::Hard.easier().easier(), Difficulty::Easy);
     }
 }
