@@ -214,7 +214,10 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
    - Destroying it brings up a screen for winning the game, which leads back to the menu.
    - It builds a drone every three and a half seconds and may have six alive. A hit doubles its rate and lets it have two more, but never more than that, and its armor grows back four times slower than usual. The first version had 12 drones, one every two seconds, and a core that took ten hits. In the first playtest that was hopeless.
    - No sappers: a mine going off burns armor, so mines round the boss would do the player's work.
-2. **The Warden.** (Done) A living shield, not a hunter. It takes ten shells and has no gun. It goes round and round the boss on a ring of its own, always heading for the side the player is on, and never leaves it to chase. It is slow enough to outflank from a fair way off. Touching one costs a bump, which destroys it. There are two, standing shoulder to shoulder, and the boss does not build more.
+2. **The Wardens.** (Done) Two living shields without guns, which play defense as in basketball. Neither is replaced. Touching one costs a bump, which destroys it.
+   - **The keeper** goes round the boss on a ring of its own, always heading for the side the player is on, and never leaves it. It takes ten shells, and is slow enough to outflank from a fair way off.
+   - **The marker** comes out to meet the player. It stays between them and the boss, close in front of them, and lunges every few seconds. It is slower than the tank, takes five shells, and does not leave the clearing.
+   - At first both kept to the ring, side by side. That made one obstacle instead of two, and one exploding set off the other.
 3. **The launcher and the reward.** The boss is the only factory with a gun: fast homing missiles, one every second and a half or so. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor. Then a huge explosion, a big score and a bonus tank.
 
 **The second lap**

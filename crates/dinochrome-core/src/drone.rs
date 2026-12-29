@@ -351,17 +351,84 @@ const GUARD_STRIDE: f32 = 0.4;
 
 /// Where a guard at `at` should head for, to get between `threat` and what it guards.
 ///
-/// All of them are relative to the middle of what it guards. `beside` is how far to one
-/// side of the line between the two it stands, in radians, so that several can stand
-/// next to each other. It goes whichever way round is shorter, and never leaves the
-/// ring: a guard does not chase.
-pub fn guard_station(at: Vec2, threat: Vec2, beside: f32) -> Vec2 {
+/// All of them are relative to the middle of what it guards. `ring` is how far out it
+/// stands, and `beside` how far to one side of the line between the two, in radians. It
+/// goes round whichever way is shorter.
+pub fn guard_station(at: Vec2, threat: Vec2, ring: f32, beside: f32) -> Vec2 {
     let now = at.to_angle();
     let off = wrap_angle(threat.to_angle() + beside - now);
     let stride = off.clamp(-GUARD_STRIDE, GUARD_STRIDE);
     // As far out as makes the way there run along the ring and not inside it.
-    Vec2::from_angle(now + stride) * GUARD_RING / stride.cos()
+    Vec2::from_angle(now + stride) * ring / stride.cos()
 }
+
+/// How a warden that marks the player moves. The one that keeps to the ring moves as
+/// [`DroneKind::params`] says.
+///
+/// Slower than the tank, like everything else.
+pub const MARKER_HULL: HullParams = HullParams {
+    max_speed: 125.0,
+    accel: 420.0,
+    brake: 560.0,
+};
+
+/// Hit points of a warden that marks the player: half the other's.
+pub const MARKER_HEALTH: i32 = 100;
+
+/// How far in front of the tank a marker keeps, in pixels.
+///
+/// Far enough that the tank is just out of reach of its explosion.
+pub const MARKING: f32 = 125.0;
+
+/// The furthest from the middle of what it guards a marker goes, in pixels. Short of the
+/// edge of the clearing.
+pub const LEASH: f32 = 560.0;
+
+/// How long a marker stays in front of the player before it lunges, in seconds.
+const LUNGE_AFTER: f32 = 3.0;
+
+/// How long a lunge lasts, in seconds.
+const LUNGE_TIME: f32 = 1.0;
+
+/// How near the tank must be for a marker to bother lunging, in pixels.
+const LUNGE_FROM: f32 = 200.0;
+
+/// A warden that comes out to mark the player, as in basketball.
+///
+/// It gets between them and what it guards, close in front of them, and lunges at them
+/// every so often. It gives up at the end of its [`LEASH`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Marker {
+    /// Seconds it has been close to the player, since it last lunged.
+    close: f32,
+}
+
+impl Marker {
+    /// Where to head for this tick, for a marker at `at` and a player at `threat`, both
+    /// relative to the middle of what it guards.
+    pub fn target(&mut self, at: Vec2, threat: Vec2, dt: f32) -> Vec2 {
+        let near = at.distance(threat) <= LUNGE_FROM && threat.length() <= LEASH;
+        self.close = if near && self.close < LUNGE_AFTER + LUNGE_TIME {
+            self.close + dt
+        } else {
+            0.0
+        };
+        if self.close > LUNGE_AFTER {
+            return threat;
+        }
+        let ring = threat.length() - MARKING;
+        if ring < GUARD_RING {
+            // The player is right up against the boss, so it helps the other one.
+            guard_station(at, threat, GUARD_RING, SHOULDER)
+        } else {
+            guard_station(at, threat, ring.min(LEASH), 0.0)
+        }
+    }
+}
+
+/// How far round the ring one warden stands from another beside it, in radians. Too near
+/// for a shell to get between.
+const SHOULDER: f32 = 0.29;
 
 /// Everything that distinguishes one kind of drone from another.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -584,6 +651,7 @@ fn pick(options: &[IVec2], roll: f32) -> Option<IVec2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FIXED_DT;
     use crate::grid::ORTHOGONAL;
     use crate::hull::HullParams;
     use crate::maze::{self, MazeParams};
@@ -623,10 +691,10 @@ mod tests {
     }
 
     /// Where a warden ends up after `seconds` of guarding against `threat`, which moves.
-    fn guard(mut at: Vec2, seconds: f32, beside: f32, threat: impl Fn(f32) -> Vec2) -> Vec2 {
+    fn guard(mut at: Vec2, seconds: f32, threat: impl Fn(f32) -> Vec2) -> Vec2 {
         let speed = DroneKind::Warden.params().hull.max_speed;
         for tick in 0..(seconds * 60.0) as u32 {
-            let way = guard_station(at, threat(tick as f32 / 60.0), beside) - at;
+            let way = guard_station(at, threat(tick as f32 / 60.0), GUARD_RING, 0.0) - at;
             at += way.clamp_length_max(speed / 60.0);
             assert!((at.length() - GUARD_RING).abs() < 5.0, "it left its ring");
         }
@@ -638,7 +706,7 @@ mod tests {
         for start in 0..12 {
             let start = Vec2::from_angle(start as f32) * GUARD_RING;
             let threat = Vec2::new(-300.0, 120.0);
-            let at = guard(start, 15.0, 0.0, |_| threat);
+            let at = guard(start, 15.0, |_| threat);
             assert!(at.angle_to(threat).abs() < 0.02);
         }
     }
@@ -649,9 +717,40 @@ mod tests {
         let radius = 320.0;
         let turning = HullParams::TANK.max_speed / radius;
         let round = |time: f32| Vec2::from_angle(turning * time) * radius;
-        let at = guard(Vec2::X * GUARD_RING, 5.0, 0.0, round);
+        let at = guard(Vec2::X * GUARD_RING, 5.0, round);
         let gap = at.angle_to(round(5.0));
         assert!(gap > 0.6, "only {gap} ahead");
+    }
+
+    #[test]
+    fn a_marker_stays_in_front_of_the_player_and_then_lunges() {
+        const { assert!(MARKER_HULL.max_speed < HullParams::TANK.max_speed) };
+        const { assert!(MARKING > BlastParams::BULWARK.reach + 20.0) };
+        let threat = Vec2::new(400.0, 0.0);
+        let mut marker = Marker::default();
+        let mut at = Vec2::new(0.0, GUARD_RING);
+        let (mut held, mut lunged) = (0, 0);
+        for _ in 0..600 {
+            let to = marker.target(at, threat, FIXED_DT);
+            at += (to - at).clamp_length_max(MARKER_HULL.max_speed * FIXED_DT);
+            assert!(at.length() > GUARD_RING - 5.0, "it cut through the boss");
+            let gap = at.distance(threat);
+            held += i32::from((gap - MARKING).abs() < 2.0);
+            lunged += i32::from(gap < 40.0);
+        }
+        assert!(held > 60, "it held its place for {held} ticks");
+        assert!(lunged > 0, "it never lunged");
+    }
+
+    #[test]
+    fn a_marker_does_not_leave_the_clearing() {
+        let mut marker = Marker::default();
+        let mut at = Vec2::X * GUARD_RING;
+        for _ in 0..1200 {
+            let to = marker.target(at, Vec2::X * (LEASH + 90.0), FIXED_DT);
+            at += (to - at).clamp_length_max(MARKER_HULL.max_speed * FIXED_DT);
+            assert!(at.length() <= LEASH + 0.1);
+        }
     }
 
     #[test]

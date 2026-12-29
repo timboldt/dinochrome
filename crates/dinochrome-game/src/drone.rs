@@ -113,34 +113,39 @@ pub struct Swarm {
     pace: f32,
 }
 
-/// What a warden is guarding, and where it stands to do it.
+/// What a warden is guarding, and how.
 #[derive(Component, Debug)]
 pub struct Guard {
     /// The middle of what it guards.
     post: Vec2,
-    /// How far to one side it stands, in radians.
-    beside: f32,
+    /// If it comes out to mark the player, rather than keeping to its ring.
+    pub marker: Option<drone::Marker>,
 }
 
 /// How many wardens a boss has.
-pub const WARDENS: u32 = 2;
-
-/// How far apart they stand, in radians. Too near each other for a shell to get between.
-const SHOULDER: f32 = 0.29;
+pub const WARDENS: usize = 2;
 
 /// How near a warden must be to where it is going before it slows down, in pixels.
 const SETTLE: f32 = 12.0;
 
-/// Creates the wardens of the boss at `post`, on the side `threat` is on.
+/// Creates the two wardens of the boss at `post`, on the side `threat` is on: one that
+/// keeps to its ring, and one that comes out to meet the player.
 pub fn spawn_wardens(commands: &mut Commands, maze: &Maze, boss: Entity, post: Vec2, threat: Vec2) {
-    for index in 0..WARDENS {
-        let beside = (index as f32 - (WARDENS - 1) as f32 / 2.0) * SHOULDER;
-        let bearing = (threat - post).to_angle() + beside;
-        let at = post + Vec2::from_angle(bearing) * drone::GUARD_RING;
+    let out = (threat - post).normalize_or(Vec2::X);
+    let mut put = |out: Vec2, marker: Option<drone::Marker>| {
+        let at = post + out * drone::GUARD_RING;
         let cell = maze.grid.cell_at(at);
-        let warden = spawn(commands, DroneKind::Warden, at, cell, boss, index);
-        commands.entity(warden).insert(Guard { post, beside });
-    }
+        let warden = spawn(commands, DroneKind::Warden, at, cell, boss, 0);
+        if marker.is_some() {
+            commands.entity(warden).insert((
+                Hull(drone::MARKER_HULL),
+                Health(health::Health::new(drone::MARKER_HEALTH)),
+            ));
+        }
+        commands.entity(warden).insert(Guard { post, marker });
+    };
+    put(out, None);
+    put(out.perp(), Some(drone::Marker::default()));
 }
 
 /// How far ahead a drone that weaves looks out for walls, in pixels.
@@ -337,7 +342,7 @@ type Steerable<'w, 's> = Query<
         Option<&'static mut Plan>,
         Option<&'static mut Swarm>,
         Option<&'static mut Charge>,
-        Option<&'static Guard>,
+        Option<&'static mut Guard>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -386,9 +391,12 @@ pub fn steer_drones(
         if params.pursuit == Pursuit::Guard {
             // With nobody to guard against, it stays where it is.
             drive.0 = match (guard, quarry) {
-                (Some(guard), Some(quarry)) => {
-                    let from = at - guard.post;
-                    let station = drone::guard_station(from, quarry - guard.post, guard.beside);
+                (Some(mut guard), Some(quarry)) => {
+                    let (from, threat) = (at - guard.post, quarry - guard.post);
+                    let station = match &mut guard.marker {
+                        Some(marker) => marker.target(from, threat, FIXED_DT),
+                        None => drone::guard_station(from, threat, drone::GUARD_RING, 0.0),
+                    };
                     hull::clamp_drive((station - from) / SETTLE)
                 }
                 _ => Vec2::ZERO,

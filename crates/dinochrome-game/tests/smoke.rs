@@ -30,7 +30,7 @@ use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Doorway, Drone, WARDENS};
+use dinochrome_game::drone::{self, Doorway, Drone, Guard, WARDENS};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -2206,46 +2206,90 @@ fn the_boss_builds_a_crowd_that_never_gets_inside_it() {
         );
         most = most.max(places(&mut app));
     }
-    assert_eq!(most, live_cap(BOSS_LEVEL) + WARDENS as usize);
+    assert_eq!(most, live_cap(BOSS_LEVEL) + WARDENS);
 }
 
-/// Where the wardens are, from the middle of the boss.
-fn wardens(app: &mut App, boss: Vec2) -> Vec<Vec2> {
-    let mut query = app.world_mut().query::<(&Drone, &Transform)>();
+/// The wardens: the one that keeps to its ring, or the one that marks the player.
+fn wardens(app: &mut App, marking: bool) -> Vec<Entity> {
+    let mut query = app.world_mut().query::<(Entity, &Guard)>();
     query
         .iter(app.world())
-        .filter(|(drone, _)| drone.kind == DroneKind::Warden)
-        .map(|(_, at)| at.translation.truncate() - boss)
+        .filter(|(_, guard)| guard.marker.is_some() == marking)
+        .map(|(entity, _)| entity)
         .collect()
 }
 
 #[test]
-fn wardens_shield_the_boss_from_wherever_the_tank_is() {
+fn one_warden_keeps_to_its_ring_and_shields_the_boss() {
     let mut app = headless_app(boss_level(7));
     start_playing(&mut app);
     let boss = factory_centers(&mut app)[0];
-    assert_eq!(wardens(&mut app, boss).len(), WARDENS as usize);
-    let clear = |app: &mut App, from: Vec2| {
-        wardens(app, boss).iter().all(|at| {
-            collision::hit_circle(from - boss, boss - from, SHELL_RADIUS, *at, 22.0).is_none()
-        })
-    };
+    let keeper = wardens(&mut app, false)[0];
     for bearing in [0.0, 2.0, 4.0] {
         let spot = boss + Vec2::from_angle(bearing) * 350.0;
         for tick in 0..720 {
             repair_tank(&mut app);
             place_tank(&mut app, spot);
             step(&mut app, 1);
-            // They keep to their ring, whatever the tank does.
-            for at in wardens(&mut app, boss) {
-                assert!((at.length() - GUARD_RING).abs() < 8.0, "{at} at {tick}");
-            }
+            let out = position_of(&app, keeper).distance(boss);
+            assert!((out - GUARD_RING).abs() < 8.0, "{out} out at {tick}");
         }
-        assert!(!clear(&mut app, spot), "a clear shot from {bearing}");
+        let at = position_of(&app, keeper);
+        let blocked =
+            |from: Vec2| collision::hit_circle(from, boss - from, SHELL_RADIUS, at, 22.0).is_some();
+        assert!(blocked(spot), "a clear shot from {bearing}");
         // Quickly round to the side, and there is one.
         let side = boss + Vec2::from_angle(bearing + 0.7) * 350.0;
-        assert!(clear(&mut app, side), "no clear shot beside {bearing}");
+        assert!(!blocked(side), "no clear shot beside {bearing}");
     }
+}
+
+#[test]
+fn the_other_warden_comes_out_and_runs_into_a_tank_that_stands_still() {
+    let mut app = headless_app(MazeConfig {
+        level: BOSS_LEVEL,
+        ..real_maze(7)
+    });
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let spot = boss + Vec2::X * 450.0;
+    let marker = wardens(&mut app, true)[0];
+    let mut nearest = f32::MAX;
+    for _ in 0..900 {
+        repair_tank(&mut app);
+        place_tank(&mut app, spot);
+        step(&mut app, 1);
+        if app.world().get_entity(marker).is_err() {
+            break;
+        }
+        nearest = nearest.min(position_of(&app, marker).distance(spot));
+    }
+    assert!(
+        app.world().get_entity(marker).is_err(),
+        "it got to {nearest}"
+    );
+}
+
+#[test]
+fn one_warden_going_up_leaves_the_other_alone() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let (keeper, marker) = (wardens(&mut app, false)[0], wardens(&mut app, true)[0]);
+    let spot = boss + Vec2::X * 450.0;
+    for _ in 0..150 {
+        repair_tank(&mut app);
+        place_tank(&mut app, spot);
+        step(&mut app, 1);
+    }
+    app.world_mut()
+        .get_mut::<Health>(marker)
+        .expect("still there")
+        .damage(1000);
+    let before = app.world().get::<Health>(keeper).expect("alive").current();
+    step(&mut app, 60);
+    let after = app.world().get::<Health>(keeper).expect("alive").current();
+    assert_eq!(after, before);
 }
 
 #[test]
@@ -2254,10 +2298,8 @@ fn wardens_do_not_use_up_the_boss_factory_limit() {
     start_playing(&mut app);
     remove_tank(&mut app);
     step(&mut app, 2400);
-    let boss = factory_centers(&mut app)[0];
-    let others = live_cap(BOSS_LEVEL);
-    assert_eq!(wardens(&mut app, boss).len(), WARDENS as usize);
-    assert_eq!(places(&mut app), others + WARDENS as usize);
+    assert_eq!(count::<Guard>(&mut app), WARDENS);
+    assert_eq!(places(&mut app), live_cap(BOSS_LEVEL) + WARDENS);
 }
 
 #[test]
