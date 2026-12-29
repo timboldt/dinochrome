@@ -268,26 +268,33 @@ fn muzzle_at(maze: &Maze, armored: &Walls, side: Faction, from: Vec2, reach: Vec
     from + reach * travel
 }
 
+/// Everything that carries rockets.
+type Launchers<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Transform,
+        &'static Turret,
+        &'static Muzzle,
+        (&'static Faction, &'static player::Pace),
+        &'static mut Rockets,
+        &'static mut LaunchCommand,
+    ),
+>;
+
 /// Launches a rocket for every tank that was asked for one and has any left.
 pub fn launch_rockets(
     mut commands: Commands,
     maze: Res<Maze>,
     armored: Walls,
-    mut launchers: Query<(
-        &Transform,
-        &Turret,
-        &Muzzle,
-        &Faction,
-        &mut Rockets,
-        &mut LaunchCommand,
-    )>,
+    mut launchers: Launchers,
 ) {
-    let params = weapon::WeaponParams::ROCKET;
-    for (transform, turret, muzzle, side, mut rockets, mut command) in &mut launchers {
+    for (transform, turret, muzzle, (side, pace), mut rockets, mut command) in &mut launchers {
         if !std::mem::take(&mut command.0) || rockets.0 == 0 {
             continue;
         }
         rockets.0 -= 1;
+        let params = weapon::WeaponParams::ROCKET.at_pace(pace.0);
         let heading = Vec2::from_angle(turret.0);
         let from = transform.translation.truncate();
         let at = muzzle_at(&maze, &armored, *side, from, heading * muzzle.0);

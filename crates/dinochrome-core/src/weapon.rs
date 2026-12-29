@@ -109,6 +109,15 @@ pub fn desperation(core: f32) -> f32 {
 pub const ROCKETS: u32 = 5;
 
 impl WeaponParams {
+    /// The same weapon as if its clock ran `pace` times as fast. It reaches no further.
+    pub fn at_pace(self, pace: f32) -> Self {
+        Self {
+            shell_speed: self.shell_speed * pace,
+            cooldown: self.cooldown / pace,
+            ..self
+        }
+    }
+
     /// The player tank's main gun.
     ///
     /// A shell crosses one 64 px cell in a tenth of a second and gives out after

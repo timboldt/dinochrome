@@ -16,6 +16,7 @@
 //! [`SimPlugin`]: dinochrome_game::SimPlugin
 
 use std::f32::consts::FRAC_PI_2;
+use std::time::Duration;
 
 use bevy::asset::AssetPlugin;
 use bevy::audio::{AudioPlayer, AudioSource};
@@ -31,7 +32,7 @@ use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::synth::{self, MOST_VOICES, Sound};
 use dinochrome_core::weapon::WeaponParams;
-use dinochrome_core::{BOSS_LEVEL, Difficulty, DroneKind};
+use dinochrome_core::{BOSS_LEVEL, Difficulty, DroneKind, FIXED_DT};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
 use dinochrome_game::drone::{self, DroneArt, Guard, ShieldArt, TwistLight};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
@@ -64,11 +65,14 @@ fn app() -> App {
     .insert_resource(MazeConfig {
         params: MazeParams::LEVEL_ONE,
         seed: Some(20260729),
-        // One tick to a frame.
-        difficulty: Difficulty::Easy,
+        // The plain game: the tank is faster than the rest of it on the easier settings.
+        difficulty: Difficulty::Normal,
         ..default()
     })
-    .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+    // One tick to a frame, and a hair over so that rounding never leaves one out.
+    .insert_resource(TimeUpdateStrategy::ManualDuration(
+        Duration::from_secs_f32(FIXED_DT / Difficulty::Normal.speed()) + Duration::from_nanos(2),
+    ));
     app.update();
     app
 }
@@ -720,7 +724,7 @@ fn the_cleared_sector_overlay_shows_the_field_and_gives_way_to_the_next() {
     );
 
     // The screen ignores the keyboard for its first half second.
-    step(&mut app, 35);
+    step(&mut app, 53);
     tap(&mut app, KeyCode::Enter);
     assert_eq!(state(&app), AppState::Playing);
     assert_eq!(count::<LevelCompleteUi>(&mut app), 0);
@@ -826,7 +830,8 @@ fn firing_makes_a_sound_that_goes_away_again() {
     tap(&mut app, KeyCode::Space);
     assert_eq!(playing(&mut app), [Sound::Shot]);
     assert_eq!(count::<AudioPlayer>(&mut app), 1);
-    step(&mut app, 30);
+    // Half a second. Sounds keep to the real clock.
+    step(&mut app, 45);
     assert!(!playing(&mut app).contains(&Sound::Shot));
 }
 
@@ -926,7 +931,8 @@ fn low_fuel_is_mentioned_now_and_then() {
     assert!(!playing(&mut app).contains(&Sound::LowFuel));
     let mut warnings = 0;
     let mut before = false;
-    for _ in 0..15 * 60 {
+    // Fifteen seconds.
+    for _ in 0..15 * 90 {
         let mut tanks = app
             .world_mut()
             .query_filtered::<(&mut Fuel, &mut Health), With<Tank>>();
@@ -993,6 +999,7 @@ fn the_sound_can_be_turned_off_and_on() {
 fn strides(difficulty: Difficulty) -> Vec<f32> {
     let mut app = app();
     app.world_mut().resource_mut::<MazeConfig>().difficulty = difficulty;
+    app.insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
     tap(&mut app, KeyCode::Enter);
     let place = |app: &mut App| {
         let mut tanks = app.world_mut().query_filtered::<&Transform, With<Tank>>();
@@ -1033,19 +1040,21 @@ fn strides(difficulty: Difficulty) -> Vec<f32> {
 fn things_move_evenly_at_every_speed() {
     let mut usual = 0.0;
     for difficulty in [
-        Difficulty::Easy,
-        Difficulty::VeryEasy,
         Difficulty::Normal,
+        Difficulty::VeryEasy,
+        Difficulty::Easy,
         Difficulty::Hard,
         Difficulty::VeryHard,
     ] {
         let strides = strides(difficulty);
         let mean = strides.iter().sum::<f32>() / strides.len() as f32;
-        if difficulty == Difficulty::Easy {
+        if difficulty == Difficulty::Normal {
             usual = mean;
         }
         assert!(mean > 1.0, "{difficulty:?}: it should be moving");
-        assert!((mean / usual - difficulty.speed()).abs() < 0.05);
+        // The tank never seems slower than on normal.
+        let expected = difficulty.speed().max(Difficulty::Normal.speed());
+        assert!((mean / usual - expected / Difficulty::Normal.speed()).abs() < 0.05);
         for stride in &strides {
             assert!(
                 (stride / mean - 1.0).abs() < 0.1,
@@ -1063,19 +1072,19 @@ fn the_menu_only_mentions_the_level_once_it_has_been_changed() {
         lines.single(app.world()).expect("one line").0.clone()
     };
     step(&mut app, 1);
-    assert_eq!(choices(&mut app), "Difficulty: easy");
+    assert_eq!(choices(&mut app), "Difficulty: normal");
     press(&mut app, KeyCode::ShiftLeft);
     tap(&mut app, KeyCode::ArrowUp);
     step(&mut app, 1);
     assert_eq!(
         choices(&mut app),
-        "Start at level 2 of 20   Difficulty: easy"
+        "Start at level 2 of 20   Difficulty: normal"
     );
     tap(&mut app, KeyCode::KeyT);
     step(&mut app, 1);
     assert_eq!(
         choices(&mut app),
-        "Start at level 2 of 20   8 tanks   Difficulty: easy"
+        "Start at level 2 of 20   8 tanks   Difficulty: normal"
     );
 }
 

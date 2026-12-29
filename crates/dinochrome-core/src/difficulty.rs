@@ -1,8 +1,11 @@
 //! How hard the game is.
 //!
-//! Only the speed of the game's clock changes. Everything speeds up together, the
-//! player's tank included, so all the balance between them stays as it is, and what
-//! gets shorter is the time to think.
+//! From normal up, only the speed of the game's clock changes. Everything speeds up
+//! together, the player's tank included, so all the balance between them stays as it is,
+//! and what gets shorter is the time to think.
+//!
+//! Below normal the clock slows down, but the player's tank does not: it keeps the pace it
+//! has on normal. A slow tank in a slow world was easy, but it dragged.
 
 /// The choices, easiest first.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -30,6 +33,12 @@ impl Difficulty {
             Self::Hard => 2.25,
             Self::VeryHard => 3.375,
         }
+    }
+
+    /// How many times faster than the rest of the game the player's tank and its guns are,
+    /// so that they never seem slower than on normal.
+    pub fn tank_pace(self) -> f32 {
+        (Self::Normal.speed() / self.speed()).max(1.0)
     }
 
     /// What the menu calls it.
@@ -67,6 +76,19 @@ impl Difficulty {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tank_never_seems_slower_than_on_normal() {
+        for (choice, seems) in [
+            (Difficulty::VeryEasy, 1.5),
+            (Difficulty::Easy, 1.5),
+            (Difficulty::Normal, 1.5),
+            (Difficulty::Hard, 2.25),
+            (Difficulty::VeryHard, 3.375),
+        ] {
+            assert!((choice.tank_pace() * choice.speed() - seems).abs() < 1e-5);
+        }
+    }
 
     #[test]
     fn each_choice_is_faster_than_the_last_and_easy_is_the_plain_speed() {

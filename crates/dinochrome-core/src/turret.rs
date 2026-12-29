@@ -36,6 +36,13 @@ impl TurretParams {
 
     /// Turret tuning for every drone.
     pub const DRONE: Self = Self { traverse: PI };
+
+    /// The same mount as if its clock ran `pace` times as fast.
+    pub fn at_pace(self, pace: f32) -> Self {
+        Self {
+            traverse: self.traverse * pace,
+        }
+    }
 }
 
 impl Default for TurretParams {
