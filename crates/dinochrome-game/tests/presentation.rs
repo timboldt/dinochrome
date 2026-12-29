@@ -53,7 +53,7 @@ use dinochrome_game::sound::{Muted, Voice};
 use dinochrome_game::touch::{Tappable, Thumbs};
 use dinochrome_game::turret::{Barrel, Turret};
 use dinochrome_game::view::ViewScale;
-use dinochrome_game::weapon::{self, Health, MissileArt, Rockets, Shell};
+use dinochrome_game::weapon::{self, Health, MissileArt, Rocket, Rockets, Shell};
 use dinochrome_game::{AppState, DinochromePlugin};
 
 /// The whole game, minus a window and a renderer.
@@ -1375,18 +1375,68 @@ fn a_small_window_shows_as_much_of_the_maze() {
 }
 
 #[test]
-fn a_missile_can_be_launched_with_a_thumb_on_each_stick() {
+fn a_missile_is_loaded_then_aimed_then_launched_by_letting_go() {
     let mut app = app();
     open_window(&mut app, PHONE);
     tap(&mut app, KeyCode::Enter);
+    let rockets = |app: &mut App| {
+        let mut tanks = app.world_mut().query::<&Rockets>();
+        tanks.single(app.world()).expect("a tank").0
+    };
     finger(&mut app, 1, TouchPhase::Started, Vec2::new(120.0, 250.0));
     finger(&mut app, 1, TouchPhase::Moved, Vec2::new(180.0, 250.0));
+
     push(&mut app, Tappable::Missile);
-    let mut tanks = app.world_mut().query::<&Rockets>();
-    assert_eq!(tanks.single(app.world()).expect("a tank").0, 4);
+    step(&mut app, 30);
+    assert_eq!(rockets(&mut app), 5, "only loaded");
     let thumbs = app.world().resource::<Thumbs>();
+    assert!(thumbs.loaded());
     assert_eq!(thumbs.drive(), Some(Vec2::X), "still driving");
     assert_eq!(thumbs.aim(), None, "a button is no place for a stick");
+
+    // A flick, too quick for the gun to have turned that far when the thumb lets go.
+    finger(&mut app, 2, TouchPhase::Started, Vec2::new(560.0, 250.0));
+    finger(&mut app, 2, TouchPhase::Moved, Vec2::new(500.0, 250.0));
+    finger(&mut app, 2, TouchPhase::Ended, Vec2::new(500.0, 250.0));
+    assert_eq!(rockets(&mut app), 5, "still turning");
+    let mut heading = None;
+    for _ in 0..60 {
+        step(&mut app, 1);
+        assert_eq!(
+            count::<Shell>(&mut app),
+            count::<Rocket>(&mut app),
+            "no gun"
+        );
+        let mut flying = app
+            .world_mut()
+            .query_filtered::<&dinochrome_game::player::Velocity, With<Rocket>>();
+        if let Some(velocity) = flying.iter(app.world()).next() {
+            heading = heading.or(Some(velocity.0.normalize()));
+        }
+    }
+    let heading = heading.expect("launched");
+    assert!(heading.distance(Vec2::NEG_X) < 0.05, "{heading}");
+    assert_eq!(rockets(&mut app), 4, "just the one");
+
+    // Then the thumb fires the gun again.
+    finger(&mut app, 3, TouchPhase::Started, Vec2::new(560.0, 250.0));
+    assert!(app.world().resource::<Thumbs>().fires());
+}
+
+#[test]
+fn a_loaded_missile_can_be_taken_out_again() {
+    let mut app = app();
+    open_window(&mut app, PHONE);
+    tap(&mut app, KeyCode::Enter);
+    push(&mut app, Tappable::Missile);
+    assert!(app.world().resource::<Thumbs>().loaded());
+    push(&mut app, Tappable::Missile);
+    assert!(!app.world().resource::<Thumbs>().loaded());
+    // There is nothing to load once they are gone.
+    let mut tanks = app.world_mut().query::<&mut Rockets>();
+    tanks.single_mut(app.world_mut()).expect("a tank").0 = 0;
+    push(&mut app, Tappable::Missile);
+    assert!(!app.world().resource::<Thumbs>().loaded());
 }
 
 #[test]

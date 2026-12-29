@@ -82,8 +82,14 @@ pub const TWIST: Color = Color::srgb(0.85, 1.0, 1.0);
 /// The sticks under a player's thumbs. Faint, because the game goes on beneath them.
 pub const STICK: Color = Color::srgba(0.35, 0.95, 0.45, 0.25);
 
+/// The right one while it aims a missile.
+pub const STICK_LOADED: Color = Color::srgba(1.0, 0.72, 0.20, 0.4);
+
 /// A button on the menu.
 pub const BUTTON: Color = Color::srgb(0.07, 0.16, 0.09);
+
+/// The missile button while one is loaded.
+pub const BUTTON_LOADED: Color = Color::srgb(0.45, 0.28, 0.05);
 
 /// A missile, and the flame behind it.
 pub const MISSILE: Color = Color::srgb(1.0, 0.93, 0.70);

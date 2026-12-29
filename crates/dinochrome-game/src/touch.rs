@@ -1,7 +1,8 @@
 //! Playing on a touch screen.
 //!
 //! A thumb on the left half of the screen drives, and one on the right half aims and
-//! fires. Each is a [`Stick`] that appears where the thumb comes down. The menus and the
+//! fires. Each is a [`Stick`] that appears where the thumb comes down. A missile is loaded
+//! with a button first; then the right thumb aims it, and launches it by letting go. The menus and the
 //! panel have buttons, which work with a mouse as well.
 //!
 //! Like the mouse in [`crate::pointer`], all of this belongs to the presentation layer. It
@@ -14,17 +15,32 @@ use dinochrome_core::stick::{RADIUS, Stick};
 
 use crate::palette;
 use crate::panel;
+use crate::player::Tank;
 use crate::state::AppState;
 use crate::view::ViewScale;
+use crate::weapon::Rockets;
 
 /// A thumb that is on the screen, and which touch it is.
 type Thumb = Option<(u64, Stick)>;
+
+/// A missile on its way from the button to the target.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Loading {
+    /// None: the right thumb fires the gun.
+    #[default]
+    Empty,
+    /// The right thumb aims it, and the gun holds its fire.
+    Loaded,
+    /// The thumb has let go, and the gun may still be turning to where it pointed.
+    Away(Vec2),
+}
 
 /// What the two thumbs are doing during a game.
 #[derive(Resource, Debug, Default)]
 pub struct Thumbs {
     left: Thumb,
     right: Thumb,
+    missile: Loading,
 }
 
 impl Thumbs {
@@ -35,9 +51,42 @@ impl Thumbs {
 
     /// Which way to point the gun, if the right thumb is down. Zero is no particular way.
     pub fn aim(&self) -> Option<Vec2> {
-        self.right.map(|(_, stick)| stick.push())
+        match (self.right, self.missile) {
+            (Some((_, stick)), _) => Some(stick.push()),
+            (None, Loading::Away(aim)) => Some(aim),
+            (None, _) => None,
+        }
+    }
+
+    /// Whether the right thumb is firing the gun.
+    pub fn fires(&self) -> bool {
+        self.right.is_some() && self.missile == Loading::Empty
+    }
+
+    /// Whether a missile is waiting to be aimed.
+    pub fn loaded(&self) -> bool {
+        self.missile == Loading::Loaded
+    }
+
+    /// Whether to launch now, with the gun at a certain bearing. Only says so once.
+    pub fn launches(&mut self, bearing: f32) -> bool {
+        let Loading::Away(aim) = self.missile else {
+            return false;
+        };
+        // A thumb that did not move means wherever the gun points, and one that is back
+        // already will not wait.
+        let there = aim == Vec2::ZERO
+            || self.right.is_some()
+            || Vec2::from_angle(bearing).angle_to(aim).abs() < ON_TARGET;
+        if there {
+            self.missile = Loading::Empty;
+        }
+        there
     }
 }
+
+/// How near the gun has to be to where a missile was aimed, in radians.
+const ON_TARGET: f32 = 0.02;
 
 /// What has just been tapped, or clicked.
 #[derive(Resource, Debug, Default, PartialEq)]
@@ -86,6 +135,7 @@ pub fn track_thumbs(
     touches: Res<Touches>,
     scale: Res<ViewScale>,
     taps: Res<Taps>,
+    tanks: Query<&Rockets, With<Tank>>,
     mut thumbs: ResMut<Thumbs>,
 ) {
     let Ok(window) = windows.single() else {
@@ -94,7 +144,28 @@ pub fn track_thumbs(
     // A thumb may rest on the panel, as it does at the edge of a tablet, but not on one of
     // the buttons there.
     let field = window.width() - panel::WIDTH * scale.text;
-    let Thumbs { left, right } = &mut *thumbs;
+    let Thumbs {
+        left,
+        right,
+        missile,
+    } = &mut *thumbs;
+    if taps.anywhere && taps.hit(Tappable::Missile) {
+        *missile = match missile {
+            Loading::Empty => Loading::Loaded,
+            // A second tap takes it out again.
+            Loading::Loaded => Loading::Empty,
+            Loading::Away(_) => *missile,
+        };
+    }
+    if !tanks.iter().any(|rockets| rockets.0 > 0) {
+        *missile = Loading::Empty;
+    }
+    if let Some((id, stick)) = right
+        && *missile == Loading::Loaded
+        && touches.just_released(*id)
+    {
+        *missile = Loading::Away(stick.push());
+    }
     for thumb in [&mut *left, &mut *right] {
         *thumb = thumb.and_then(|(id, mut stick)| {
             stick.drag(touches.get_pressed(id)?.position());
@@ -208,12 +279,12 @@ pub fn make_sticks(mut commands: Commands) {
 pub fn draw_sticks(
     thumbs: Res<Thumbs>,
     scale: Res<ViewScale>,
-    mut art: Query<(&StickArt, &mut Node)>,
+    mut art: Query<(&StickArt, &mut Node, &mut BorderColor, &mut BackgroundColor)>,
 ) {
     if !thumbs.is_changed() {
         return;
     }
-    for (art, mut node) in &mut art {
+    for (art, mut node, mut edge, mut fill) in &mut art {
         let thumb = if art.left { thumbs.left } else { thumbs.right };
         let Some((_, stick)) = thumb else {
             if node.display != Display::None {
@@ -226,6 +297,15 @@ pub fn draw_sticks(
         } else {
             (stick.middle, RADIUS)
         };
+        let color = if thumbs.loaded() && !art.left {
+            palette::STICK_LOADED
+        } else {
+            palette::STICK
+        };
+        edge.set_if_neq(BorderColor::all(color));
+        if art.knob {
+            fill.set_if_neq(BackgroundColor(color));
+        }
         // Thumbs are the same size however small everything else is drawn.
         let corner = (middle - radius) / scale.text;
         node.display = Display::Flex;

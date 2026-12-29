@@ -10,7 +10,7 @@ use crate::factory::Factory;
 use crate::palette;
 use crate::player::{Fuel, Tank};
 use crate::run::Run;
-use crate::touch::Tappable;
+use crate::touch::{Tappable, Thumbs};
 use crate::weapon::{Health, Rockets};
 
 /// Width of the panel, in pixels.
@@ -230,6 +230,23 @@ pub fn draw_readouts(
             Readout::Chain => String::new(),
         };
         set_text(&mut text, now);
+    }
+}
+
+/// Lights the missile button up while one is loaded.
+pub fn light_missile_button(
+    thumbs: Res<Thumbs>,
+    mut buttons: Query<(&Tappable, &mut BackgroundColor)>,
+) {
+    let color = if thumbs.loaded() {
+        palette::BUTTON_LOADED
+    } else {
+        palette::BUTTON
+    };
+    for (button, mut fill) in &mut buttons {
+        if *button == Tappable::Missile {
+            fill.set_if_neq(BackgroundColor(color));
+        }
     }
 }
 

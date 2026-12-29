@@ -297,7 +297,7 @@ Comes before the gamepad, because it lets anyone with a phone play from a link. 
    - The page can be added to the Home Screen, to run full screen.
    - For testing, tapping the title five times brings out buttons for the level and the eight tanks.
 
-If launching a missile by a tap turns out too slow in a fight: press the button, drag to aim, and let go to launch.
+A tap on the missile button launched one at once at first, which was hard to aim. Now it loads one: the right thumb then aims without firing the gun, and letting go launches. A second tap unloads.
 
 ### 10. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. They can feed the same commands as the thumbs.

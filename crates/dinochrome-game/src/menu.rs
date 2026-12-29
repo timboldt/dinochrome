@@ -170,7 +170,9 @@ pub fn spawn_main_menu(mut commands: Commands, mut taps: ResMut<TitleTaps>) {
                         "WASD to drive / MOUSE to aim / CLICK to fire / RIGHT CLICK or E for a missile"
                     ),
                     small("ESC to pause / M for the sound / G to know your enemy"),
-                    small("TOUCH: left thumb to drive / right thumb to aim and fire"),
+                    small(
+                        "TOUCH: left thumb drives / right thumb aims and fires / MISSILES loads: aim, let go"
+                    ),
                 ],
             ),
         ],

@@ -53,7 +53,8 @@ original where the 1982 version was working around hardware limits.
 
 On a touch screen, a thumb on the left half drives, and one on the right half aims and
 fires for as long as it is down. The menu has buttons, and a tap leaves an end screen.
-The panel has buttons for missiles and for pausing, and the pause screen has one for the
+To launch a missile, tap the button for it on the panel, aim with the right
+thumb, and let go; a second tap on the button unloads it. The panel also has a button for pausing, and the pause screen has one for the
 sound. In a phone's browser, add the page to the Home Screen to play without the
 browser's bars.
 

@@ -253,6 +253,7 @@ impl Plugin for PresentationPlugin {
                     .before(player::sample_drive_input)
                     .before(turret::sample_aim_input)
                     .before(weapon::sample_fire_input)
+                    .before(weapon::sample_launch_input)
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(
@@ -335,6 +336,7 @@ impl Plugin for PresentationPlugin {
                         panel::draw_gauges,
                         (panel::draw_readouts, panel::flash_tanks),
                         panel::draw_compass,
+                        panel::light_missile_button,
                     ),
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.
