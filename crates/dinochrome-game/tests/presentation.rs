@@ -29,7 +29,7 @@ use dinochrome_core::DroneKind;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
-use dinochrome_game::blast::{self, Spark};
+use dinochrome_game::blast::{self, Shrapnel, Spark};
 use dinochrome_game::drone::{self, DroneArt};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::gallery::Entry;
@@ -480,6 +480,30 @@ fn every_kind_of_drone_has_its_own_picture_and_only_the_armed_have_a_barrel() {
         assert!(!outlines.contains(&outline), "{kind:?} looks like another");
         outlines.push(outline);
     }
+}
+
+#[test]
+fn shrapnel_is_drawn_while_it_flies() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let maze = app.world().resource::<Maze>();
+    let at = maze.grid.cell_center(maze.spawn);
+    // The pieces start on top of the tank, so they have to pass through it.
+    let mut tanks = app.world_mut().query_filtered::<Entity, With<Tank>>();
+    let tank = tanks.single(app.world()).expect("one tank");
+    {
+        let mut commands = app.world_mut().commands();
+        blast::set_off(&mut commands, BlastParams::POWDERKEG, at, Some(tank));
+    }
+    // Long enough to be thrown, and not to reach a wall.
+    step(&mut app, 4);
+    let flying = count::<Shrapnel>(&mut app);
+    assert!(flying > 0);
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(), (With<Shrapnel>, With<Sprite>)>();
+    assert_eq!(query.iter(app.world()).count(), flying);
 }
 
 #[test]

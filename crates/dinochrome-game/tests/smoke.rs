@@ -11,7 +11,7 @@
 //! because in a real maze "drive right for a second" means "drive right until a
 //! wall", and where that wall is depends on the seed.
 
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input::mouse::MouseButtonInput;
@@ -21,7 +21,7 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use dinochrome_core::DroneKind;
 use dinochrome_core::armor::{Armor, HALF_SIZE};
-use dinochrome_core::blast::BlastParams;
+use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
 use dinochrome_core::drone::places_taken;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
@@ -29,7 +29,7 @@ use dinochrome_core::production::live_cap;
 use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
-use dinochrome_game::blast::{self, Blast, Inferno};
+use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
 use dinochrome_game::drone::{self, Drone};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
@@ -2253,15 +2253,14 @@ fn shooting_a_powderkeg_takes_a_crowd_with_it_and_opens_a_factory() {
         opened |= armor.is_open_from(side * 70.0) && armor.chips() < whole;
         if tick == 40 {
             assert_eq!(count::<Drone>(&mut app), 0, "the crowd survived");
-            assert_eq!(count::<Inferno>(&mut app), 1, "it should still be going");
         }
     }
     assert!(opened, "the armor held");
 
-    // However many of the explosions that follow reach the core, it stands. Finishing
+    // However many of the pieces come down beside the core, it stands. Finishing
     // it is up to the player, or to the next thing to go up beside it.
     step(&mut app, 60);
-    assert_eq!(count::<Inferno>(&mut app), 0);
+    assert_eq!(count::<Shrapnel>(&mut app), 0);
     assert_eq!(count::<Factory>(&mut app), 1);
     let keg = place_drone(&mut app, DroneKind::Powderkeg, factory + side * 70.0);
     app.world_mut()
@@ -2390,8 +2389,104 @@ fn running_into_a_powderkeg_costs_one_bump_and_no_more() {
     place_tank(&mut app, center);
     place_drone(&mut app, DroneKind::Powderkeg, center + Vec2::X * 30.0);
     step(&mut app, 180);
-    assert_eq!(count::<Inferno>(&mut app), 0);
+    assert_eq!(count::<Shrapnel>(&mut app), 0);
     assert_eq!(tank_health(&mut app), 50);
+}
+
+/// Shoots a powderkeg dead at a world position.
+fn blow_up_keg(app: &mut App, at: Vec2) {
+    let keg = place_drone(app, DroneKind::Powderkeg, at);
+    app.world_mut()
+        .get_mut::<Health>(keg)
+        .expect("a drone")
+        .damage(1000);
+}
+
+#[test]
+fn a_powderkeg_throws_pieces_that_each_explode_once() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let center = maze_center(&app);
+    blow_up_keg(&mut app, center);
+    step(&mut app, 2);
+    assert_eq!(count::<Shrapnel>(&mut app), PIECES as usize);
+    let mut seen: Vec<Entity> = Vec::new();
+    let mut furthest: f32 = 0.0;
+    for _ in 0..150 {
+        step(&mut app, 1);
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(Entity, &Transform), With<Blast>>();
+        for (entity, at) in query.iter(app.world()) {
+            if !seen.contains(&entity) {
+                seen.push(entity);
+            }
+            furthest = furthest.max(at.translation.truncate().distance(center));
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        1 + PIECES as usize,
+        "the first, and one a piece"
+    );
+    // Well past where the powderkeg's own explosion ends.
+    assert!(furthest > BlastParams::POWDERKEG.reach && furthest <= PIECE_FLIGHT.1);
+    assert_eq!(count::<Shrapnel>(&mut app) + count::<Blast>(&mut app), 0);
+}
+
+#[test]
+fn shrapnel_goes_off_against_the_first_thing_it_meets() {
+    // A ring of tough drones, out of reach of the explosion itself. Pieces that would
+    // have flown on have to stop there.
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let center = maze_center(&app);
+    let away = BlastParams::POWDERKEG.reach + 30.0;
+    let ring: Vec<(Entity, Vec2)> = (0..24)
+        .map(|index| {
+            let spot = center + Vec2::from_angle(TAU * index as f32 / 24.0) * away;
+            (place_drone(&mut app, DroneKind::Bulwark, spot), spot)
+        })
+        .collect();
+    blow_up_keg(&mut app, center);
+    for _ in 0..90 {
+        for (drone, spot) in &ring {
+            if app.world().get::<Transform>(*drone).is_some() {
+                place_at(&mut app, *drone, *spot);
+            }
+        }
+        step(&mut app, 1);
+        let mut query = app
+            .world_mut()
+            .query_filtered::<&Transform, With<Shrapnel>>();
+        for piece in query.iter(app.world()) {
+            let gone = piece.translation.truncate().distance(center);
+            assert!(gone <= away, "one got through, to {gone}");
+        }
+    }
+}
+
+#[test]
+fn a_powderkeg_is_dangerous_from_further_off_than_its_explosion_reaches() {
+    // Standing in the open, just clear of the ring, over many games.
+    let mut hurt = 0;
+    for seed in 0..12 {
+        let mut app = headless_app(MazeConfig {
+            seed: Some(seed),
+            ..arena()
+        });
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        blow_up_keg(&mut app, center + Vec2::X * 170.0);
+        step(&mut app, 120);
+        let health = tank_health(&mut app);
+        assert!(health >= 60, "{health} left");
+        hurt += u32::from(health < 100);
+    }
+    assert!((3..=11).contains(&hurt), "hurt {hurt} times of 12");
 }
 
 #[test]

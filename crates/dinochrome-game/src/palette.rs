@@ -66,6 +66,9 @@ pub const SPARK_HOT: Color = Color::srgb(1.0, 0.93, 0.62);
 /// without tracing either one back to where it came from.
 pub const HOSTILE_SHELL: Color = Color::srgb(1.0, 0.45, 0.35);
 
+/// A piece of a powderkeg in flight. Pale and hot, with the powderkeg's blue in it.
+pub const SHRAPNEL: Color = Color::srgb(0.82, 0.92, 1.0);
+
 /// A missile, and the flame behind it.
 pub const MISSILE: Color = Color::srgb(1.0, 0.93, 0.70);
 pub const MISSILE_FLAME: Color = Color::srgb(1.0, 0.42, 0.12);

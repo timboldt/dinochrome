@@ -166,7 +166,7 @@ Eight kinds of drone, with one new kind on each level from 1 to 8. Level 9 mixes
 1. **Drifter:** wanders, unarmed.
 2. **Swarmer:** tiny, fast and fragile, unarmed, built in groups of three. Feeds chain reactions. A bump costs 20 hit points instead of 50, and a group counts as one toward the factory's limit of live drones.
 3. **Lancer:** wanders until it sees the player, then homes in to ram, weaving to be harder to hit. No gun.
-4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, with smaller ones following it as a factory's does. All of them cut armor, but the smaller ones cannot destroy a core, so one shot never finishes a factory.
+4. **Powderkeg:** drifts harmlessly until shot, then makes a huge explosion, wider than a factory's, and throws out eight pieces that explode where they land or hit something. All of these cut armor, but the pieces cannot destroy a core, so one shot never finishes a factory.
 5. **Hunter:** drives at the player and shoots.
 6. **Bulwark:** slow, armed, takes many hits and blocks a corridor. It survives a single drone's explosion, but not a factory's.
 7. **Sapper:** unarmed. Wanders, dropping mines behind it. A mine is dark and blinks only now and then. It goes off when the tank drives over it, and can be shot or set off by any other explosion. Drones do not set mines off. It lays them just too far apart to set each other off, and none right beside the tank. A mine stays until something sets it off. Sappers stop laying at 120, so that a long level does not fill up.
@@ -196,7 +196,7 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
 - Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to five on level 7).
-- Next: powderkegs that scatter shrapnel. Pieces fly out from the explosion and explode again where they land or hit something, in place of today's smaller explosions nearby. That makes one more dangerous to shoot. As now, the pieces cut armor but cannot destroy a core.
+- Powderkegs scatter shrapnel, in place of smaller explosions nearby, so that shooting one from close by is a risk. (Done)
 - Check the browser frame rate on the largest maze, full of mines, during a long chain.
 - The first playtest of all nine levels lost this many tanks on each, on average: 0.3, 1.0, 1.5, 0.1, 0.8, 1.0, 0.8, 1.5, 4.25. The goal is a steady rise to about 2.5 on level 9.
 - First pass (done): level 3 gentler, levels 4 to 7 harder, level 9 gentler. Factory armor takes five to seven shells head-on instead of four, the tank's shells go a third further, bonus tanks come half as often, and assassins fire bullets again. Playtest all nine levels again.
