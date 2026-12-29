@@ -31,6 +31,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 8: sound | Done |
 | Step 8b: difficulty | Done |
 | Step 8c: fuel as a clock | Built, to be judged |
+| Step 8d: missiles for the player | Not started |
 | Step 9 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
@@ -249,11 +250,19 @@ Left and right on the menu choose between easy, normal, hard and very hard. (Don
 Playtesting showed that fuel does nothing: a level hands out over eleven minutes of driving at top speed. Its job is to keep the player attacking, so that nobody can wander about, or farm drones for bonus tanks, without trying to finish the level.
 - A full tank lasts about two minutes at top speed. Standing still burns half as much, not nothing.
 - Destroying a factory gives back a minute's worth. Drones give back nothing.
-- On the boss level there is nothing else to refuel from, so each drone gives back 2% there. (It was 1% everywhere.) At 5%, a simulated player who circles and shoots never dropped below about 90%.
+- On the boss level there is nothing else to refuel from, so each drone gives back 2% there. (It was 1% everywhere.) In simulated fights, a player who circles and shoots never dropped below 80%, at 2% or at 5%, because the boss builds so many drones. So there fuel only presses a player who hides.
 - The warning comes at a quarter of a tank, 30 seconds from empty at top speed.
 - These numbers are first guesses. The largest maze takes about 25 seconds to cross in a straight line. Watch out for nagging, above all on level 1, where a new player is still learning.
 - If running low does not change how people play, or only annoys them, remove fuel altogether.
 - **Tests:** standing still runs a tank dry in the end; drones refuel only on the boss level; a factory always gives back the same amount.
+
+### 8d. Missiles for the player
+A few powerful shots to save for the right moment, launched with the right mouse button.
+- Five to a tank. A new tank brings five more, so losing one is not all bad. The panel shows how many are left.
+- They need a key as well, for playing without a mouse. In the browser, a right click must not open the page's menu.
+- To decide: whether they home in on what the turret points at or fly straight; what they are for that shells are not (a bigger bite out of armor, a crowd of drones, or a bulwark); and whether clearing a level refills them.
+- Check what they do to the boss, whose armor and core were balanced against shells. Five must not be enough to skip the fight.
+- **Tests:** a tank has five and no more; they never hurt the player; the count starts afresh with a new tank.
 
 ### 9. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.
