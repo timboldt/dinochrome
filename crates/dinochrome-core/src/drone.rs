@@ -562,11 +562,27 @@ const TWIST_SHARE: f32 = 0.2;
 
 /// The level from which hitting one swarm stirs up the others nearby: the one before the
 /// boss comes back, which has no new kind.
-const NEST_LEVEL: u32 = 2 * BOSS_LEVEL - 1;
+pub const NEST_LEVEL: u32 = 2 * BOSS_LEVEL - 1;
+
+/// How a swarmer moves once it has been stirred up on `level`.
+///
+/// From [`NEST_LEVEL`] that is faster than the tank, so there is no driving away from a
+/// whole nest.
+pub fn angry_hull(level: u32) -> HullParams {
+    let calm = DroneKind::Swarmer.hull(true);
+    if level < NEST_LEVEL {
+        return calm;
+    }
+    HullParams {
+        max_speed: 210.0,
+        accel: 900.0,
+        brake: 900.0,
+    }
+}
 
 /// How common each kind is on [`NEST_LEVEL`]: enough swarmers for there to be others
-/// nearby, and not many of the kinds that take the player's mind off them.
-const NEST_MIX: [u8; KIND_COUNT] = [1, 5, 2, 1, 2, 1, 1, 1, 0];
+/// nearby, and not so many assassins that they take the player's mind off them.
+const NEST_MIX: [u8; KIND_COUNT] = [0, 5, 3, 1, 3, 1, 1, 2, 0];
 
 /// How near a swarm must be to one that is hit to be stirred up as well, in pixels, or
 /// `None` on levels where that does not happen. Four cells, so a careful player can wait
@@ -1259,6 +1275,9 @@ mod tests {
         assert!((1..NEST_LEVEL).all(|level| stirs_up(level).is_none()));
         assert_eq!(NEST_LEVEL, 19);
         assert!(stirs_up(NEST_LEVEL).is_some());
+        let calm = DroneKind::Swarmer.params().hull;
+        assert_eq!(angry_hull(NEST_LEVEL - 1), calm);
+        assert!(angry_hull(NEST_LEVEL).max_speed > HullParams::TANK.max_speed);
     }
 
     #[test]

@@ -838,15 +838,16 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
 }
 
 /// Sends whatever is left of a swarm round the sides of the player, and every other swarm
-/// within `reach` of where it was hit as well.
+/// near where it was hit as well, on levels where they stir each other up.
 fn scatter(
     commands: &mut Commands,
     (group, hit_at): (u64, Vec2),
-    reach: Option<f32>,
+    level: u32,
     quarry: Vec2,
     swarms: &Swarms,
 ) {
     let place = |at: &Transform| at.translation.truncate();
+    let reach = drone::stirs_up(level);
     let mut angry = vec![group];
     for (_, swarm, at, _) in swarms {
         let near = reach.is_some_and(|reach| place(at).distance(hit_at) <= reach);
@@ -867,6 +868,7 @@ fn scatter(
                     way: drone::Flank::new(from, middle),
                     left: drone::FLANK_TIME,
                 },
+                Hull(drone::angry_hull(level)),
                 Plan::default(),
             ));
         }
@@ -895,8 +897,7 @@ pub fn destroy_dead_drones(
                 if let Ok((_, swarm, at, _)) = swarms.get(entity) {
                     let quarry = tank_at.translation.truncate();
                     let hit = (swarm.group, at.translation.truncate());
-                    let reach = drone::stirs_up(run.level);
-                    scatter(&mut commands, hit, reach, quarry, &swarms);
+                    scatter(&mut commands, hit, run.level, quarry, &swarms);
                 }
                 if rammed {
                     spared = Some(tank);
