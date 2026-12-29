@@ -253,10 +253,10 @@ All sounds are made in code, from tones and noise. There are no recordings, so t
 Keep the compressed web build under 6 MB.
 
 ### 8b. Difficulty
-Left and right on the menu choose between easy, normal, hard and very hard. (Done)
-- Only the game's clock changes: 1 on easy, 1.5 on normal, 2.25 on hard and 3.375 on very hard. Each is half as fast again as the last, so every step feels as big as the one before. Very hard is something that even the best player should not be able to beat. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
-- At first these were 0.8, 1, 1.33 and 1.5. Then a good player beat the first ten levels on very hard, and a beginner beat them on normal. So the old normal became easy, and the old very hard became normal. Everything measured or playtested on "normal" before that is what is now easy.
-- The simulation still advances in the same fixed steps, from 60 to 202 a second. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
+Left and right on the menu choose between very easy, easy, normal, hard and very hard. (Done)
+- Only the game's clock changes: 0.67 on very easy, 1 on easy, 1.5 on normal, 2.25 on hard and 3.375 on very hard. Each is half as fast again as the last, so every step feels as big as the one before. Very hard is something that even the best player should not be able to beat. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
+- At first these were 0.8, 1, 1.33 and 1.5. Then a good player beat the first ten levels on very hard, and a beginner beat them on normal. So the old normal became easy, and the old very hard became normal. Everything measured or playtested on "normal" before that is what is now easy. Very easy came later, for the last levels of the second lap.
+- The simulation still advances in the same fixed steps, from 40 to 202 a second. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
 - The choice of walls is gone. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it.
 - Games start at level 1. Choosing another level is now a hidden feature for testing.
 

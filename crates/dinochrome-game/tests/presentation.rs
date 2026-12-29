@@ -1034,6 +1034,7 @@ fn things_move_evenly_at_every_speed() {
     let mut usual = 0.0;
     for difficulty in [
         Difficulty::Easy,
+        Difficulty::VeryEasy,
         Difficulty::Normal,
         Difficulty::Hard,
         Difficulty::VeryHard,

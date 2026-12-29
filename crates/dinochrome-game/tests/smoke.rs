@@ -3246,7 +3246,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowLeft);
     }
-    assert_eq!(config(&app), (3, Difficulty::Easy));
+    assert_eq!(config(&app), (3, Difficulty::VeryEasy));
 
     release(&mut app, KeyCode::ShiftLeft);
     start_playing(&mut app);
@@ -3258,7 +3258,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
 
     // Aiming during the game changes nothing.
     tap(&mut app, KeyCode::ArrowRight);
-    assert_eq!(config(&app), (3, Difficulty::Easy));
+    assert_eq!(config(&app), (3, Difficulty::VeryEasy));
 
     tap(&mut app, KeyCode::Escape);
     tap(&mut app, KeyCode::KeyQ);
@@ -3280,6 +3280,7 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
         ((clock(app) - before) / FIXED_DT).round()
     }
     for (difficulty, expected) in [
+        (Difficulty::VeryEasy, 133.0),
         (Difficulty::Easy, 200.0),
         (Difficulty::Normal, 300.0),
         (Difficulty::Hard, 450.0),
