@@ -86,7 +86,11 @@ pub fn spawn_main_menu(mut commands: Commands) {
                 palette::PHOSPHOR,
             ),
             line(
-                "WASD to drive / MOUSE or LEFT/RIGHT to aim / CLICK or SPACE to fire / ESC to pause",
+                "WASD to drive / MOUSE to aim / CLICK to fire / ESC to pause",
+                palette::PHOSPHOR_DIM,
+            ),
+            line(
+                "RIGHT CLICK or E to launch a missile: five to a tank",
                 palette::PHOSPHOR_DIM,
             ),
             line("Press M to turn the sound off or on", palette::PHOSPHOR_DIM),

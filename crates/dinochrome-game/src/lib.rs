@@ -147,6 +147,7 @@ impl Plugin for SimPlugin {
                     player::sample_drive_input,
                     turret::sample_aim_input,
                     weapon::sample_fire_input,
+                    weapon::sample_launch_input,
                 )
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                     .run_if(in_state(AppState::Playing)),
@@ -178,7 +179,12 @@ impl Plugin for SimPlugin {
                         weapon::shoot_down_missiles,
                     )
                         .chain(),
-                    (weapon::fire_weapons, factory::launch_missiles).chain(),
+                    (
+                        weapon::fire_weapons,
+                        weapon::launch_rockets,
+                        factory::launch_missiles,
+                    )
+                        .chain(),
                     (blast::fly_shrapnel, blast::spread).chain(),
                     factory::regrow_armor,
                     factory::build_drones,

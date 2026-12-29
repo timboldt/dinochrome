@@ -63,6 +63,9 @@ pub struct WeaponParams {
     pub homing: f32,
 }
 
+/// How many rockets a tank carries.
+pub const ROCKETS: u32 = 5;
+
 impl WeaponParams {
     /// The player tank's main gun.
     ///
@@ -76,6 +79,20 @@ impl WeaponParams {
         cooldown: 0.45,
         range: 768.0,
         damage: 20,
+        homing: 0.0,
+    };
+
+    /// The player's missiles, which the code calls rockets to tell them from the homing
+    /// kind that the other side fires.
+    ///
+    /// They fly straight, a little slower than a shell and a little further. What they do
+    /// is up to [`BlastParams::ROCKET`](crate::blast::BlastParams::ROCKET). There is no
+    /// cooldown, because there are only [`ROCKETS`] of them.
+    pub const ROCKET: Self = Self {
+        shell_speed: 480.0,
+        cooldown: 0.0,
+        range: 900.0,
+        damage: 0,
         homing: 0.0,
     };
 

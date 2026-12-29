@@ -18,7 +18,7 @@ use crate::factory::FactoryArmor;
 use crate::player::{Fuel, Tank};
 use crate::run::Run;
 use crate::state::AppState;
-use crate::weapon::{Faction, Health, Homing, Shell};
+use crate::weapon::{Faction, Health, Homing, Rocket, Shell};
 
 /// Whether the player has turned the sound off.
 #[derive(Resource, Debug, Default)]
@@ -107,8 +107,17 @@ pub fn end_voices(
 }
 
 /// Shells that have just been fired.
-type Fired<'w, 's> =
-    Query<'w, 's, (&'static Transform, &'static Faction, Has<Homing>), Added<Shell>>;
+type Fired<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Transform,
+        &'static Faction,
+        Has<Homing>,
+        Has<Rocket>,
+    ),
+    Added<Shell>,
+>;
 
 /// Hit points that may have gone down.
 type Injured<'w, 's> = Query<
@@ -185,8 +194,9 @@ impl Happenings<'_, '_> {
     /// What has happened since the last look, and where.
     fn listen(&mut self) -> Vec<(Sound, Vec2)> {
         let mut heard = Vec::new();
-        for (at, side, homing) in &self.fired {
+        for (at, side, homing, rocket) in &self.fired {
             let sound = match side {
+                Faction::Player if rocket => Sound::Launch,
                 Faction::Player => Sound::Shot,
                 // These get a warning instead.
                 Faction::Hostile if homing => continue,

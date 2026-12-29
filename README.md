@@ -42,6 +42,7 @@ original where the 1982 version was working around hardware limits.
 | Mouse | Aim the turret |
 | `Left` `Right` | Turn the turret instead (tap to nudge, hold to swing) |
 | Left click / `Space` | Fire (hold; the gun's cooldown is the rate limit) |
+| Right click / `E` | Launch a missile (five to a tank) |
 | `Left` `Right` | Choose how hard the game is (on the menu) |
 | `G` | Show every enemy, and what it does (on the menu) |
 | `Enter` / `Space` | Start (from the menu), or leave an end screen |
@@ -157,6 +158,11 @@ out pieces that explode where they come down.
 Each thing in a chain scores more than the last: the second to go up is worth twice its
 points, the third three times, and so on up to ten. Running into a drone scores nothing.
 Every 10,000 points earns another tank, up to six.
+
+Each tank carries five missiles, and every level starts with five again. They fly straight
+and make an explosion that destroys a crowd of drones, or a bulwark, or opens up a factory's
+armor. It does not hurt the tank, but whatever else it sets off still does. It leaves cores
+alone: those take a shell. The boss's armor stands up to it far better than a factory's.
 
 Fuel is always burning, twice as fast at top speed as standing still, and running dry
 destroys the tank. A full tank lasts two minutes at top speed. Destroying a factory puts

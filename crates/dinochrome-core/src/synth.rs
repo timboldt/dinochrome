@@ -29,7 +29,9 @@ const FAR: f32 = 1000.0;
 pub enum Sound {
     /// The player's gun.
     Shot,
-    /// Anyone else's.
+    /// The player launching a missile.
+    Launch,
+    /// Anyone else's gun.
     EnemyShot,
     /// A shell biting into a factory's armor.
     Chip,
@@ -65,8 +67,9 @@ pub enum Sound {
 
 impl Sound {
     /// All of them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Shot,
+        Self::Launch,
         Self::EnemyShot,
         Self::Chip,
         Self::Core,
@@ -116,7 +119,7 @@ impl Sound {
             Self::Missile => 0.14,
             Self::LowFuel => 0.18,
             Self::Bonus | Self::Cleared | Self::Defeat => 0.3,
-            Self::Core | Self::Blast | Self::Rumble => 0.45,
+            Self::Core | Self::Blast | Self::Rumble | Self::Launch => 0.45,
             Self::Victory => 0.5,
             Self::Hurt => 0.6,
             Self::Boom => 0.7,
@@ -130,7 +133,7 @@ impl Sound {
             Self::Shot | Self::Chip => 0.03,
             Self::EnemyShot | Self::Clang | Self::Pop => 0.06,
             Self::Blast | Self::Core => 0.08,
-            Self::Rumble => 0.1,
+            Self::Rumble | Self::Launch => 0.1,
             Self::Hurt => 0.15,
             Self::Boom | Self::Missile => 0.25,
             Self::Cataclysm
@@ -175,6 +178,10 @@ impl Sound {
                     (0.6 * zap + noise.below(4000.0) * decay(t, 0.03)) * decay(t, 0.07)
                 })
             }
+            // A whoosh that rushes away.
+            Self::Launch => make(0.5, |t| {
+                noise.below(sweep(500.0, 2600.0, t / 0.5)) * (t / 0.03).min(1.0) * decay(t, 0.16)
+            }),
             Self::EnemyShot => {
                 let mut tone = Tone::default();
                 make(0.14, |t| {

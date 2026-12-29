@@ -40,13 +40,13 @@ use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
 use dinochrome_game::menu::{GameChoices, LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::mine;
 use dinochrome_game::palette;
-use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
+use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi, Readout};
 use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
 use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::Run;
 use dinochrome_game::sound::{Muted, Voice};
 use dinochrome_game::turret::{Barrel, Turret};
-use dinochrome_game::weapon::{self, Health, Shell};
+use dinochrome_game::weapon::{self, Health, MissileArt, Shell};
 use dinochrome_game::{AppState, DinochromePlugin};
 
 /// The whole game, minus a window and a renderer.
@@ -895,6 +895,30 @@ fn a_missile_is_announced_from_however_far_away() {
     let heard = playing(&mut app);
     assert!(heard.contains(&Sound::Missile), "{heard:?}");
     assert!(!heard.contains(&Sound::EnemyShot), "{heard:?}");
+}
+
+#[test]
+fn the_players_missiles_are_drawn_counted_and_heard() {
+    let mut app = app_with_sound();
+    let line = |app: &mut App| {
+        let mut lines = app.world_mut().query::<(&Readout, &Text)>();
+        lines
+            .iter(app.world())
+            .find(|(which, _)| **which == Readout::Missiles)
+            .expect("a count of missiles")
+            .1
+            .0
+            .clone()
+    };
+    step(&mut app, 1);
+    assert_eq!(line(&mut app), "MISSILES 5");
+    press(&mut app, KeyCode::KeyE);
+    step(&mut app, 2);
+    assert_eq!(line(&mut app), "MISSILES 4");
+    assert_eq!(count::<MissileArt>(&mut app), 1);
+    let heard = playing(&mut app);
+    assert!(heard.contains(&Sound::Launch), "{heard:?}");
+    assert!(!heard.contains(&Sound::Shot), "{heard:?}");
 }
 
 #[test]
