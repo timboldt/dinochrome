@@ -6,7 +6,7 @@ A top-down 2D tank game in Rust and [Bevy](https://bevy.org). You command a lone
 hover tank in a large procedurally generated maze, hunting down the drone
 factories hidden in it.
 
-**Status: nine balanced levels and a boss, and a second lap that is still being built.** A procedurally generated maze, a tank that drives around
+**Status: twenty levels, with a boss on level 10 and a worse one on level 20.** A procedurally generated maze, a tank that drives around
 it and slides along its walls, a turret that aims independently of the hull, and a
 gun. Scattered through the maze are factories that build drones, which hurt to touch even
 when they have no gun. Shoot a hole through a factory's armor and hit the core to
@@ -54,7 +54,7 @@ original where the 1982 version was working around hardware limits.
 The hull swings round to face the way it is driving, and backs up rather than
 spinning when it reverses. The turret keeps its own bearing while the hull turns.
 
-For testing, `Shift` with `Up` or `Down` on the menu changes the level a game starts at.
+For testing, `Shift` with `Up` or `Down` on the menu changes the level a game starts at, and `Shift` with `T` starts it with eight tanks instead of four.
 
 The mouse and the arrow keys take turns with the turret: an arrow key takes it over,
 and moving or clicking the mouse takes it back.

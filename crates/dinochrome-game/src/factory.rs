@@ -138,7 +138,9 @@ pub fn spawn_factories(
                 marking: false,
             },
             Faction::Hostile,
-            FactoryArmor(if maze.boss {
+            FactoryArmor(if maze.boss && run.level == LAST_LEVEL {
+                Armor::last_boss()
+            } else if maze.boss {
                 Armor::boss()
             } else {
                 Armor::new()
@@ -167,7 +169,7 @@ pub fn spawn_factories(
 }
 
 /// Seconds the last boss takes to replace a warden.
-const WARDEN_RECOVERY: f32 = 15.0;
+const WARDEN_RECOVERY: f32 = 8.0;
 
 /// What every factory has built, and which of that is a warden.
 type Output<'w, 's> = (
@@ -304,7 +306,7 @@ pub fn build_drones(
 /// They come round from one side and then the other, each by a different amount.
 pub fn launch_missiles(
     mut commands: Commands,
-    maze: Res<Maze>,
+    (maze, run): (Res<Maze>, Res<Run>),
     mut rng: ResMut<SimRandom>,
     mut bosses: Query<(&Transform, &FactoryArmor, &mut Launcher)>,
     tanks: Query<&Transform, With<Tank>>,
@@ -337,6 +339,9 @@ pub fn launch_missiles(
         if launcher.sighted < BOSS_REACTION || !launcher.gun.fire() {
             continue;
         }
+        // The last boss aims every other missile, on average, at where the tank will be. So
+        // going round and round one way no longer leaves them all behind.
+        let leads = run.level == LAST_LEVEL && rng.unit() < 0.5;
         let mut swing = launcher.side * rng.range(SWING.0, SWING.1);
         launcher.side = -launcher.side;
         // From the corner that saw the tank, or else from whichever edge faces it.
@@ -357,6 +362,7 @@ pub fn launch_missiles(
             post + edge,
             heading,
             swing,
+            leads,
         );
     }
 }

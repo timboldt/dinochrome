@@ -95,6 +95,10 @@ pub struct Shell {
 #[derive(Component, Debug)]
 pub struct Homing(pub f32);
 
+/// Marks a missile that aims at where the tank is going to be.
+#[derive(Component, Debug)]
+pub struct Leads;
+
 /// Marks a missile that finds its own way through the maze.
 #[derive(Component, Debug, Default)]
 pub struct Tracker {
@@ -160,8 +164,9 @@ pub fn spawn_missile(
     at: Vec2,
     heading: Vec2,
     swing: f32,
+    leads: bool,
 ) {
-    commands.spawn((
+    let mut missile = commands.spawn((
         Shell {
             damage: gun.damage,
             range_left: gun.range,
@@ -173,6 +178,9 @@ pub fn spawn_missile(
         GridCollider(MISSILE_RADIUS),
         Transform::from_xyz(at.x, at.y, Z_SHELL),
     ));
+    if leads {
+        missile.insert(Leads);
+    }
 }
 
 /// Radius of a missile's collider, in pixels. Barely bigger than a shell's, so that
@@ -363,6 +371,7 @@ type Missiles<'w, 's> = Query<
         &'static Homing,
         Option<&'static Swing>,
         Option<&'static mut Tracker>,
+        Has<Leads>,
     ),
     Without<player::Tank>,
 >;
@@ -372,13 +381,14 @@ pub fn guide_missiles(
     mut commands: Commands,
     maze: Res<Maze>,
     nav: Res<NavGrid>,
-    tanks: Query<&Transform, With<player::Tank>>,
+    tanks: Query<(&Transform, &Velocity), With<player::Tank>>,
     mut missiles: Missiles,
 ) {
-    let Some(tank) = tanks.iter().next().map(|at| at.translation.truncate()) else {
+    let Some((tank, moving)) = tanks.iter().next() else {
         return;
     };
-    for (missile, transform, mut velocity, _, homing, swing, tracker) in &mut missiles {
+    let tank = tank.translation.truncate();
+    for (missile, transform, mut velocity, _, homing, swing, tracker, leads) in &mut missiles {
         let at = transform.translation.truncate();
         if let Some(mut tracker) = tracker {
             let straight = tank - at;
@@ -405,11 +415,16 @@ pub fn guide_missiles(
             if swing.is_some() && straight.length() < weapon::COMMIT {
                 continue;
             }
-            let round = weapon::swing_in(straight, swing.map_or(0.0, |swing| swing.0));
+            let aim = if leads {
+                weapon::lead(straight, moving.0, velocity.length())
+            } else {
+                straight
+            };
+            let round = weapon::swing_in(aim, swing.map_or(0.0, |swing| swing.0));
             let toward = if can_swing(&maze, at, round, tank) {
                 round
             } else {
-                straight
+                aim
             };
             velocity.0 = weapon::home_in(velocity.0, toward, homing.0, FIXED_DT);
         }
@@ -442,7 +457,7 @@ pub fn shoot_down_missiles(
     tanks: Query<Entity, With<player::Tank>>,
 ) {
     let mut spent = Vec::new();
-    for (missile, at, velocity, radius, _, swing, _) in &missiles {
+    for (missile, at, velocity, radius, _, swing, ..) in &missiles {
         let size = if swing.is_some() {
             SWING_TARGET
         } else {
@@ -654,14 +669,17 @@ pub struct Flame;
 /// Everything drawn as a missile: theirs and the player's.
 type LooksLikeAMissile = Or<(With<Homing>, With<Rocket>)>;
 
+/// Missiles without a picture: whether each is the player's, and whether it aims ahead.
+type UndrawnMissiles<'w, 's> =
+    Query<'w, 's, (Entity, Has<Rocket>, Has<Leads>), (LooksLikeAMissile, Without<Visibility>)>;
+
 /// Gives every missile its picture: a slim body with a flame behind it.
-pub fn attach_missile_sprites(
-    mut commands: Commands,
-    missiles: Query<(Entity, Has<Rocket>), (LooksLikeAMissile, Without<Visibility>)>,
-) {
-    for (entity, own) in &missiles {
+pub fn attach_missile_sprites(mut commands: Commands, missiles: UndrawnMissiles) {
+    for (entity, own, leads) in &missiles {
         let color = if own {
             palette::SHELL
+        } else if leads {
+            palette::LEADING_MISSILE
         } else {
             palette::MISSILE
         };

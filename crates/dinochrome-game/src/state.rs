@@ -8,7 +8,7 @@ use dinochrome_core::{FIXED_DT, LAST_LEVEL, is_boss_level};
 use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
 use crate::player::Tank;
-use crate::run::Run;
+use crate::run::{EXTRA_TANKS, Run, TANKS};
 use crate::weapon::Health;
 
 /// The screens the app can be in.
@@ -182,8 +182,9 @@ pub const LAST_START: u32 = LAST_LEVEL;
 
 /// Changes how hard the game is, with left and right.
 ///
-/// With shift held, up and down change the level it starts at. That is for testing, and
-/// the menu does not mention it.
+/// With shift held, up and down change the level it starts at, and T switches between the
+/// usual number of tanks and more. Those are for testing, and the menu does not mention
+/// them.
 pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfig>) {
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let pressed = |key| u32::from(shift && keys.just_pressed(key));
@@ -200,6 +201,13 @@ pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfi
     );
     if level != config.level && pressed(KeyCode::ArrowUp) + pressed(KeyCode::ArrowDown) > 0 {
         config.level = level;
+    }
+    if pressed(KeyCode::KeyT) > 0 {
+        config.tanks = if config.tanks == TANKS {
+            EXTRA_TANKS
+        } else {
+            TANKS
+        };
     }
     let harder = keys.just_pressed(KeyCode::ArrowRight);
     let easier = keys.just_pressed(KeyCode::ArrowLeft);

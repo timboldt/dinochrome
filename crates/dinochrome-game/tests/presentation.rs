@@ -888,7 +888,7 @@ fn a_missile_is_announced_from_however_far_away() {
         .expect("somewhere open");
     assert_eq!(synth::loudness(at.distance(tank)), 0.0);
     let mut commands = app.world_mut().commands();
-    weapon::spawn_missile(&mut commands, WeaponParams::BOSS, at, Vec2::X, 0.0);
+    weapon::spawn_missile(&mut commands, WeaponParams::BOSS, at, Vec2::X, 0.0, false);
     step(&mut app, 1);
     let heard = playing(&mut app);
     assert!(heard.contains(&Sound::Missile), "{heard:?}");
@@ -1070,6 +1070,12 @@ fn the_menu_only_mentions_the_level_once_it_has_been_changed() {
     assert_eq!(
         choices(&mut app),
         "Start at level 2 of 20   Difficulty: easy"
+    );
+    tap(&mut app, KeyCode::KeyT);
+    step(&mut app, 1);
+    assert_eq!(
+        choices(&mut app),
+        "Start at level 2 of 20   8 tanks   Difficulty: easy"
     );
 }
 

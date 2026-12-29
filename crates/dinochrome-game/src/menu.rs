@@ -6,7 +6,7 @@ use dinochrome_core::score::Report;
 
 use crate::maze::MazeConfig;
 use crate::palette;
-use crate::run::Run;
+use crate::run::{Run, TANKS};
 use crate::state::LAST_START;
 
 /// Marks entities belonging to the main menu overlay.
@@ -107,7 +107,10 @@ pub struct GameChoices;
 pub fn draw_choices(config: Res<MazeConfig>, mut lines: Query<&mut Text, With<GameChoices>>) {
     for mut text in &mut lines {
         let mut now = format!("Difficulty: {}", config.difficulty.name());
-        // Starting further on is for testing, so it only shows once it is used.
+        // These two are for testing, so they only show once they are used.
+        if config.tanks != TANKS {
+            now = format!("{} tanks   {now}", config.tanks);
+        }
         if config.level != 1 {
             now = format!("Start at level {} of {LAST_START}   {now}", config.level);
         }

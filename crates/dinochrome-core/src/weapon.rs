@@ -69,6 +69,15 @@ pub fn swing_in(toward: Vec2, swing: f32) -> Vec2 {
     Vec2::from_angle(swing * share).rotate(toward)
 }
 
+/// The furthest ahead a missile looks when it aims at where its target will be, in seconds.
+const LONGEST_LEAD: f32 = 1.2;
+
+/// Where a target `toward` away will be by the time a missile gets there, if the target
+/// keeps going at `velocity`.
+pub fn lead(toward: Vec2, velocity: Vec2, missile_speed: f32) -> Vec2 {
+    toward + velocity * (toward.length() / missile_speed).min(LONGEST_LEAD)
+}
+
 /// The least and the most a missile from the boss swings to one side, in radians.
 pub const SWING: (f32, f32) = (0.3, 0.8);
 
@@ -233,6 +242,19 @@ impl Default for Weapon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missile_that_leads_aims_ahead_of_a_moving_target_only() {
+        let toward = Vec2::new(340.0, 0.0);
+        assert_eq!(lead(toward, Vec2::ZERO, 340.0), toward);
+        assert_eq!(
+            lead(toward, Vec2::Y * 180.0, 340.0),
+            Vec2::new(340.0, 180.0)
+        );
+        // But never very far ahead.
+        let far = lead(toward * 10.0, Vec2::Y * 100.0, 340.0);
+        assert!((far.y - 100.0 * LONGEST_LEAD).abs() < 1e-3);
+    }
 
     #[test]
     fn a_boss_reloads_faster_as_it_loses_its_core() {

@@ -11,7 +11,7 @@ use dinochrome_core::maze::{self, MazeParams};
 use dinochrome_core::{Cell, Difficulty, Grid, SimRng, is_boss_level};
 
 use crate::palette;
-use crate::run::Run;
+use crate::run::{Run, TANKS};
 
 /// Draw order for wall sprites: behind everything that moves.
 const Z_WALL: f32 = -1.0;
@@ -60,6 +60,8 @@ pub struct MazeConfig {
     pub level: u32,
     /// How fast the game runs.
     pub difficulty: Difficulty,
+    /// How many tanks a game starts with.
+    pub tanks: u32,
 }
 
 impl Default for MazeConfig {
@@ -74,6 +76,7 @@ impl Default for MazeConfig {
             seed: None,
             level: 1,
             difficulty: Difficulty::default(),
+            tanks: TANKS,
         }
     }
 }

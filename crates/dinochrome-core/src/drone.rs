@@ -592,9 +592,10 @@ pub fn stirs_up(level: u32) -> Option<f32> {
     (level == NEST_LEVEL).then_some(384.0)
 }
 
-/// The same for the last boss. Hunters and assassins fire homing missiles by then, and
-/// with the boss's own there would be no time to shoot at anything else.
-const LAST_BOSS_MIX: [u8; KIND_COUNT] = [2, 2, 2, 0, 0, 1, 0, 0, 0];
+/// The same for the last boss. An assassin now and then keeps the player from stopping to
+/// shoot. Hunters fire homing missiles by then as well, and both, with the boss's own,
+/// would leave no time to shoot at anything else.
+const LAST_BOSS_MIX: [u8; KIND_COUNT] = [2, 2, 2, 0, 0, 1, 0, 1, 0];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
@@ -1205,10 +1206,11 @@ mod tests {
                 }
             }
         }
-        // Nothing that fires missiles alongside the last boss.
+        // Of those that fire missiles, only assassins fight alongside the last boss.
         for kind in DroneKind::ALL {
             let missiles = kind.weapon(true).is_some_and(|gun| gun.homing > 0.0);
-            assert!(!missiles || spawn_weights(LAST_LEVEL)[kind as usize] == 0.0);
+            let built = spawn_weights(LAST_LEVEL)[kind as usize] > 0.0;
+            assert!(!missiles || built == (kind == DroneKind::Assassin));
         }
         for kind in DroneKind::ALL {
             assert!((0..=BOSS_LEVEL).all(|level| !kind.is_twisted(level)));
