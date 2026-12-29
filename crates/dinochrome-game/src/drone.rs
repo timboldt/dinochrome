@@ -132,20 +132,30 @@ const SETTLE: f32 = 12.0;
 /// keeps to its ring, and one that comes out to meet the player.
 pub fn spawn_wardens(commands: &mut Commands, maze: &Maze, boss: Entity, post: Vec2, threat: Vec2) {
     let out = (threat - post).normalize_or(Vec2::X);
-    let mut put = |out: Vec2, marker: Option<drone::Marker>| {
+    for (out, marks) in [(out, false), (out.perp(), true)] {
         let at = post + out * drone::GUARD_RING;
-        let cell = maze.grid.cell_at(at);
-        let warden = spawn(commands, DroneKind::Warden, at, cell, boss, 0);
-        if marker.is_some() {
-            commands.entity(warden).insert((
-                Hull(drone::MARKER_HULL),
-                Health(health::Health::new(drone::MARKER_HEALTH)),
-            ));
-        }
-        commands.entity(warden).insert(Guard { post, marker });
-    };
-    put(out, None);
-    put(out.perp(), Some(drone::Marker::default()));
+        spawn_warden(commands, (at, maze.grid.cell_at(at)), boss, post, marks);
+    }
+}
+
+/// Creates one warden of the boss at `post`, in the place and cell given. It comes out to
+/// mark the player if `marks`, and keeps to its ring if not.
+pub fn spawn_warden(
+    commands: &mut Commands,
+    (at, cell): (Vec2, IVec2),
+    boss: Entity,
+    post: Vec2,
+    marks: bool,
+) {
+    let warden = spawn(commands, DroneKind::Warden, at, cell, boss, 0);
+    if marks {
+        commands.entity(warden).insert((
+            Hull(drone::MARKER_HULL),
+            Health(health::Health::new(drone::MARKER_HEALTH)),
+        ));
+    }
+    let marker = marks.then(drone::Marker::default);
+    commands.entity(warden).insert(Guard { post, marker });
 }
 
 /// How far ahead a drone that weaves looks out for walls, in pixels.

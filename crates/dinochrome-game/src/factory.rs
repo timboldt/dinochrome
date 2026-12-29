@@ -27,7 +27,7 @@ use dinochrome_core::production::{self, Production};
 use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone};
 
 use crate::blast;
-use crate::drone::{self, BuiltBy, Doorway, Drone};
+use crate::drone::{self, BuiltBy, Doorway, Drone, Guard};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
@@ -45,6 +45,8 @@ pub struct Factory {
     /// Not a limit — it only ever goes up. It is the serial number that staggers
     /// its drones' route recomputes so a fleet does not all think on the same tick.
     pub built: u32,
+    /// Whether what it is building is a new warden.
+    pub replacing: bool,
 }
 
 /// Seconds before a factory at its cap tries again.
@@ -98,6 +100,7 @@ pub fn spawn_factories(
             Factory {
                 line: Production::part_way(run.level, share),
                 built: 0,
+                replacing: false,
             },
             Faction::Hostile,
             FactoryArmor(if maze.boss {
@@ -126,11 +129,23 @@ pub fn build_drones(
     run: Res<Run>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &FactoryArmor, &mut Factory)>,
-    built: Query<(&BuiltBy, &Drone)>,
+    built: Query<(&BuiltBy, &Drone, Option<&Guard>)>,
     tanks: Query<&Transform, With<Tank>>,
 ) {
     let tank = tanks.iter().next().map(|at| at.translation.truncate());
     for (entity, transform, armor, mut factory) in &mut factories {
+        // A boss that has lost a warden drops what it is doing and builds another, from
+        // the beginning, so that there is always a while without it.
+        let lost = if maze.boss {
+            lost_warden(entity, &built)
+        } else {
+            None
+        };
+        if lost.is_some() && !factory.replacing {
+            factory.line.restart();
+        }
+        factory.replacing = lost.is_some();
+
         if !factory.line.tick(FIXED_DT) {
             continue;
         }
@@ -141,12 +156,13 @@ pub fn build_drones(
         // against a handful of factories this is a few dozen comparisons, twice a
         // second, per factory at its limit.
         //
-        // Wardens are not built, so they do not count.
+        // Wardens are extra, so they do not count.
         let mine = built
             .iter()
-            .filter(|(by, drone)| by.0 == entity && drone.kind != DroneKind::Warden);
-        let live = core_drone::places_taken(mine.map(|(_, drone)| drone.kind));
-        if live >= production::live_cap(run.level) + factory.line.extra_room() {
+            .filter(|(by, drone, _)| by.0 == entity && drone.kind != DroneKind::Warden);
+        let live = core_drone::places_taken(mine.map(|(_, drone, _)| drone.kind));
+        let room = production::live_cap(run.level) + factory.line.extra_room();
+        if lost.is_none() && live >= room {
             factory.line.hold(CAP_RETRY);
             continue;
         }
@@ -176,12 +192,18 @@ pub fn build_drones(
             continue;
         };
 
+        let center = maze.grid.cell_center(door);
+        if let Some(marks) = lost {
+            drone::spawn_warden(&mut commands, (center, door), entity, at, marks);
+            factory.line.restart();
+            continue;
+        }
+
         let Some(kind) = core_drone::kind_at(run.level, rng.unit()) else {
             // Level zero builds nothing.
             factory.line.restart();
             continue;
         };
-        let center = maze.grid.cell_center(door);
         drone::spawn_group(
             &mut commands,
             kind,
@@ -198,6 +220,16 @@ pub fn build_drones(
         factory.built += 1;
         factory.line.restart();
     }
+}
+
+/// Which of its wardens a boss is missing, if either: `true` for the one that marks the
+/// player. The one that shields the boss comes first.
+fn lost_warden(boss: Entity, built: &Query<(&BuiltBy, &Drone, Option<&Guard>)>) -> Option<bool> {
+    [false, true].into_iter().find(|marks| {
+        !built.iter().any(|(by, _, guard)| {
+            by.0 == boss && guard.is_some_and(|guard| guard.marker.is_some() == *marks)
+        })
+    })
 }
 
 /// Grows every factory's armor back, a little at a time.

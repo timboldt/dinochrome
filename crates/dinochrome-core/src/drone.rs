@@ -67,7 +67,7 @@ pub enum DroneKind {
     /// Pathfinds. There is no corner it does not know the way around; the only
     /// thing that beats it is killing it.
     Assassin,
-    /// Guards the boss, and is never built by a factory. A living shield: unarmed, very
+    /// Guards the boss, which builds a new one only when it has lost one. A living shield: unarmed, very
     /// tough, and always trying to be between you and what it guards.
     Warden,
 }
@@ -112,7 +112,8 @@ impl DroneKind {
             Self::Hunter => 100,
             Self::Bulwark => 150,
             Self::Assassin => 200,
-            Self::Warden => 250,
+            // Not much for its health, because there is always another.
+            Self::Warden => 100,
         }
     }
 

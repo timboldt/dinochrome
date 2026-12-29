@@ -25,7 +25,7 @@ use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
 use dinochrome_core::drone::{GUARD_RING, places_taken};
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
-use dinochrome_core::production::live_cap;
+use dinochrome_core::production::{Production, live_cap};
 use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, WALL_THICKNESS, collision, path};
@@ -2300,6 +2300,48 @@ fn wardens_do_not_use_up_the_boss_factory_limit() {
     step(&mut app, 2400);
     assert_eq!(count::<Guard>(&mut app), WARDENS);
     assert_eq!(places(&mut app), live_cap(BOSS_LEVEL) + WARDENS);
+}
+
+#[test]
+fn a_lost_warden_is_the_next_thing_the_boss_builds() {
+    for marking in [false, true] {
+        let mut app = headless_app(boss_level(7));
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        // Long enough for the boss to have all the drones it may.
+        step(&mut app, 2400);
+        let full = places(&mut app);
+        let lost = wardens(&mut app, marking)[0];
+        app.world_mut().despawn(lost);
+
+        // Not at once, even though the boss had a drone waiting for a place.
+        let wait = (Production::new(BOSS_LEVEL).interval() * 60.0) as u32;
+        step(&mut app, wait - 30);
+        assert_eq!(wardens(&mut app, marking).len(), 0, "too soon");
+        step(&mut app, 60);
+        assert_eq!(wardens(&mut app, marking).len(), 1, "marking: {marking}");
+        assert_eq!(wardens(&mut app, !marking).len(), 1);
+        step(&mut app, 600);
+        assert_eq!(count::<Guard>(&mut app), WARDENS);
+        assert_eq!(places(&mut app), full);
+    }
+}
+
+#[test]
+fn a_boss_that_loses_both_wardens_builds_the_shield_first() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    for marking in [false, true] {
+        let lost = wardens(&mut app, marking)[0];
+        app.world_mut().despawn(lost);
+    }
+    let wait = (Production::new(BOSS_LEVEL).interval() * 60.0) as u32;
+    step(&mut app, wait + 30);
+    assert_eq!(wardens(&mut app, false).len(), 1);
+    assert_eq!(wardens(&mut app, true).len(), 0);
+    step(&mut app, wait);
+    assert_eq!(wardens(&mut app, true).len(), 1);
 }
 
 #[test]
