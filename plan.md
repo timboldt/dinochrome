@@ -229,7 +229,8 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it earns a tank
 **The second lap**, one twist to a PR so that each can be judged by itself
 - **The road there.** (Done) Levels 11 to 19 use the same mixes of drones as levels 1 to 9, built as fast and in the same numbers as on level 9. A kind without its twist yet is as it was on the first lap. A drone with a twist carries a white light in the middle.
 - **Drifters.** (Done, from level 11) Drawn toward the player: at six corners in ten they take the way that leads nearer, and otherwise they wander. They have no other way of attacking, but there is no more ignoring them.
-- **Still to do:** swarmers (12), lancers (13), powderkegs (14), hunters (15), bulwarks (16), sappers (17), assassins (18). Then perhaps something new for the boss on level 20.
+- **Swarmers.** (Done, from level 12) When one of a group is destroyed, whatever is left of it splits up, goes round the player on both sides, and comes in from there. Shooting one takes the whole group with it more than half the time, so a careless shot is a gamble. A missile, or a shot while they are bunched up, is the answer.
+- **Still to do:** lancers (13), powderkegs (14), hunters (15), bulwarks (16), sappers (17), assassins (18). Then perhaps something new for the boss on level 20.
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
 - **Twist ideas:** powderkegs drawn toward the player too, hunters that see further or fire missiles too, faster lancers, sappers whose mines are harder to spot.
 - **Showing it:** a drone with a twist needs to look a little different, so that it is a fair warning.
@@ -244,9 +245,9 @@ Keep the compressed web build under 6 MB.
 
 ### 8b. Difficulty
 Left and right on the menu choose between easy, normal, hard and very hard. (Done)
-- Only the game's clock changes: 1 on easy, 1.5 on normal, 2 on hard and 3 on very hard, which even the best player should not be able to beat. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
+- Only the game's clock changes: 1 on easy, 1.5 on normal, 2.25 on hard and 3.375 on very hard. Each is half as fast again as the last, so every step feels as big as the one before. Very hard is something that even the best player should not be able to beat. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
 - At first these were 0.8, 1, 1.33 and 1.5. Then a good player beat the first ten levels on very hard, and a beginner beat them on normal. So the old normal became easy, and the old very hard became normal. Everything measured or playtested on "normal" before that is what is now easy.
-- The simulation still advances in the same fixed steps, from 60 to 180 a second. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
+- The simulation still advances in the same fixed steps, from 60 to 202 a second. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
 - The choice of walls is gone. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it.
 - Games start at level 1. Choosing another level is now a hidden feature for testing.
 

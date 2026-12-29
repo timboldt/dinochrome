@@ -104,10 +104,12 @@ impl DroneKind {
     /// The first level on which this kind comes with a twist, if it has one: the same
     /// level of the second lap that it first appeared on in the first.
     ///
-    /// Drifters are drawn toward the player: see [`drawn_step`].
+    /// Drifters are drawn toward the player: see [`drawn_step`]. When one of a group of
+    /// swarmers is destroyed, the others come at the player from the sides: see
+    /// [`Flank`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
-            Self::Drifter => Some(BOSS_LEVEL + self.unlock_level()),
+            Self::Drifter | Self::Swarmer => Some(BOSS_LEVEL + self.unlock_level()),
             _ => None,
         }
     }
@@ -664,6 +666,57 @@ pub fn greedy_step(
         .or_else(|| wander_step(grid, at, came_from, roll))
 }
 
+/// The nearest a flanking swarmer comes to the player while it goes round, in pixels.
+const FLANK_DISTANCE: f32 = 230.0;
+
+/// How far round it goes before it attacks, in radians.
+const FLANK_TURN: f32 = 1.3;
+
+/// How far ahead along its way round it aims, in radians.
+const FLANK_AHEAD: f32 = 0.6;
+
+/// How much closer it aims to be by then, as a share of how far away it is.
+const FLANK_CLOSING: f32 = 0.8;
+
+/// The longest a swarmer goes round before it comes in regardless, in seconds.
+pub const FLANK_TIME: f32 = 6.0;
+
+/// How near the player a flanking swarmer that has got round drops everything and drives
+/// straight at them, in pixels.
+pub const FLANK_LUNGE: f32 = 150.0;
+
+/// The way round the player for one of the survivors of a broken swarm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flank {
+    /// Where it set out from, as seen from the player.
+    start: Vec2,
+    /// Which way round it goes: 1 for anticlockwise, and -1 for clockwise.
+    side: f32,
+}
+
+impl Flank {
+    /// Sets out from `start`, when the middle of the survivors is at `swarm`, both as seen
+    /// from the player. Each goes round the side it is already on, so two split up.
+    pub fn new(start: Vec2, swarm: Vec2) -> Self {
+        let side = if swarm.perp_dot(start) >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        Self { start, side }
+    }
+
+    /// Where to head from `now`, both as seen from the player, or `None` once it is far
+    /// enough round to attack.
+    ///
+    /// Always a little further round, so it never cuts across in front of the player.
+    pub fn next(&self, now: Vec2) -> Option<Vec2> {
+        let gone = wrap_angle(now.to_angle() - self.start.to_angle()) * self.side;
+        let ahead = Vec2::from_angle(FLANK_AHEAD * self.side).rotate(now.normalize_or(Vec2::X));
+        (gone < FLANK_TURN).then(|| ahead * (now.length() * FLANK_CLOSING).max(FLANK_DISTANCE))
+    }
+}
+
 /// How often a wanderer that is drawn toward the player gives in to it.
 const PULL: f32 = 0.6;
 
@@ -988,6 +1041,32 @@ mod tests {
         }
         assert!(DroneKind::Drifter.is_twisted(BOSS_LEVEL + 1));
         assert!(DroneKind::Drifter.is_twisted(LAST_LEVEL));
+        assert!(!DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 1));
+        assert!(DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 2));
+    }
+
+    #[test]
+    fn survivors_go_round_opposite_sides_and_keep_their_distance() {
+        let swarm = Vec2::new(400.0, 0.0);
+        let mut ends = Vec::new();
+        for aside in [20.0, -20.0] {
+            let mut now = swarm + Vec2::Y * aside;
+            let way = Flank::new(now, swarm);
+            let mut steps = 0;
+            while let Some(next) = way.next(now) {
+                now += (next - now).clamp_length_max(5.0);
+                assert!(now.length() > 200.0, "too near at {now}");
+                steps += 1;
+                assert!(steps < 500, "going round for ever");
+            }
+            ends.push(now.y);
+        }
+        assert!(ends[0] > 150.0 && ends[1] < -150.0, "{ends:?}");
+        assert!(
+            Flank::new(Vec2::ZERO, Vec2::ZERO)
+                .next(Vec2::ZERO)
+                .is_some()
+        );
     }
 
     #[test]

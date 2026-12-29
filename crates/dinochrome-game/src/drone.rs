@@ -118,6 +118,18 @@ pub struct Swarm {
     pace: f32,
 }
 
+/// What is left of a swarm with a twist, coming round the side of the player.
+#[derive(Component, Debug)]
+pub struct Flanker {
+    /// Its way round.
+    way: drone::Flank,
+    /// Seconds left to get round. It attacks once they are up, or it is there.
+    left: f32,
+}
+
+/// Seconds between a flanker's route recomputes.
+const FLANKER_REPATH: f32 = 0.4;
+
 /// What a warden is guarding, and how.
 #[derive(Component, Debug)]
 pub struct Guard {
@@ -353,6 +365,7 @@ type Steerable<'w, 's> = Query<
         Option<&'static mut Charge>,
         Option<&'static mut Guard>,
         Has<Twisted>,
+        Option<&'static mut Flanker>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -395,8 +408,18 @@ pub fn steer_drones(
         }
     }
 
-    for (drone, transform, mut waypoint, plan, mut swarm, charge, guard, twisted, mut drive) in
-        &mut drones
+    for (
+        drone,
+        transform,
+        mut waypoint,
+        plan,
+        mut swarm,
+        charge,
+        guard,
+        twisted,
+        flanker,
+        mut drive,
+    ) in &mut drones
     {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
@@ -417,6 +440,25 @@ pub fn steer_drones(
         }
         let cell = nav.open_cell_at(at);
         let mut plan = plan;
+        let flanking = flanker.is_some();
+        // The next point on its way round, until it is ready to attack.
+        let mut detour = None;
+        // Where it is going, if it is going anywhere in particular.
+        let mut goal = quarry_cell;
+        if let (Some(mut flanker), Some(quarry)) = (flanker, quarry)
+            && flanker.left > 0.0
+        {
+            flanker.left -= FIXED_DT;
+            if let Some(next) = flanker.way.next(at - quarry) {
+                // Inside the outer wall, wherever the player is.
+                let edge = Vec2::splat(CELL_SIZE * 1.5);
+                let next = (quarry + next).clamp(edge, nav.world_size() - edge);
+                goal = Some(nav.open_cell_at(next));
+                detour = Some(next);
+            } else {
+                flanker.left = 0.0;
+            }
+        }
 
         // A drone that has come off its route — spawned onto a cell it was not
         // expecting, say — re-anchors on where it actually is. Left
@@ -430,9 +472,13 @@ pub fn steer_drones(
         if let Some(plan) = plan.as_deref_mut() {
             plan.countdown -= FIXED_DT;
             if plan.countdown <= 0.0 {
-                plan.countdown = params.repath;
+                plan.countdown = if flanking {
+                    FLANKER_REPATH
+                } else {
+                    params.repath
+                };
                 plan.route.clear();
-                if let Some(goal) = quarry_cell
+                if let Some(goal) = goal
                     && let Some(route) = path::find_path(&nav, cell, goal)
                 {
                     // Reversed so that walking the route is a `pop`, and without
@@ -475,6 +521,9 @@ pub fn steer_drones(
                 .as_deref_mut()
                 .and_then(|plan| next_planned(&mut plan.route, from));
             let chosen = match params.pursuit {
+                _ if flanking => {
+                    planned.or_else(|| greedy_or_wander(&nav, from, goal, came_from, roll))
+                }
                 Pursuit::Wander if twisted && quarry_cell.is_some() => quarry_cell
                     .and_then(|goal| drone::drawn_step(&nav, from, goal, came_from, roll)),
                 Pursuit::Wander | Pursuit::Guard => drone::wander_step(&nav, from, came_from, roll),
@@ -509,10 +558,18 @@ pub fn steer_drones(
             _ => 0.0,
         };
         let width = params.radius - slack;
-        let lunge = quarry.filter(|quarry| {
-            at.distance(*quarry) <= params.lunge
-                && collision::is_clear_run(&maze.grid, &buildings, at, width, *quarry)
-        });
+        let reach = if flanking {
+            drone::FLANK_LUNGE
+        } else {
+            params.lunge
+        };
+        let is_clear = |to: Vec2| collision::is_clear_run(&maze.grid, &buildings, at, width, to);
+        // One going round does not attack yet, however near the player it passes. With
+        // room to, it steers straight for the next point on its way.
+        let lunge = match detour {
+            Some(next) => Some(next).filter(|next| is_clear(*next)),
+            None => quarry.filter(|quarry| at.distance(*quarry) <= reach && is_clear(*quarry)),
+        };
 
         // Otherwise drive along the lane to the next cell. `normalize_or_zero`
         // rather than an unchecked normalize because a drone sitting exactly on
@@ -576,6 +633,10 @@ fn lane_point(nav: &NavGrid, buildings: &[Aabb], waypoint: &Waypoint, radius: f3
         middle
     }
 }
+
+/// The members of every swarm with a twist.
+type Swarms<'w, 's> =
+    Query<'w, 's, (Entity, &'static Swarm, &'static Transform, &'static Health), With<Twisted>>;
 
 /// Every drone with a gun.
 type Armed<'w, 's> = Query<
@@ -669,6 +730,25 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
     }
 }
 
+/// Sends whatever is left of a swarm round the sides of the player.
+fn scatter(commands: &mut Commands, group: u64, quarry: Vec2, swarms: &Swarms) {
+    let left: Vec<(Entity, Vec2)> = swarms
+        .iter()
+        .filter(|(_, swarm, _, health)| swarm.group == group && !health.is_dead())
+        .map(|(entity, _, at, _)| (entity, at.translation.truncate() - quarry))
+        .collect();
+    let middle = left.iter().map(|(_, from)| *from).sum::<Vec2>() / left.len().max(1) as f32;
+    for (entity, from) in left {
+        commands.entity(entity).remove::<Swarm>().insert((
+            Flanker {
+                way: drone::Flank::new(from, middle),
+                left: drone::FLANK_TIME,
+            },
+            Plan::default(),
+        ));
+    }
+}
+
 /// Blows up the drones that have been destroyed, which earns points, and some fuel
 /// on the boss's level.
 ///
@@ -677,7 +757,8 @@ pub fn destroy_dead_drones(
     mut commands: Commands,
     maze: Res<Maze>,
     drones: Query<(Entity, &Drone, &Transform, &Health, Has<blast::Rammed>)>,
-    mut tanks: Query<(Entity, &mut Fuel), With<Tank>>,
+    swarms: Swarms,
+    mut tanks: Query<(Entity, &mut Fuel, &Transform), With<Tank>>,
     mut run: ResMut<Run>,
 ) {
     for (entity, drone, transform, health, rammed) in &drones {
@@ -686,7 +767,11 @@ pub fn destroy_dead_drones(
                 run.tally.drone(drone.kind.points());
             }
             let mut spared = None;
-            for (tank, mut fuel) in &mut tanks {
+            for (tank, mut fuel, tank_at) in &mut tanks {
+                if let Ok((_, swarm, ..)) = swarms.get(entity) {
+                    let quarry = tank_at.translation.truncate();
+                    scatter(&mut commands, swarm.group, quarry, &swarms);
+                }
                 if rammed {
                     spared = Some(tank);
                 } else if maze.boss {
