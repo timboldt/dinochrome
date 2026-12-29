@@ -29,6 +29,8 @@ pub struct BlastParams {
     /// The smaller explosions it goes on setting off around itself, if it does: an
     /// [`Inferno`].
     pub secondary: Option<&'static BlastParams>,
+    /// The explosion each of the pieces it throws out ends in, if it throws any.
+    pub shrapnel: Option<&'static BlastParams>,
     /// Whether it can destroy a factory's core, once there is a way in.
     pub cracks_core: bool,
     /// Damage it does to a drone, which is more than all but the toughest can take.
@@ -41,6 +43,7 @@ impl BlastParams {
         reach: 56.0,
         damage: 20,
         secondary: None,
+        shrapnel: None,
         cracks_core: true,
         force: 60,
     };
@@ -50,6 +53,7 @@ impl BlastParams {
         reach: 44.0,
         damage: 8,
         secondary: None,
+        shrapnel: None,
         cracks_core: true,
         force: 60,
     };
@@ -59,6 +63,7 @@ impl BlastParams {
         reach: 76.0,
         damage: 30,
         secondary: None,
+        shrapnel: None,
         cracks_core: true,
         force: 60,
     };
@@ -68,7 +73,8 @@ impl BlastParams {
     pub const POWDERKEG: Self = Self {
         reach: 130.0,
         damage: 40,
-        secondary: Some(&Self::EMBERS),
+        secondary: None,
+        shrapnel: Some(&Self::SHRAPNEL),
         cracks_core: true,
         force: 200,
     };
@@ -78,6 +84,7 @@ impl BlastParams {
         reach: 64.0,
         damage: 30,
         secondary: None,
+        shrapnel: None,
         cracks_core: true,
         force: 60,
     };
@@ -87,6 +94,7 @@ impl BlastParams {
         reach: 32.0,
         damage: 5,
         secondary: None,
+        shrapnel: None,
         cracks_core: false,
         force: 20,
     };
@@ -96,6 +104,7 @@ impl BlastParams {
         reach: 72.0,
         damage: 0,
         secondary: None,
+        shrapnel: None,
         cracks_core: true,
         force: 60,
     };
@@ -105,6 +114,7 @@ impl BlastParams {
         reach: 120.0,
         damage: 50,
         secondary: Some(&Self::DEBRIS),
+        shrapnel: None,
         cracks_core: true,
         force: 200,
     };
@@ -117,19 +127,34 @@ impl BlastParams {
         reach: 48.0,
         damage: 3,
         secondary: None,
+        shrapnel: None,
         cracks_core: true,
         force: 60,
     };
 
-    /// One of the smaller explosions that follow a powderkeg's.
+    /// A piece of a powderkeg going up, wherever it came down.
     ///
     /// They leave a factory's core alone, or one shot at a powderkeg drifting past
     /// could destroy a whole factory.
-    pub const EMBERS: Self = Self {
+    pub const SHRAPNEL: Self = Self {
+        reach: 48.0,
+        damage: 14,
+        secondary: None,
+        shrapnel: None,
         cracks_core: false,
-        ..Self::DEBRIS
+        force: 60,
     };
 }
+
+/// How many pieces a powderkeg flies into.
+pub const PIECES: u32 = 8;
+
+/// The slowest and the fastest they fly, in pixels per second. A ring spreads at a speed
+/// between the two, so some come out ahead of it and some behind.
+pub const PIECE_SPEED: (f32, f32) = (200.0, 400.0);
+
+/// The nearest and the furthest they come down, in pixels, if nothing is in the way.
+pub const PIECE_FLIGHT: (f32, f32) = (110.0, 260.0);
 
 /// One explosion.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,7 +203,7 @@ impl Blast {
     }
 }
 
-/// How long a factory or a powderkeg goes on exploding, in seconds.
+/// How long a factory goes on exploding, in seconds.
 const INFERNO_TIME: f32 = 1.5;
 
 /// Seconds between the explosions that follow the first.
@@ -187,7 +212,7 @@ const DEBRIS_INTERVAL: f32 = 0.125;
 /// How far from the first those can be, in pixels.
 pub const DEBRIS_SCATTER: f32 = 90.0;
 
-/// The string of smaller explosions a factory or a powderkeg sets off around itself.
+/// The string of smaller explosions a factory sets off around itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Inferno {
     age: f32,

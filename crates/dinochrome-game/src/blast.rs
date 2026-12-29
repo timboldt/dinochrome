@@ -40,6 +40,30 @@ pub struct Inferno {
     spared: Option<Entity>,
 }
 
+/// Something that has just flown to pieces, which are about to be thrown.
+#[derive(Component, Debug)]
+pub struct Bursting {
+    /// The explosion each piece ends in.
+    piece: BlastParams,
+    /// What the pieces pass through and leave alone, if anything.
+    spared: Option<Entity>,
+}
+
+/// A piece of shrapnel in flight. It explodes where it comes down, or against the first
+/// thing it meets.
+#[derive(Component, Debug)]
+pub struct Shrapnel {
+    /// In pixels per second.
+    velocity: Vec2,
+    /// How much further it can fly, in pixels.
+    left: f32,
+    piece: BlastParams,
+    spared: Option<Entity>,
+}
+
+/// Radius of a piece of shrapnel, in pixels.
+const PIECE_RADIUS: f32 = 4.0;
+
 /// Marks a drone that was destroyed by running into the tank.
 ///
 /// The tank has already paid for that, so the explosion does not hurt it again.
@@ -69,6 +93,90 @@ pub fn set_off(commands: &mut Commands, params: BlastParams, at: Vec2, spared: O
             },
             Transform::from_xyz(at.x, at.y, 0.0),
         ));
+    }
+    if let Some(&piece) = params.shrapnel {
+        commands.spawn((
+            Bursting { piece, spared },
+            Transform::from_xyz(at.x, at.y, 0.0),
+        ));
+    }
+}
+
+/// Throws out the pieces of everything that has just burst.
+///
+/// Each goes its own way at its own speed, so there are clumps and gaps, and no telling
+/// where it is safe to stand.
+pub fn throw_shrapnel(
+    mut commands: Commands,
+    mut rng: ResMut<SimRandom>,
+    bursting: Query<(Entity, &Transform, &Bursting)>,
+) {
+    let (nearest, furthest) = blast::PIECE_FLIGHT;
+    let (slowest, fastest) = blast::PIECE_SPEED;
+    for (entity, transform, burst) in &bursting {
+        commands.entity(entity).despawn();
+        let at = transform.translation;
+        for _ in 0..blast::PIECES {
+            let bearing = Vec2::from_angle(rng.range(0.0, TAU));
+            commands.spawn((
+                Shrapnel {
+                    velocity: bearing * rng.range(slowest, fastest),
+                    left: rng.range(nearest, furthest),
+                    piece: burst.piece,
+                    spared: burst.spared,
+                },
+                Transform::from_xyz(at.x, at.y, Z_BLAST),
+            ));
+        }
+    }
+}
+
+/// Whatever a piece of shrapnel can run into, other than walls and factories.
+type InTheWay<'w, 's> = Query<
+    'w,
+    's,
+    (Entity, &'static Transform, &'static GridCollider),
+    (With<Health>, Without<Shrapnel>),
+>;
+
+/// Moves every piece of shrapnel by one tick, and sets it off if it has come to
+/// something: a wall, a factory, a drone, a mine, the tank or the end of its flight.
+pub fn fly_shrapnel(
+    mut commands: Commands,
+    maze: Res<Maze>,
+    mut pieces: Query<(Entity, &mut Transform, &mut Shrapnel)>,
+    bystanders: InTheWay,
+    buildings: Query<(&Transform, &FactoryArmor), Without<Shrapnel>>,
+) {
+    for (entity, mut transform, mut piece) in &mut pieces {
+        let from = transform.translation.truncate();
+        let step = (piece.velocity.length() * FIXED_DT).min(piece.left);
+        let last = step >= piece.left;
+        let delta = piece.velocity.normalize() * step;
+
+        let wall = collision::sweep(&maze.grid, from, PIECE_RADIUS, delta);
+        let met = bystanders
+            .iter()
+            .filter(|(other, ..)| Some(*other) != piece.spared)
+            .filter_map(|(_, at, radius)| {
+                let at = at.translation.truncate();
+                collision::hit_circle(from, delta, PIECE_RADIUS, at, radius.0)
+            });
+        let built = buildings.iter().filter_map(|(at, armor)| {
+            let local = from - at.translation.truncate();
+            let contact = armor.contact(local, delta, PIECE_RADIUS)?;
+            Some(contact.travel)
+        });
+        let nearest = met.chain(built).fold(1.0, f32::min);
+        let stopped = nearest < 1.0 || wall.hit.is_some();
+
+        let at = from + delta * nearest.min(wall.travel);
+        transform.translation = at.extend(transform.translation.z);
+        piece.left -= step;
+        if last || stopped {
+            set_off(&mut commands, piece.piece, at, piece.spared);
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -185,6 +293,28 @@ pub fn feed_infernos(
         if inferno.burn.is_over() {
             commands.entity(entity).despawn();
         }
+    }
+}
+
+/// Size a piece of shrapnel is drawn, in pixels.
+const PIECE_SIZE: f32 = 9.0;
+
+/// How fast one tumbles, in radians per second.
+const TUMBLE: f32 = 14.0;
+
+/// Draws every piece of shrapnel, tumbling as it goes.
+pub fn draw_shrapnel(
+    mut commands: Commands,
+    time: Res<Time>,
+    new: Query<Entity, (With<Shrapnel>, Without<Sprite>)>,
+    mut flying: Query<&mut Transform, (With<Shrapnel>, With<Sprite>)>,
+) {
+    for entity in &new {
+        let sprite = Sprite::from_color(palette::SHRAPNEL, Vec2::splat(PIECE_SIZE));
+        commands.entity(entity).insert(sprite);
+    }
+    for mut transform in &mut flying {
+        transform.rotate_z(TUMBLE * time.delta_secs());
     }
 }
 

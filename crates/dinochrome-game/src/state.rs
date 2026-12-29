@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use dinochrome_core::{FIXED_DT, MazeParams};
 
-use crate::blast::{Blast, Inferno};
+use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
 use crate::run::Run;
 
@@ -78,13 +78,14 @@ pub fn conclude(
     run: Res<Run>,
     blasts: Query<(), With<Blast>>,
     infernos: Query<(), With<Inferno>>,
+    shrapnel: Query<(), With<Shrapnel>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     if !ending.won && !ending.lost {
         return;
     }
     ending.waited += FIXED_DT;
-    let quiet = blasts.is_empty() && infernos.is_empty();
+    let quiet = blasts.is_empty() && infernos.is_empty() && shrapnel.is_empty();
     if !quiet && ending.waited < LONGEST_ENDING {
         return;
     }

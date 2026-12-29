@@ -171,13 +171,13 @@ impl Plugin for SimPlugin {
                     )
                         .chain(),
                     weapon::fire_weapons,
-                    blast::spread,
+                    (blast::fly_shrapnel, blast::spread).chain(),
                     factory::regrow_armor,
                     factory::build_drones,
                     (drone::destroy_dead_drones, mine::blow_up_mines).chain(),
                     player::lose_the_tank_when_it_dies,
                     factory::destroy_dead_factories,
-                    blast::feed_infernos,
+                    (blast::feed_infernos, blast::throw_shrapnel).chain(),
                     (run::award_tanks, state::conclude, player::respawn_tank).chain(),
                 )
                     .chain()
@@ -233,7 +233,12 @@ impl Plugin for PresentationPlugin {
                     weapon::attach_shell_sprites,
                     (weapon::attach_missile_sprites, weapon::sync_missile_art).chain(),
                     (mine::attach_mine_sprites, mine::blink_mines),
-                    (blast::attach_sparks, blast::draw_sparks).chain(),
+                    (
+                        blast::attach_sparks,
+                        blast::draw_sparks,
+                        blast::draw_shrapnel,
+                    )
+                        .chain(),
                     (drone::attach_drone_sprites, drone::sync_drone_art).chain(),
                     // The armor hangs off what the first of these attaches.
                     (factory::attach_factory_sprites, factory::draw_armor).chain(),

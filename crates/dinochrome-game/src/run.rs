@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use dinochrome_core::score::Tally;
 
-use crate::blast::{Blast, Inferno};
+use crate::blast::{Blast, Bursting, Inferno, Shrapnel};
 use crate::drone::Drone;
 use crate::factory::Factory;
 use crate::maze::MazeConfig;
@@ -70,8 +70,10 @@ pub fn end_chain(
     mut run: ResMut<Run>,
     blasts: Query<(), With<Blast>>,
     infernos: Query<(), With<Inferno>>,
+    shrapnel: Query<(), With<Shrapnel>>,
 ) {
-    if run.tally.chain() > 0 && blasts.is_empty() && infernos.is_empty() {
+    let quiet = blasts.is_empty() && infernos.is_empty() && shrapnel.is_empty();
+    if run.tally.chain() > 0 && quiet {
         run.tally.end_chain();
     }
 }
@@ -85,6 +87,8 @@ type OnTheField = Or<(
     With<Shell>,
     With<Blast>,
     With<Inferno>,
+    With<Bursting>,
+    With<Shrapnel>,
 )>;
 
 /// Clears the field, so that nothing is left over from one level to the next.
