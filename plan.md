@@ -209,10 +209,11 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 
 **The boss**, in three PRs:
 1. **The factory and its clearing.** (Done)
-   - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes ten hits. The core turns from amber to red as they land. One explosion counts as one hit.
+   - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes five hits. The core turns from amber to red as they land. One explosion counts as one hit.
    - It stands in the middle of a clearing 21 cells across, wider than the screen, with nowhere to hide. The rest of the maze surrounds it, and the player starts there.
    - Destroying it brings up a screen for winning the game, which leads back to the menu.
-   - It builds a drone every two seconds and may have 12 alive. No sappers: a mine going off burns armor, so mines round the boss would do the player's work.
+   - It builds a drone every three and a half seconds and may have six alive. A hit doubles its rate and lets it have two more, but never more than that, and its armor grows back four times slower than usual. The first version had 12 drones, one every two seconds, and a core that took ten hits. In the first playtest that was hopeless.
+   - No sappers: a mine going off burns armor, so mines round the boss would do the player's work.
 2. **The Warden.** A living shield, not a hunter. It takes about ten shells and has no gun. It keeps itself between the player and the boss and never chases, and it is slower than the tank, so the way past is to outflank it. Touching one costs a bump. A few are out when the level starts.
 3. **The launcher and the reward.** The boss is the only factory with a gun: fast homing missiles, one every second and a half or so. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor. Then a huge explosion, a big score and a bonus tank.
 

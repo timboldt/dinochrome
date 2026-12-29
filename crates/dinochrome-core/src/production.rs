@@ -28,14 +28,17 @@ pub fn live_cap(level: u32) -> usize {
     3 + [4, 7].iter().filter(|more| level >= **more).count()
 }
 
-/// The same for the boss, which is on its own.
-const BOSS_CAP: usize = 12;
+/// The same for the boss.
+const BOSS_CAP: usize = 6;
 
 /// Seconds between drones when the boss is calm.
-const BOSS_INTERVAL: f32 = 2.0;
+const BOSS_INTERVAL: f32 = 3.5;
 
 /// How many times over a factory can double its rate.
 const MAX_ALARM: u32 = 2;
+
+/// The same for the boss. It takes so many hits that it is alarmed for the whole fight.
+const BOSS_ALARM: u32 = 1;
 
 /// How many drones over its usual limit each doubling lets a factory have.
 ///
@@ -58,6 +61,8 @@ pub struct Production {
     countdown: f32,
     /// How many times the rate is doubled at the moment.
     alarm: u32,
+    /// The most it can be.
+    most_alarm: u32,
     /// Seconds until the alarm drops by one stage.
     calm: f32,
 }
@@ -75,6 +80,11 @@ impl Production {
             calm_interval,
             countdown: calm_interval,
             alarm: 0,
+            most_alarm: if level == BOSS_LEVEL {
+                BOSS_ALARM
+            } else {
+                MAX_ALARM
+            },
             calm: 0.0,
         }
     }
@@ -106,7 +116,7 @@ impl Production {
     /// The drone already on the line is hurried along too, so the first hit is felt
     /// straight away.
     pub fn hit(&mut self) {
-        if self.alarm < MAX_ALARM {
+        if self.alarm < self.most_alarm {
             self.alarm += 1;
             self.countdown *= 0.5;
         }
@@ -237,9 +247,13 @@ mod tests {
     }
 
     #[test]
-    fn the_boss_is_far_busier_than_any_other_factory() {
-        assert!(live_cap(BOSS_LEVEL) >= 2 * live_cap(BOSS_LEVEL - 1));
-        assert!(Production::new(BOSS_LEVEL).interval() < SHORTEST_INTERVAL);
+    fn the_boss_has_more_drones_but_panics_less() {
+        assert!(live_cap(BOSS_LEVEL) > live_cap(BOSS_LEVEL - 1));
+        let mut boss = Production::new(BOSS_LEVEL);
+        for _ in 0..5 {
+            boss.hit();
+        }
+        assert_eq!(boss.interval(), BOSS_INTERVAL / 2.0);
         assert_eq!(live_cap(BOSS_LEVEL + 1), live_cap(BOSS_LEVEL - 1));
     }
 }

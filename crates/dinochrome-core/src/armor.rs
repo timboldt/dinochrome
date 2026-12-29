@@ -37,6 +37,8 @@ struct Shape {
     core_radius: f32,
     /// How many hits the core takes.
     core_hits: u32,
+    /// How long it takes to grow back by at least one layer, in seconds.
+    layer_time: f32,
 }
 
 /// An ordinary factory.
@@ -45,6 +47,7 @@ const ORDINARY: Shape = Shape {
     thickness: 6,
     core_radius: CORE_RADIUS,
     core_hits: 1,
+    layer_time: LAYER_TIME,
 };
 
 /// The boss: three cells across, with twice the armor.
@@ -52,7 +55,9 @@ const BOSS: Shape = Shape {
     span: 48,
     thickness: 12,
     core_radius: 12.0,
-    core_hits: 10,
+    core_hits: 5,
+    // Slow, so that backing off to deal with the drones does not undo everything.
+    layer_time: LAYER_TIME * 4.0,
 };
 
 /// Chips along each side of the biggest building there is.
@@ -74,7 +79,8 @@ pub const CORE_RADIUS: f32 = 6.0;
 /// comfortably wider than a shell or the next one could not follow the first in.
 const BITE_RADIUS: f32 = 8.0;
 
-/// How long armor takes to grow back by at least one layer, in seconds.
+/// How long an ordinary factory's armor takes to grow back by at least one layer, in
+/// seconds.
 const LAYER_TIME: f32 = 4.0;
 
 /// How many turns the chips take at growing back.
@@ -384,7 +390,7 @@ impl Regrowth {
     /// would fill in local coordinates.
     pub fn tick(&mut self, armor: &mut Armor, dt: f32, blocked: impl Fn(Aabb) -> bool) -> bool {
         self.waited += dt;
-        if self.waited < LAYER_TIME / TURNS as f32 {
+        if self.waited < armor.shape.layer_time / TURNS as f32 {
             return false;
         }
         self.waited = 0.0;
@@ -725,7 +731,7 @@ mod tests {
     }
 
     #[test]
-    fn the_boss_can_be_dug_out_and_takes_ten_hits_on_the_core() {
+    fn the_boss_can_be_dug_out_and_takes_five_hits_on_the_core() {
         // Regrowing all the while, as it does in the game.
         let cooldown = (WeaponParams::TANK.cooldown / FIXED_DT).ceil() as u32 + 1;
         for bearing in bearings() {
@@ -737,7 +743,7 @@ mod tests {
                 assert!(shots <= 40, "no way in from {bearing}");
                 if fire(&mut boss, bearing * 250.0, Vec2::ZERO) == Some(Struck::Core) {
                     on_the_core += 1;
-                    let left = 1.0 - on_the_core as f32 / 10.0;
+                    let left = 1.0 - on_the_core as f32 / 5.0;
                     assert!((boss.core_health() - left).abs() < 1e-6);
                 }
                 regrowth.interrupt();
@@ -745,8 +751,8 @@ mod tests {
                     regrowth.tick(&mut boss, FIXED_DT, |_| false);
                 }
             }
-            assert_eq!(on_the_core, 10);
-            assert!(shots >= 17, "only {shots} from {bearing}");
+            assert_eq!(on_the_core, 5);
+            assert!(shots >= 12, "only {shots} from {bearing}");
         }
     }
 
@@ -758,7 +764,7 @@ mod tests {
         heal(
             &mut boss,
             &mut regrowth,
-            LAYER_TIME * (BOSS.thickness + 1) as f32,
+            BOSS.layer_time * (BOSS.thickness + 1) as f32,
         );
         assert_eq!(boss, Armor::boss());
     }
