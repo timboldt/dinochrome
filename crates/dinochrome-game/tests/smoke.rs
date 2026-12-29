@@ -39,6 +39,7 @@ use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
+use dinochrome_game::weapon as weapon_systems;
 use dinochrome_game::weapon::{
     Faction, Health, Homing, MISSILE_RADIUS, SHELL_RADIUS, Shell, Weapon,
 };
@@ -2375,7 +2376,7 @@ fn the_boss_hits_a_tank_that_stands_still_from_both_sides() {
             }
         }
         assert!((4..=7).contains(&hits), "{hits} hits from {bearing}");
-        assert!(left > 30 && right > 30, "{left} and {right} from {bearing}");
+        assert!(left > 10 && right > 10, "{left} and {right} from {bearing}");
     }
 }
 
@@ -2430,6 +2431,43 @@ fn there_is_no_hiding_from_the_boss_in_a_doorway() {
             scope.spawn(move || no_hiding(seed));
         }
     });
+}
+
+#[test]
+fn a_missile_from_the_boss_can_be_dodged_but_not_ignored() {
+    let gun = WeaponParams::BOSS;
+    for swing in [-0.8, -0.3, 0.3, 0.8] {
+        // How near it is when the tank sets off, if it does.
+        for start in [0.0, 130.0, 160.0, 190.0] {
+            let mut app = headless_app(arena());
+            start_playing(&mut app);
+            let center = maze_center(&app);
+            place_tank(&mut app, center);
+            let heading = Vec2::from_angle(swing);
+            let at = center - Vec2::X * 400.0;
+            weapon_systems::spawn_missile(&mut app.world_mut().commands(), gun, at, heading, swing);
+            app.world_mut().flush();
+            for _ in 0..200 {
+                let mut query = app.world_mut().query_filtered::<&Transform, With<Homing>>();
+                let near = query
+                    .iter(app.world())
+                    .next()
+                    .is_some_and(|at| at.translation.truncate().distance(center) < start);
+                if near {
+                    // Across its path, away from the side it is coming from.
+                    let away = if swing > 0.0 {
+                        KeyCode::KeyS
+                    } else {
+                        KeyCode::KeyW
+                    };
+                    press(&mut app, away);
+                }
+                step(&mut app, 1);
+            }
+            let hurt = tank_health(&mut app) < 100;
+            assert_eq!(hurt, start == 0.0, "swing {swing}, set off at {start}");
+        }
+    }
 }
 
 #[test]

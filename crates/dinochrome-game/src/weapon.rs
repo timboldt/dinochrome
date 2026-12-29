@@ -271,6 +271,9 @@ pub fn guide_missiles(
         let at = transform.translation.truncate();
         if los::line_of_sight(&maze.grid, at, tank) {
             let straight = tank - at;
+            if swing.is_some() && straight.length() < weapon::COMMIT {
+                continue;
+            }
             let round = weapon::swing_in(straight, swing.map_or(0.0, |swing| swing.0));
             let toward = if can_swing(&maze, at, round, tank) {
                 round
