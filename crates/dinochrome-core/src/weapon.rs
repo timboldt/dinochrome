@@ -14,6 +14,31 @@ use crate::turret::wrap_angle;
 /// One that has been sidestepped flies on instead of coming round again.
 const SEEKER: f32 = 1.2;
 
+/// How fast a missile that is finding its way turns, in radians per second. Sharply
+/// enough to take a corner in a corridor.
+const CORNERING: f32 = 10.0;
+
+/// How well a missile that comes round a corner must be pointing at its target to be on
+/// it, in radians. After that it steers as any missile does.
+pub const ON_TARGET: f32 = 0.2;
+
+/// Turns the velocity of a missile that is finding its way toward the next point on it.
+pub fn corner(velocity: Vec2, toward: Vec2, dt: f32) -> Vec2 {
+    let off = wrap_angle(toward.to_angle() - velocity.to_angle());
+    let most = CORNERING * dt;
+    Vec2::from_angle(off.clamp(-most, most)).rotate(velocity)
+}
+
+/// How far off a missile's nose its target is, in radians.
+pub fn off_nose(velocity: Vec2, toward: Vec2) -> f32 {
+    wrap_angle(toward.to_angle() - velocity.to_angle()).abs()
+}
+
+/// Whether a missile can no longer see its target, because it has been sidestepped.
+pub fn is_past(velocity: Vec2, toward: Vec2) -> bool {
+    off_nose(velocity, toward) > SEEKER
+}
+
 /// Turns the velocity of a missile toward its target, which is `toward` away from it.
 ///
 /// It turns at `rate` radians per second and never changes speed.
@@ -109,6 +134,19 @@ impl WeaponParams {
         homing: 2.4,
     };
 
+    /// What a hunter with a twist fires: a missile that finds its own way through the
+    /// maze.
+    ///
+    /// A little faster than the tank, and good for some fourteen cells, so it can be
+    /// neither outrun nor hidden from. Shoot it down, or sidestep it at the last moment.
+    pub const TRACKER: Self = Self {
+        shell_speed: 200.0,
+        cooldown: 3.5,
+        range: 900.0,
+        damage: 15,
+        homing: 2.4,
+    };
+
     /// What the boss fires: a lot of missiles, none of which hurts much.
     ///
     /// The range is enough to cross the whole clearing and go on into the maze, so there
@@ -187,6 +225,16 @@ impl Default for Weapon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tracker_is_faster_than_the_tank_and_corners_within_a_corridor() {
+        let gun = WeaponParams::TRACKER;
+        assert!(gun.shell_speed > crate::hull::HullParams::TANK.max_speed);
+        assert!(gun.shell_speed / CORNERING < 24.0, "too wide a turn");
+        let up = corner(Vec2::X * 200.0, Vec2::Y, 1.0);
+        assert!(up.normalize().distance(Vec2::Y) < 1e-3 && (up.length() - 200.0).abs() < 0.01);
+        assert!(is_past(Vec2::X, Vec2::NEG_X) && !is_past(Vec2::X, Vec2::X));
+    }
     use crate::FIXED_DT;
 
     /// Holds the trigger down for `ticks` and counts the shells that come out.

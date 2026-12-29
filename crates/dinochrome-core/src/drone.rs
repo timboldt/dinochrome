@@ -109,10 +109,10 @@ impl DroneKind {
     /// swarmers is destroyed, the others come at the player from the sides: see
     /// [`Flank`]. Lancers see further and
     /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`]. Powderkegs are
-    /// faster too.
+    /// faster too. Hunters fire missiles: see [`DroneKind::weapon`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
-            Self::Drifter | Self::Swarmer | Self::Lancer | Self::Powderkeg => {
+            Self::Drifter | Self::Swarmer | Self::Lancer | Self::Powderkeg | Self::Hunter => {
                 Some(BOSS_LEVEL + self.unlock_level())
             }
             _ => None,
@@ -130,6 +130,14 @@ impl DroneKind {
         match self {
             Self::Lancer if twisted => FAR_SIGHT,
             _ => self.params().lunge,
+        }
+    }
+
+    /// What it fires, if anything, with its twist or without.
+    pub fn weapon(self, twisted: bool) -> Option<WeaponParams> {
+        match self {
+            Self::Hunter if twisted => Some(WeaponParams::TRACKER),
+            _ => self.params().weapon,
         }
     }
 
@@ -1110,6 +1118,8 @@ mod tests {
         assert!(DroneKind::Lancer.is_twisted(BOSS_LEVEL + 3));
         assert!(!DroneKind::Powderkeg.is_twisted(BOSS_LEVEL + 3));
         assert!(DroneKind::Powderkeg.is_twisted(BOSS_LEVEL + 4));
+        assert!(!DroneKind::Hunter.is_twisted(BOSS_LEVEL + 4));
+        assert!(DroneKind::Hunter.is_twisted(BOSS_LEVEL + 5));
     }
 
     #[test]

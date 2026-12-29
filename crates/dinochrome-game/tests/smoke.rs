@@ -28,7 +28,7 @@ use dinochrome_core::production::{Production, live_cap};
 use dinochrome_core::score::{BONUS_EVERY, BOSS_POINTS, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{
-    BOSS_LEVEL, CELL_SIZE, FIXED_DT, LAST_LEVEL, WALL_THICKNESS, collision, path,
+    BOSS_LEVEL, CELL_SIZE, FIXED_DT, LAST_LEVEL, WALL_THICKNESS, collision, los, path,
 };
 use dinochrome_core::{Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
@@ -43,7 +43,7 @@ use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon as weapon_systems;
 use dinochrome_game::weapon::{
-    Faction, Health, Homing, MISSILE_RADIUS, Rocket, Rockets, SHELL_RADIUS, Shell, Weapon,
+    Faction, Health, Homing, MISSILE_RADIUS, Rocket, Rockets, SHELL_RADIUS, Shell, Tracker, Weapon,
 };
 use dinochrome_game::{AppState, SimPlugin};
 
@@ -3718,4 +3718,90 @@ fn powderkegs_with_a_twist_come_to_the_player() {
 fn ordinary_powderkegs_mostly_do_not() {
     let arrived = powderkegs_that_arrive(false);
     assert!(arrived <= 2, "{arrived} of 8");
+}
+
+/// How many of a few missiles, each in a maze of its own, find a tank that stays put
+/// several cells away and out of sight.
+fn missiles_that_arrive(tracking: bool) -> usize {
+    (0..10)
+        .filter(|seed| {
+            let mut app = headless_app(empty_maze(*seed));
+            start_playing(&mut app);
+            let maze = app.world().resource::<Maze>();
+            let home = maze.grid.cell_center(maze.spawn);
+            let (cell, route) = maze
+                .grid
+                .open()
+                .filter_map(|cell| Some((cell, path::find_path(&maze.grid, cell, maze.spawn)?)))
+                .filter(|(cell, _)| {
+                    !los::line_of_sight(&maze.grid, maze.grid.cell_center(*cell), home)
+                })
+                .min_by_key(|(_, route)| route.steps().abs_diff(8))
+                .expect("a cell round a corner");
+            let at = maze.grid.cell_center(cell);
+            let toward = maze.grid.cell_center(route.cells[1]) - at;
+            let gun = WeaponParams::TRACKER;
+            let missile = launch(&mut app, at, toward.normalize() * gun.shell_speed);
+            let mut missile = app.world_mut().entity_mut(missile);
+            missile.get_mut::<Shell>().expect("it is one").range_left = gun.range;
+            if tracking {
+                missile.insert(Tracker::default());
+            }
+            step(&mut app, 300);
+            tank_health(&mut app) < 100
+        })
+        .count()
+}
+
+#[test]
+fn a_hunters_missile_finds_its_way_round_corners() {
+    let arrived = missiles_that_arrive(true);
+    assert!(arrived >= 9, "only {arrived} of 10");
+}
+
+#[test]
+fn an_ordinary_missile_rarely_does() {
+    let arrived = missiles_that_arrive(false);
+    assert!(arrived <= 3, "{arrived} of 10");
+}
+
+#[test]
+fn a_hunters_missile_that_is_sidestepped_gives_up() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    let missile = launch(&mut app, center - Vec2::X * 200.0, Vec2::X * 200.0);
+    app.world_mut()
+        .entity_mut(missile)
+        .insert(Tracker::default());
+    step(&mut app, 40);
+    // It is well on its way, and suddenly the tank is behind it.
+    place_tank(&mut app, center - Vec2::X * 250.0);
+    step(&mut app, 2);
+    assert!(app.world().get::<Tracker>(missile).is_none());
+    step(&mut app, 200);
+    assert_eq!(tank_health(&mut app), 100);
+}
+
+#[test]
+fn only_hunters_with_a_twist_fire_missiles() {
+    for twisted in [false, true] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center);
+        let hunter = place_drone(&mut app, DroneKind::Hunter, center + Vec2::X * 250.0);
+        if twisted {
+            drone::twist(&mut app.world_mut().commands(), hunter, DroneKind::Hunter);
+        }
+        for _ in 0..240 {
+            step(&mut app, 1);
+            if count::<Shell>(&mut app) > 0 {
+                break;
+            }
+        }
+        assert_eq!(count::<Shell>(&mut app), 1);
+        assert_eq!(count::<Tracker>(&mut app), usize::from(twisted));
+    }
 }
