@@ -30,6 +30,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 7: a boss, and a second lap | Started |
 | Step 8: sound | Done |
 | Step 8b: difficulty | Done |
+| Step 8c: fuel as a clock | Not started |
 | Step 9 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
@@ -243,6 +244,15 @@ Left and right on the menu choose between easy, normal, hard and very hard. (Don
 - The simulation still advances in the same fixed steps, from 48 to 90 a second instead of always 60. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
 - The choice of walls is gone. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it.
 - Games start at level 1. Choosing another level is now a hidden feature for testing.
+
+### 8c. Fuel as a clock
+Playtesting showed that fuel does nothing: a level hands out over eleven minutes of driving at top speed. Its job is to keep the player attacking, so that nobody can wander about, or farm drones for bonus tanks, without trying to finish the level.
+- A full tank lasts about two minutes at top speed. Standing still burns half as much, not nothing.
+- Destroying a factory gives back a minute's worth. Drones give back nothing.
+- On the boss level there is nothing else to refuel from, so drones still give some back there.
+- These numbers are first guesses. The largest maze takes about 25 seconds to cross in a straight line. Watch out for nagging, above all on level 1, where a new player is still learning.
+- If running low does not change how people play, or only annoys them, remove fuel altogether.
+- **Tests:** standing still runs a tank dry in the end; drones refuel only on the boss level; a factory always gives back the same amount.
 
 ### 9. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.
