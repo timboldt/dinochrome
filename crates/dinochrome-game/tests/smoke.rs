@@ -3985,3 +3985,51 @@ fn hitting_one_swarm_stirs_up_the_ones_nearby_at_the_end_only() {
     assert_eq!(angry_swarms(18), [true, false, false]);
     assert_eq!(angry_swarms(19), [true, true, false]);
 }
+
+#[test]
+fn the_last_boss_has_both_wardens_and_takes_its_time_to_replace_one() {
+    let mut app = headless_app(MazeConfig {
+        level: LAST_LEVEL,
+        ..real_maze(7)
+    });
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let both = |app: &mut App| (wardens(app, false).len(), wardens(app, true).len());
+    assert_eq!(both(&mut app), (1, 1));
+    for marking in [false, true] {
+        let lost = wardens(&mut app, marking)[0];
+        app.world_mut().despawn(lost);
+        step(&mut app, 14 * 60);
+        assert_eq!(count::<Guard>(&mut app), 1, "too soon");
+        step(&mut app, 2 * 60);
+        assert_eq!(both(&mut app), (1, 1), "after {marking}");
+    }
+}
+
+#[test]
+fn the_boss_fires_faster_as_its_core_goes() {
+    let mut fired = [0, 0];
+    for (hurt, fired) in fired.iter_mut().enumerate() {
+        let mut app = headless_app(boss_level(7));
+        start_playing(&mut app);
+        let boss = factory_centers(&mut app)[0];
+        if hurt == 1 {
+            let mut armor = app.world_mut().query::<&mut FactoryArmor>();
+            let mut armor = armor.single_mut(app.world_mut()).expect("one boss");
+            for _ in 1..BOSS_CORE_HITS {
+                armor.burn_core(Vec2::ZERO, 1.0);
+            }
+        }
+        let mut before = 0;
+        for _ in 0..1800 {
+            only_missiles(&mut app);
+            place_tank(&mut app, boss + Vec2::X * 400.0);
+            repair_tank(&mut app);
+            step(&mut app, 1);
+            let now = count::<Homing>(&mut app);
+            *fired += now.saturating_sub(before);
+            before = now;
+        }
+    }
+    assert!(fired[1] as f32 > 1.25 * fired[0] as f32, "{fired:?}");
+}

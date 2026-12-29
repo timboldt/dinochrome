@@ -88,6 +88,14 @@ pub struct WeaponParams {
     pub homing: f32,
 }
 
+/// How much faster than usual a boss reloads, the more of its core is gone.
+///
+/// `core` is what is left of it, from 1 down to 0. The last boss is no worse than the
+/// first in this: at twice the rate, there was no time left to shoot at it.
+pub fn desperation(core: f32) -> f32 {
+    1.0 + (1.0 - core.clamp(0.0, 1.0)) * 0.5
+}
+
 /// How many rockets a tank carries.
 pub const ROCKETS: u32 = 5;
 
@@ -225,6 +233,12 @@ impl Default for Weapon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_boss_reloads_faster_as_it_loses_its_core() {
+        assert_eq!((desperation(1.0), desperation(0.0)), (1.0, 1.5));
+        assert!(desperation(0.25) > desperation(0.75));
+    }
 
     #[test]
     fn a_tracker_is_faster_than_the_tank_and_corners_within_a_corridor() {
