@@ -3927,3 +3927,61 @@ fn an_assassin_with_a_twist_keeps_its_distance_and_fires_only_missiles() {
     );
     assert!(fired > 0);
 }
+
+/// How many of three swarms are angry once one of the first has been hit: the first, one
+/// just out of reach of its explosion, and one a long way off.
+fn angry_swarms(level: u32) -> [bool; 3] {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    app.world_mut().resource_mut::<Run>().level = level;
+    let center = maze_center(&app);
+    place_tank(&mut app, center - Vec2::X * 500.0);
+    let mut swarms = Vec::new();
+    for (group, away) in [0.0, 180.0, 480.0].into_iter().enumerate() {
+        let at = center + Vec2::X * away;
+        let cell = app.world().resource::<Maze>().grid.cell_at(at);
+        let door = Doorway {
+            at,
+            cell,
+            out: Vec2::X,
+            inside: -100.0,
+        };
+        let before: Vec<Entity> = swarms.concat();
+        let mut commands = app.world_mut().commands();
+        let kind = DroneKind::Swarmer;
+        let group = group as u64;
+        drone::spawn_group(
+            &mut commands,
+            kind,
+            door,
+            Entity::PLACEHOLDER,
+            (0, 19),
+            group,
+        );
+        app.world_mut().flush();
+        let mut query = app.world_mut().query_filtered::<Entity, With<Drone>>();
+        let new = query.iter(app.world()).filter(|one| !before.contains(one));
+        swarms.push(new.collect::<Vec<Entity>>());
+    }
+    // One of the first is out on its own, so that the others survive it.
+    let lone = swarms[0][0];
+    place_at(&mut app, lone, center + Vec2::Y * 80.0);
+    app.world_mut()
+        .get_mut::<Health>(lone)
+        .expect("alive")
+        .damage(1000);
+    step(&mut app, 1);
+    [0, 1, 2].map(|index: usize| {
+        let left = swarms[index].iter().filter(|one| **one != lone);
+        left.clone().count() > 0
+            && left
+                .into_iter()
+                .all(|one| app.world().get::<Flanker>(*one).is_some())
+    })
+}
+
+#[test]
+fn hitting_one_swarm_stirs_up_the_ones_nearby_at_the_end_only() {
+    assert_eq!(angry_swarms(18), [true, false, false]);
+    assert_eq!(angry_swarms(19), [true, true, false]);
+}

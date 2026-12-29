@@ -830,22 +830,39 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
     }
 }
 
-/// Sends whatever is left of a swarm round the sides of the player.
-fn scatter(commands: &mut Commands, group: u64, quarry: Vec2, swarms: &Swarms) {
-    let left: Vec<(Entity, Vec2)> = swarms
-        .iter()
-        .filter(|(_, swarm, _, health)| swarm.group == group && !health.is_dead())
-        .map(|(entity, _, at, _)| (entity, at.translation.truncate() - quarry))
-        .collect();
-    let middle = left.iter().map(|(_, from)| *from).sum::<Vec2>() / left.len().max(1) as f32;
-    for (entity, from) in left {
-        commands.entity(entity).remove::<Swarm>().insert((
-            Flanker {
-                way: drone::Flank::new(from, middle),
-                left: drone::FLANK_TIME,
-            },
-            Plan::default(),
-        ));
+/// Sends whatever is left of a swarm round the sides of the player, and every other swarm
+/// within `reach` of where it was hit as well.
+fn scatter(
+    commands: &mut Commands,
+    (group, hit_at): (u64, Vec2),
+    reach: Option<f32>,
+    quarry: Vec2,
+    swarms: &Swarms,
+) {
+    let place = |at: &Transform| at.translation.truncate();
+    let mut angry = vec![group];
+    for (_, swarm, at, _) in swarms {
+        let near = reach.is_some_and(|reach| place(at).distance(hit_at) <= reach);
+        if near && !angry.contains(&swarm.group) {
+            angry.push(swarm.group);
+        }
+    }
+    for group in angry {
+        let left: Vec<(Entity, Vec2)> = swarms
+            .iter()
+            .filter(|(_, swarm, _, health)| swarm.group == group && !health.is_dead())
+            .map(|(entity, _, at, _)| (entity, place(at) - quarry))
+            .collect();
+        let middle = left.iter().map(|(_, from)| *from).sum::<Vec2>() / left.len().max(1) as f32;
+        for (entity, from) in left {
+            commands.entity(entity).remove::<Swarm>().insert((
+                Flanker {
+                    way: drone::Flank::new(from, middle),
+                    left: drone::FLANK_TIME,
+                },
+                Plan::default(),
+            ));
+        }
     }
 }
 
@@ -868,9 +885,11 @@ pub fn destroy_dead_drones(
             }
             let mut spared = None;
             for (tank, mut fuel, tank_at) in &mut tanks {
-                if let Ok((_, swarm, ..)) = swarms.get(entity) {
+                if let Ok((_, swarm, at, _)) = swarms.get(entity) {
                     let quarry = tank_at.translation.truncate();
-                    scatter(&mut commands, swarm.group, quarry, &swarms);
+                    let hit = (swarm.group, at.translation.truncate());
+                    let reach = drone::stirs_up(run.level);
+                    scatter(&mut commands, hit, reach, quarry, &swarms);
                 }
                 if rammed {
                     spared = Some(tank);

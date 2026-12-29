@@ -560,6 +560,21 @@ const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 0, 1, 1, 0, 1, 0];
 /// that there is no missing it.
 const TWIST_SHARE: f32 = 0.2;
 
+/// The level from which hitting one swarm stirs up the others nearby: the one before the
+/// boss comes back, which has no new kind.
+const NEST_LEVEL: u32 = 2 * BOSS_LEVEL - 1;
+
+/// How common each kind is on [`NEST_LEVEL`]: enough swarmers for there to be others
+/// nearby, and more of the kinds that hunt the player, which make them dangerous.
+const NEST_MIX: [u8; KIND_COUNT] = [1, 3, 2, 1, 3, 1, 1, 3, 0];
+
+/// How near a swarm must be to one that is hit to be stirred up as well, in pixels, or
+/// `None` on levels where that does not happen. Four cells, so a careful player can wait
+/// for them to drift apart.
+pub fn stirs_up(level: u32) -> Option<f32> {
+    (level >= NEST_LEVEL).then_some(256.0)
+}
+
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
 /// All zero for level zero, which builds nothing. Levels past the last of [`MIX`] are
@@ -567,6 +582,9 @@ const TWIST_SHARE: f32 = 0.2;
 pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
     if is_boss_level(level) {
         return BOSS_MIX.map(f32::from);
+    }
+    if level == NEST_LEVEL {
+        return NEST_MIX.map(f32::from);
     }
     // The second lap goes through the same mixes again, but with more of the kind whose
     // twist is new.
@@ -1150,7 +1168,8 @@ mod tests {
     #[test]
     fn the_second_lap_brings_the_kinds_back_in_the_same_order() {
         use crate::LAST_LEVEL;
-        for level in 1..BOSS_LEVEL {
+        // The last level before the boss has a mix of its own.
+        for level in 1..NEST_LEVEL - BOSS_LEVEL {
             let (first, second) = (spawn_weights(level), spawn_weights(level + BOSS_LEVEL));
             let total: f32 = second.iter().sum();
             for (index, kind) in DroneKind::ALL.into_iter().enumerate() {
@@ -1233,6 +1252,13 @@ mod tests {
         assert!(STAND_OFF < DroneKind::Assassin.params().sight);
         assert!(stand_off(Vec2::ZERO, 1.0).is_finite());
         assert_eq!(DroneKind::Assassin.lunge(true), 0.0);
+    }
+
+    #[test]
+    fn swarms_stir_each_other_up_only_at_the_end() {
+        assert!((1..NEST_LEVEL).all(|level| stirs_up(level).is_none()));
+        assert_eq!(NEST_LEVEL, 19);
+        assert!(stirs_up(NEST_LEVEL).is_some());
     }
 
     #[test]
