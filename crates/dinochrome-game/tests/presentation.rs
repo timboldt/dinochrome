@@ -33,7 +33,7 @@ use dinochrome_core::synth::{self, MOST_VOICES, Sound};
 use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{BOSS_LEVEL, Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
-use dinochrome_game::drone::{self, DroneArt, Guard};
+use dinochrome_game::drone::{self, DroneArt, Guard, TwistLight};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::gallery::Entry;
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
@@ -1070,6 +1070,18 @@ fn the_menu_only_mentions_the_level_once_it_has_been_changed() {
     step(&mut app, 1);
     assert_eq!(
         choices(&mut app),
-        "Start at level 2 of 10   Difficulty: normal"
+        "Start at level 2 of 20   Difficulty: normal"
     );
+}
+
+#[test]
+fn a_drone_with_a_twist_carries_a_light() {
+    for (level, lit) in [(1, false), (BOSS_LEVEL + 1, true)] {
+        let mut app = app();
+        app.world_mut().resource_mut::<MazeConfig>().level = level;
+        tap(&mut app, KeyCode::Enter);
+        step(&mut app, 400);
+        assert!(count::<DroneArt>(&mut app) > 0);
+        assert_eq!(count::<TwistLight>(&mut app) > 0, lit, "level {level}");
+    }
 }

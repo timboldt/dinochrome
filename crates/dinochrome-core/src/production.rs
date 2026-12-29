@@ -4,7 +4,7 @@
 //! builds, up to a limit, and it calms down in stages once it is left alone. An
 //! attack that is not finished therefore leaves things worse than before it.
 
-use crate::BOSS_LEVEL;
+use crate::is_boss_level;
 
 /// Seconds between drones on the first level, for a factory nobody is bothering.
 const FIRST_INTERVAL: f32 = 6.5;
@@ -25,7 +25,7 @@ const SHORTEST_INTERVAL: f32 = 3.5;
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
-    if level == BOSS_LEVEL {
+    if is_boss_level(level) {
         return BOSS_CAP;
     }
     3 + [2, 7].iter().filter(|more| level >= **more).count()
@@ -74,7 +74,7 @@ impl Production {
     /// A calm factory with a full interval to go before its first drone.
     pub fn new(level: u32) -> Self {
         let sooner = INTERVAL_STEP * level.saturating_sub(1) as f32;
-        let calm_interval = if level == BOSS_LEVEL {
+        let calm_interval = if is_boss_level(level) {
             BOSS_INTERVAL
         } else if level > 1 {
             (FIRST_INTERVAL - sooner).clamp(SHORTEST_INTERVAL, LONGEST_AFTER_FIRST)
@@ -85,7 +85,7 @@ impl Production {
             calm_interval,
             countdown: calm_interval,
             alarm: 0,
-            most_alarm: if level == BOSS_LEVEL {
+            most_alarm: if is_boss_level(level) {
                 BOSS_ALARM
             } else {
                 MAX_ALARM
@@ -155,7 +155,7 @@ impl Production {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::FIXED_DT;
+    use crate::{BOSS_LEVEL, FIXED_DT, LAST_LEVEL};
 
     const INTERVAL: f32 = FIRST_INTERVAL;
 
@@ -255,6 +255,8 @@ mod tests {
     #[test]
     fn the_boss_has_more_drones_but_panics_less() {
         assert!(live_cap(BOSS_LEVEL) > live_cap(BOSS_LEVEL - 1));
+        assert_eq!(live_cap(LAST_LEVEL), live_cap(BOSS_LEVEL));
+        assert_eq!(Production::new(LAST_LEVEL), Production::new(BOSS_LEVEL));
         let mut boss = Production::new(BOSS_LEVEL);
         for _ in 0..5 {
             boss.hit();

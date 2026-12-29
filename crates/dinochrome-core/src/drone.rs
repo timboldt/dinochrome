@@ -27,13 +27,13 @@ use std::f32::consts::TAU;
 
 use glam::{IVec2, Vec2};
 
-use crate::BOSS_LEVEL;
 use crate::blast::BlastParams;
 use crate::grid::Grid;
 use crate::hull::HullParams;
 use crate::rng::SimRng;
 use crate::turret::wrap_angle;
 use crate::weapon::WeaponParams;
+use crate::{BOSS_LEVEL, is_boss_level};
 
 /// How many drone kinds there are. The spawn table is indexed by this.
 pub const KIND_COUNT: usize = 9;
@@ -99,6 +99,22 @@ impl DroneKind {
             Self::Assassin => 8,
             Self::Warden => BOSS_LEVEL,
         }
+    }
+
+    /// The first level on which this kind comes with a twist, if it has one: the same
+    /// level of the second lap that it first appeared on in the first.
+    ///
+    /// Drifters are drawn toward the player: see [`drawn_step`].
+    pub const fn twist_level(self) -> Option<u32> {
+        match self {
+            Self::Drifter => Some(BOSS_LEVEL + self.unlock_level()),
+            _ => None,
+        }
+    }
+
+    /// Whether this kind has its twist on a level.
+    pub fn is_twisted(self, level: u32) -> bool {
+        self.twist_level().is_some_and(|from| level >= from)
     }
 
     /// What destroying one is worth.
@@ -496,9 +512,15 @@ const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 0, 1, 1, 0, 1, 0];
 /// All zero for level zero, which builds nothing. Levels past the last of [`MIX`] are
 /// like the last.
 pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
-    if level == BOSS_LEVEL {
+    if is_boss_level(level) {
         return BOSS_MIX.map(f32::from);
     }
+    // The second lap goes through the same mixes again.
+    let level = if (BOSS_LEVEL + 1..=BOSS_LEVEL + 9).contains(&level) {
+        level - BOSS_LEVEL
+    } else {
+        level
+    };
     let Some(row) = (level as usize).checked_sub(1) else {
         return [0.0; KIND_COUNT];
     };
@@ -640,6 +662,34 @@ pub fn greedy_step(
         // a fixed order, so a tie resolves the same way every run.
         .min_by_key(|next| (*next - toward).length_squared())
         .or_else(|| wander_step(grid, at, came_from, roll))
+}
+
+/// How often a wanderer that is drawn toward the player gives in to it.
+const PULL: f32 = 0.6;
+
+/// Picks the next cell for a drone that wanders, but is drawn `toward` the player.
+///
+/// More often than not it takes the way that points at them, and otherwise it wanders. So it arrives in
+/// the end, but never by a way that can be told in advance, and it does not get stuck
+/// behind a wall as a hunter does.
+pub fn drawn_step(
+    grid: &Grid,
+    at: IVec2,
+    toward: IVec2,
+    came_from: Option<IVec2>,
+    roll: f32,
+) -> Option<IVec2> {
+    // Never straight back, or it would dither in front of every wall in its way.
+    let nearest = grid
+        .open_neighbours(at)
+        .filter(|next| Some(*next) != came_from)
+        .min_by_key(|next| (*next - toward).length_squared());
+    // One roll does for both choices.
+    if roll < PULL && nearest.is_some() {
+        nearest
+    } else {
+        wander_step(grid, at, came_from, ((roll - PULL) / (1.0 - PULL)).max(0.0))
+    }
 }
 
 /// Picks one of `options` using a roll in `0.0..1.0`.
@@ -927,6 +977,56 @@ mod tests {
     }
 
     #[test]
+    fn the_second_lap_brings_the_kinds_back_in_the_same_order() {
+        use crate::LAST_LEVEL;
+        for level in 1..BOSS_LEVEL {
+            assert_eq!(spawn_weights(level + BOSS_LEVEL), spawn_weights(level));
+        }
+        assert_eq!(spawn_weights(LAST_LEVEL), spawn_weights(BOSS_LEVEL));
+        for kind in DroneKind::ALL {
+            assert!((0..=BOSS_LEVEL).all(|level| !kind.is_twisted(level)));
+        }
+        assert!(DroneKind::Drifter.is_twisted(BOSS_LEVEL + 1));
+        assert!(DroneKind::Drifter.is_twisted(LAST_LEVEL));
+    }
+
+    #[test]
+    fn a_drawn_wanderer_arrives_and_a_plain_one_mostly_does_not() {
+        use crate::maze::{MazeParams, generate};
+        let mut arrived = [0; 2];
+        for seed in 0..40 {
+            let maze = generate(MazeParams::LEVEL_ONE, seed);
+            let grid = &maze.grid;
+            let goal = maze.spawn;
+            let start = grid
+                .open()
+                .max_by_key(|cell| (*cell - goal).length_squared())
+                .expect("somewhere open");
+            for (drawn, count) in [false, true].into_iter().zip(&mut arrived) {
+                let mut rng = crate::SimRng::from_seed(seed);
+                let (mut at, mut before) = (start, None);
+                for _ in 0..150 {
+                    let roll = rng.unit();
+                    let next = if drawn {
+                        drawn_step(grid, at, goal, before, roll)
+                    } else {
+                        wander_step(grid, at, before, roll)
+                    }
+                    .expect("a way on");
+                    (before, at) = (Some(at), next);
+                    if at == goal {
+                        *count += 1;
+                        break;
+                    }
+                }
+            }
+        }
+        let [plain, drawn] = arrived;
+        assert!(drawn > 2 * plain, "{drawn} drawn, {plain} plain, of 40");
+        assert!(drawn >= 20, "only {drawn} of 40 arrived");
+    }
+
+    #[test]
     fn a_new_kind_starts_rare_and_never_comes_with_more_drones() {
         use crate::production::live_cap;
         for level in 2..=9 {
@@ -957,7 +1057,7 @@ mod tests {
             weights[DroneKind::Assassin as usize] / weights.iter().sum::<f32>()
         };
         // The boss has a mix of its own.
-        let levels: Vec<u32> = (1..=12).filter(|level| *level != BOSS_LEVEL).collect();
+        let levels: Vec<u32> = (1..=9).collect();
         for pair in levels.windows(2) {
             let level = pair[1];
             assert!(share(level) >= share(pair[0]), "rarer at level {level}");

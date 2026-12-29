@@ -8,9 +8,9 @@ use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use dinochrome_core::SimRng;
 use dinochrome_core::fuel::WARNING_INTERVAL;
 use dinochrome_core::synth::{self, MOST_VOICES, SAMPLE_RATE, Sound};
+use dinochrome_core::{SimRng, is_boss_level};
 
 use crate::blast::Blast;
 use crate::drone::Drone;
@@ -165,6 +165,9 @@ impl News<'_, '_> {
         let state = *self.state.get();
         if self.state.is_changed() {
             match state {
+                AppState::LevelComplete if is_boss_level(self.run.level) => {
+                    news.push(Sound::Victory);
+                }
                 AppState::LevelComplete => news.push(Sound::Cleared),
                 AppState::GameOver => news.push(Sound::Defeat),
                 AppState::Victory => news.push(Sound::Victory),

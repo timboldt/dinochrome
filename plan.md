@@ -210,7 +210,7 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 - A full game on normal, watched from start to finish: levels 1 to 4 cost nothing and only piled up bonus tanks, levels 5 to 9 used them up again, and the boss fell to the last tank, with 90,000 points. So levels 2 to 4 now build a drone every five seconds, as level 5 does, and have four alive for each factory. Their drones have no guns, so numbers are what makes them harder. Everything else stays. (Done)
 
 ### 7. A boss, and a second lap
-Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the game for now. Later it will start a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist.
+Level 10 is a boss: a single factory, fiercely guarded. Clearing it earns a tank and starts a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist. The boss comes back on level 20, and beating it there wins the game.
 
 **The boss**, in four PRs:
 1. **The factory and its clearing.** (Done)
@@ -224,11 +224,14 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
    - **The marker**, white, comes out to meet the player. It stays between them and the boss, close in front of them, and every few seconds makes a lunge that stops short. It is slower than the tank, takes five shells, and does not leave the clearing.
    - At first there were two at once. Side by side on the ring they made one obstacle, and one exploding set off the other. One of each kind, together with the missiles, made it nearly impossible to shoot into a hole in the armor.
 3. **The launcher.** (Done) The boss is the only factory with a gun: fast homing missiles, whenever it can see the player. They fly in on a curve, from one side and then the other, so they have to be led to be shot down. Close to the player they stop steering and fly straight on, so holding still gets you hit and a late sidestep does not. In playtests, missiles that steered all the way were too hard, even at a slower rate. Their range takes them right across the clearing and into the maze, so a doorway is no shelter. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor.
-4. **The reward.** (Done) A string of explosions that goes on for three seconds, and a shock wave that sweeps the clearing and destroys everything in it but the player, who cannot lose a tank any more. It is worth 5,000 points, ten times a factory. The bonus tank comes with the second lap, because until then there is nothing to use it on.
+4. **The reward.** (Done) A string of explosions that goes on for three seconds, and a shock wave that sweeps the clearing and destroys everything in it but the player, who cannot lose a tank any more. It is worth 5,000 points, ten times a factory. It also earns a bonus tank for the second lap.
 
-**The second lap**
+**The second lap**, one twist to a PR so that each can be judged by itself
+- **The road there.** (Done) Levels 11 to 19 use the same mixes of drones as levels 1 to 9, built as fast and in the same numbers as on level 9. A kind without its twist yet is as it was on the first lap. A drone with a twist carries a white light in the middle.
+- **Drifters.** (Done, from level 11) Drawn toward the player: at six corners in ten they take the way that leads nearer, and otherwise they wander. They have no other way of attacking, but there is no more ignoring them.
+- **Still to do:** swarmers (12), lancers (13), powderkegs (14), hunters (15), bulwarks (16), sappers (17), assassins (18). Then perhaps something new for the boss on level 20.
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
-- **Twist ideas:** drifters and powderkegs drawn toward the player, hunters that see further or fire missiles too, faster lancers, sappers whose mines are harder to spot.
+- **Twist ideas:** powderkegs drawn toward the player too, hunters that see further or fire missiles too, faster lancers, sappers whose mines are harder to spot.
 - **Showing it:** a drone with a twist needs to look a little different, so that it is a fair warning.
 - **Tests:** level 10 has one factory and can be won; a Warden stays by the boss; each twist starts at its level and not before.
 

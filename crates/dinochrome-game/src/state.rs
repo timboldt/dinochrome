@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use dinochrome_core::{BOSS_LEVEL, FIXED_DT};
+use dinochrome_core::{FIXED_DT, LAST_LEVEL, is_boss_level};
 
 use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
@@ -80,7 +80,7 @@ pub fn protect_the_winner(
     run: Res<Run>,
     mut tanks: Query<&mut Health, With<Tank>>,
 ) {
-    if ending.won && run.level == BOSS_LEVEL {
+    if ending.won && is_boss_level(run.level) {
         for mut health in &mut tanks {
             if health.current() < health.max() {
                 health.repair();
@@ -111,7 +111,7 @@ pub fn conclude(
     }
     if ending.lost && run.tanks == 0 {
         next.set(AppState::GameOver);
-    } else if ending.won && run.level == BOSS_LEVEL {
+    } else if ending.won && run.level == LAST_LEVEL {
         next.set(AppState::Victory);
     } else if ending.won {
         next.set(AppState::LevelComplete);
@@ -178,7 +178,7 @@ pub fn reset_pace(mut clock: ResMut<Time<Virtual>>) {
 }
 
 /// The last level a game can start at.
-pub const LAST_START: u32 = BOSS_LEVEL;
+pub const LAST_START: u32 = LAST_LEVEL;
 
 /// Changes how hard the game is, with left and right.
 ///
