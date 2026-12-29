@@ -93,7 +93,7 @@ impl WeaponParams {
     /// is no shelling the boss in safety from a doorway.
     pub const BOSS: Self = Self {
         shell_speed: 340.0,
-        cooldown: 1.5,
+        cooldown: 2.0,
         range: 1600.0,
         damage: 12,
         homing: 3.2,
