@@ -180,10 +180,13 @@ pub fn reset_pace(mut clock: ResMut<Time<Virtual>>) {
 /// The last level a game can start at.
 pub const LAST_START: u32 = BOSS_LEVEL;
 
-/// Changes the level a game starts at, with up and down, and how hard it is, with left
-/// and right.
+/// Changes how hard the game is, with left and right.
+///
+/// With shift held, up and down change the level it starts at. That is for testing, and
+/// the menu does not mention it.
 pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfig>) {
-    let pressed = |key| u32::from(keys.just_pressed(key));
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let pressed = |key| u32::from(shift && keys.just_pressed(key));
     let step = |now: u32, up, down, most: u32| {
         (now + pressed(up))
             .saturating_sub(pressed(down))

@@ -37,7 +37,7 @@ use dinochrome_game::drone::{self, DroneArt, Guard};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
 use dinochrome_game::gallery::Entry;
 use dinochrome_game::maze::{Maze, MazeConfig, MazeWall};
-use dinochrome_game::menu::{LevelCompleteUi, MainMenuUi, PauseUi};
+use dinochrome_game::menu::{GameChoices, LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::mine;
 use dinochrome_game::palette;
 use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
@@ -1030,4 +1030,22 @@ fn things_move_evenly_at_every_speed() {
             );
         }
     }
+}
+
+#[test]
+fn the_menu_only_mentions_the_level_once_it_has_been_changed() {
+    let mut app = app();
+    let choices = |app: &mut App| {
+        let mut lines = app.world_mut().query_filtered::<&Text, With<GameChoices>>();
+        lines.single(app.world()).expect("one line").0.clone()
+    };
+    step(&mut app, 1);
+    assert_eq!(choices(&mut app), "Difficulty: normal");
+    press(&mut app, KeyCode::ShiftLeft);
+    tap(&mut app, KeyCode::ArrowUp);
+    step(&mut app, 1);
+    assert_eq!(
+        choices(&mut app),
+        "Start at level 2 of 10   Difficulty: normal"
+    );
 }

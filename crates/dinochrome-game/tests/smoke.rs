@@ -3176,6 +3176,9 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
         (config.level, config.difficulty)
     };
     assert_eq!(config(&app), (1, Difficulty::Normal));
+    tap(&mut app, KeyCode::ArrowUp);
+    assert_eq!(config(&app).0, 1, "the level takes shift as well");
+    press(&mut app, KeyCode::ShiftLeft);
     tap(&mut app, KeyCode::ArrowDown);
     assert_eq!(config(&app).0, 1, "there is nothing below level one");
     for _ in 0..2 {
@@ -3184,6 +3187,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
     }
     assert_eq!(config(&app), (3, Difficulty::Easy));
 
+    release(&mut app, KeyCode::ShiftLeft);
     start_playing(&mut app);
     assert_eq!(app.world().resource::<Run>().level, 3);
     let maze = app.world().resource::<Maze>();
@@ -3197,6 +3201,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
 
     tap(&mut app, KeyCode::Escape);
     tap(&mut app, KeyCode::KeyQ);
+    press(&mut app, KeyCode::ShiftRight);
     for _ in 0..20 {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowRight);
