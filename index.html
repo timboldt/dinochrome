@@ -142,6 +142,31 @@
     </div>
 
     <script>
+      // Browsers keep sound switched off until the player presses something, and the
+      // game opens its audio before that. So remember it, and switch it on then.
+      // This has to run before the game loads.
+      (function () {
+        const Original = window.AudioContext || window.webkitAudioContext;
+        if (!Original) return;
+        const opened = [];
+        window.AudioContext = class extends Original {
+          constructor(...args) {
+            super(...args);
+            opened.push(this);
+          }
+        };
+        function wake() {
+          for (const context of opened) {
+            if (context.state !== "running") context.resume().catch(function () {});
+          }
+        }
+        for (const event of ["keydown", "pointerdown", "touchend"]) {
+          window.addEventListener(event, wake, { capture: true });
+        }
+      })();
+    </script>
+
+    <script>
       // The bundle is multi-MB on a cold cache, so the loader stays up until the
       // wasm module has actually started. Trunk fires `TrunkApplicationStarted`
       // once init resolves; the polling fallback covers the case where that

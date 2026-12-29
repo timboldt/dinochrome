@@ -30,6 +30,13 @@ pub struct Blast {
     opened: Vec<(Entity, bool)>,
 }
 
+impl Blast {
+    /// What kind it is.
+    pub fn params(&self) -> BlastParams {
+        self.ring.params()
+    }
+}
+
 /// A destroyed factory, still going up.
 #[derive(Component, Debug)]
 pub struct Inferno {

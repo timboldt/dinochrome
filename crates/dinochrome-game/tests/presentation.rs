@@ -18,6 +18,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::asset::AssetPlugin;
+use bevy::audio::{AudioPlayer, AudioSource};
 use bevy::camera::RenderTargetInfo;
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input::{ButtonState, InputPlugin};
@@ -28,6 +29,7 @@ use bevy::window::PrimaryWindow;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
+use dinochrome_core::synth::{MOST_VOICES, Sound};
 use dinochrome_core::{BOSS_LEVEL, DroneKind};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
 use dinochrome_game::drone::{self, DroneArt, Guard};
@@ -40,6 +42,7 @@ use dinochrome_game::palette;
 use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
 use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
 use dinochrome_game::pointer::Pointer;
+use dinochrome_game::sound::{Muted, Voice};
 use dinochrome_game::turret::{Barrel, Turret};
 use dinochrome_game::weapon::{Health, Shell};
 use dinochrome_game::{AppState, DinochromePlugin};
@@ -787,4 +790,103 @@ fn aim_turret(app: &mut App, angle: f32) {
     let mut query = app.world_mut().query_filtered::<&mut Turret, With<Tank>>();
     let mut turret = query.single_mut(app.world_mut()).expect("one tank");
     turret.0 = angle;
+}
+
+/// The whole game with something to play sounds with, though nothing to hear them on, in
+/// the middle of a level and quiet.
+fn app_with_sound() -> App {
+    let mut app = app();
+    app.init_asset::<AudioSource>();
+    app.world_mut()
+        .run_system_cached(dinochrome_game::sound::make_sounds)
+        .expect("sounds");
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    app
+}
+
+/// Every sound that is playing.
+fn playing(app: &mut App) -> Vec<Sound> {
+    let mut voices = app.world_mut().query::<&Voice>();
+    voices.iter(app.world()).map(|voice| voice.sound).collect()
+}
+
+/// Sets off an explosion some way from the tank.
+fn explode(app: &mut App, params: BlastParams, away: Vec2) {
+    let mut tanks = app.world_mut().query_filtered::<&Transform, With<Tank>>();
+    let ear = tanks.single(app.world()).expect("a tank");
+    let at = ear.translation.truncate() + away;
+    blast::set_off(&mut app.world_mut().commands(), params, at, None);
+}
+
+#[test]
+fn firing_makes_a_sound_that_goes_away_again() {
+    let mut app = app_with_sound();
+    assert_eq!(playing(&mut app), []);
+    tap(&mut app, KeyCode::Space);
+    assert_eq!(playing(&mut app), [Sound::Shot]);
+    assert_eq!(count::<AudioPlayer>(&mut app), 1);
+    step(&mut app, 30);
+    assert!(!playing(&mut app).contains(&Sound::Shot));
+}
+
+#[test]
+fn the_tank_being_hurt_can_be_heard() {
+    let mut app = app_with_sound();
+    let mut tanks = app.world_mut().query_filtered::<&mut Health, With<Tank>>();
+    tanks
+        .single_mut(app.world_mut())
+        .expect("a tank")
+        .damage(10);
+    step(&mut app, 1);
+    assert!(playing(&mut app).contains(&Sound::Hurt));
+}
+
+#[test]
+fn explosions_sound_as_big_as_they_are_and_only_near_by() {
+    for (params, sound) in [
+        (BlastParams::SWARMER, Sound::Pop),
+        (BlastParams::DRONE, Sound::Blast),
+        (BlastParams::CORE, Sound::Boom),
+        (BlastParams::BOSS, Sound::Cataclysm),
+    ] {
+        for (away, heard) in [(100.0, true), (1500.0, false)] {
+            let mut app = app_with_sound();
+            explode(&mut app, params, Vec2::X * away);
+            step(&mut app, 1);
+            assert_eq!(playing(&mut app).contains(&sound), heard, "{sound:?}");
+        }
+    }
+}
+
+#[test]
+fn a_lot_going_on_at_once_does_not_pile_up() {
+    let mut app = app_with_sound();
+    for round in 0..200 {
+        for index in 0..5 {
+            let away = Vec2::from_angle(index as f32) * 150.0;
+            explode(&mut app, BlastParams::SWARMER, away);
+            explode(&mut app, BlastParams::DRONE, away);
+        }
+        step(&mut app, 1);
+        let voices = playing(&mut app).len();
+        assert!(voices <= MOST_VOICES + 5, "{voices} in round {round}");
+    }
+}
+
+#[test]
+fn the_sound_can_be_turned_off_and_on() {
+    let mut app = app_with_sound();
+    explode(&mut app, BlastParams::DRONE, Vec2::X * 100.0);
+    step(&mut app, 1);
+    assert!(!playing(&mut app).is_empty());
+    tap(&mut app, KeyCode::KeyM);
+    assert!(app.world().resource::<Muted>().0);
+    explode(&mut app, BlastParams::DRONE, Vec2::X * 100.0);
+    step(&mut app, 3);
+    assert_eq!(playing(&mut app), []);
+    tap(&mut app, KeyCode::KeyM);
+    explode(&mut app, BlastParams::DRONE, Vec2::X * 100.0);
+    step(&mut app, 1);
+    assert_eq!(playing(&mut app), [Sound::Blast]);
 }

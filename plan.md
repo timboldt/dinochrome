@@ -228,8 +228,11 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 - **Tests:** level 10 has one factory and can be won; a Warden stays by the boss; each twist starts at its level and not before.
 
 ### 8. Sound
-- Sounds for firing, armor chipping, explosions, low fuel, a bonus tank and a missile on its way. Browsers only allow audio after a key press, so start it when the player leaves the menu. A key turns it off.
-- Keep the compressed web build under 6 MB.
+All sounds are made in code, from tones and noise. There are no recordings, so they add next to nothing to the download, and nothing is borrowed from anywhere. In two PRs:
+1. **The essentials.** (Done) Firing, chipping armor, hitting the boss's core, hurting a drone, being hurt, and explosions that are longer and deeper the bigger they are. The small ones that follow a big one are a low rumble. Things far from the tank are quieter. There is a limit to how many sounds play at once, and to how soon each may repeat. `M` turns the sound off and on. Browsers only allow audio after a key press or a click, so the page switches it on then.
+2. **Warnings and rewards.** A missile on its way, low fuel, a bonus tank, clearing a sector, losing the game, and a fanfare for beating the boss.
+
+Keep the compressed web build under 6 MB.
 
 ### 9. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.

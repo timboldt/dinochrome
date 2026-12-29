@@ -31,8 +31,8 @@ jobs:
 
       # Bevy's `2d` feature collection implies `default_platform`, which turns on
       # `wayland` and `x11` — so `wayland-sys` needs its headers at build time,
-      # and `bevy_gilrs` (gamepad support) needs udev's. ALSA is not strictly
-      # required yet, since we build without the audio feature, but M5 adds sound.
+      # and `bevy_gilrs` (gamepad support) needs udev's. Sound needs
+      # ALSA's.
       # This matches the default set in Bevy's own `install-linux-deps` action.
       - name: Install Linux build dependencies
         run: |

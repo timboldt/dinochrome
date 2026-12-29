@@ -90,6 +90,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
                 "WASD to drive / MOUSE or LEFT/RIGHT to aim / CLICK or SPACE to fire / ESC to pause",
                 palette::PHOSPHOR_DIM,
             ),
+            line("Press M to turn the sound off or on", palette::PHOSPHOR_DIM),
         ],
     ));
 }
@@ -120,6 +121,7 @@ pub fn spawn_pause_overlay(mut commands: Commands) {
         children![
             heading("HOLDING", palette::AMBER),
             line("ESC to resume / Q to abandon the sortie", palette::PHOSPHOR),
+            line("M to turn the sound off or on", palette::PHOSPHOR_DIM),
         ],
     ));
 }
