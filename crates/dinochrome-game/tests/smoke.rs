@@ -27,7 +27,7 @@ use dinochrome_core::maze::MazeParams;
 use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::live_cap;
 use dinochrome_core::score::{BONUS_EVERY, FACTORY_POINTS, Report, Tally};
-use dinochrome_core::weapon::WeaponParams;
+use dinochrome_core::weapon::{self, WeaponParams};
 use dinochrome_core::{CELL_SIZE, WALL_THICKNESS, collision, path};
 use dinochrome_game::blast::{self, Blast, Inferno};
 use dinochrome_game::drone::{self, Drone};
@@ -39,7 +39,9 @@ use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
-use dinochrome_game::weapon::{Faction, Health, Homing, MISSILE_RADIUS, SHELL_RADIUS, Shell};
+use dinochrome_game::weapon::{
+    Faction, Health, Homing, MISSILE_RADIUS, SHELL_RADIUS, Shell, Weapon,
+};
 use dinochrome_game::{AppState, SimPlugin};
 
 /// The tank's collider radius, as `player` sets it.
@@ -2013,9 +2015,9 @@ fn a_lancer_beside_a_wall_still_charges() {
     assert_eq!(tank_health(&mut app), 50);
 }
 
-/// The assassin's gun.
+/// What fires missiles.
 fn launcher() -> WeaponParams {
-    DroneKind::Assassin.params().weapon.expect("it is armed")
+    WeaponParams::MISSILE
 }
 
 /// Fires a missile at `velocity` from a world position.
@@ -2037,16 +2039,23 @@ fn launch(app: &mut App, at: Vec2, velocity: Vec2) -> Entity {
 }
 
 #[test]
-fn an_assassin_fires_missiles_and_nothing_else_does() {
+fn no_drone_fires_missiles_on_the_first_lap() {
     for kind in DroneKind::ALL {
         let homing = kind.params().weapon.map_or(0.0, |gun| gun.homing);
-        assert_eq!(homing > 0.0, kind == DroneKind::Assassin, "{kind:?}");
+        assert_eq!(homing, 0.0, "{kind:?}");
     }
+}
+
+#[test]
+fn a_drone_with_a_launcher_fires_missiles() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
     let center = maze_center(&app);
     let spot = center - Vec2::X * 250.0;
     let drone = place_drone(&mut app, DroneKind::Assassin, spot);
+    app.world_mut()
+        .entity_mut(drone)
+        .insert(Weapon(weapon::Weapon::new(launcher())));
     for _ in 0..60 {
         place_tank(&mut app, center);
         place_at(&mut app, drone, spot);
