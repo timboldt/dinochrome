@@ -111,7 +111,8 @@ impl DroneKind {
     /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`]. Powderkegs are
     /// faster too. Hunters fire missiles: see [`DroneKind::weapon`].
     /// Bulwarks carry a shield: see [`shielded`]. Sappers bury their mines, and lay fewer:
-    /// see [`crate::mine::Layer::sparing`].
+    /// see [`crate::mine::Layer::sparing`]. Assassins fire missiles as well as bullets: see
+    /// [`WeaponParams::SIDEARM`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
             Self::Drifter
@@ -120,7 +121,8 @@ impl DroneKind {
             | Self::Powderkeg
             | Self::Hunter
             | Self::Bulwark
-            | Self::Sapper => Some(BOSS_LEVEL + self.unlock_level()),
+            | Self::Sapper
+            | Self::Assassin => Some(BOSS_LEVEL + self.unlock_level()),
             _ => None,
         }
     }
@@ -1156,6 +1158,8 @@ mod tests {
         assert!(DroneKind::Bulwark.is_twisted(BOSS_LEVEL + 6));
         assert!(!DroneKind::Sapper.is_twisted(BOSS_LEVEL + 6));
         assert!(DroneKind::Sapper.is_twisted(BOSS_LEVEL + 7));
+        assert!(!DroneKind::Assassin.is_twisted(BOSS_LEVEL + 7));
+        assert!(DroneKind::Assassin.is_twisted(BOSS_LEVEL + 8));
     }
 
     #[test]

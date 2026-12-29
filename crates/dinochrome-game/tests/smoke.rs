@@ -3785,7 +3785,7 @@ fn a_hunters_missile_that_is_sidestepped_gives_up() {
 }
 
 #[test]
-fn only_hunters_with_a_twist_fire_missiles() {
+fn hunters_fire_missiles_only_with_a_twist() {
     for twisted in [false, true] {
         let mut app = headless_app(arena());
         start_playing(&mut app);
@@ -3891,4 +3891,31 @@ fn a_sapper_with_a_twist_buries_its_mines_and_lays_fewer() {
         laid.push(mines);
     }
     assert!(laid[1] >= 3 && 2 * laid[1] <= laid[0] + 1, "{laid:?}");
+}
+
+#[test]
+fn an_assassin_with_a_twist_fires_a_missile_and_bullets() {
+    for twisted in [false, true] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        let spot = center - Vec2::X * 250.0;
+        let assassin = place_drone(&mut app, DroneKind::Assassin, spot);
+        if twisted {
+            drone::twist(
+                &mut app.world_mut().commands(),
+                assassin,
+                DroneKind::Assassin,
+            );
+        }
+        let (mut most, mut missiles) = (0, 0);
+        for _ in 0..90 {
+            place_tank(&mut app, center);
+            place_at(&mut app, assassin, spot);
+            step(&mut app, 1);
+            most = most.max(count::<Shell>(&mut app));
+            missiles = missiles.max(count::<Homing>(&mut app));
+        }
+        assert_eq!((most, missiles), if twisted { (2, 1) } else { (1, 0) });
+    }
 }

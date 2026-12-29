@@ -52,7 +52,7 @@ use crate::palette;
 use crate::player::{DriveCommand, Fuel, GridCollider, Hull, Tank, Velocity};
 use crate::run::Run;
 use crate::turret::{AimCommand, Traverse, Turret};
-use crate::weapon::{Faction, FireCommand, Health, Muzzle, Weapon};
+use crate::weapon::{Faction, FireCommand, Health, Launcher, Muzzle, Weapon};
 
 /// Marks a drone, and says which kind it is.
 #[derive(Component, Debug)]
@@ -335,6 +335,10 @@ pub fn twist(commands: &mut Commands, drone: Entity, kind: DroneKind) {
         }
         DroneKind::Sapper => {
             drone.insert(mine::Layer::sparing());
+        }
+        DroneKind::Assassin => {
+            let launcher = weapon::Weapon::new(weapon::WeaponParams::SIDEARM);
+            drone.insert(Launcher(launcher));
         }
         _ => {}
     }
