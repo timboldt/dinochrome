@@ -68,17 +68,6 @@ impl BlastParams {
         force: 60,
     };
 
-    /// A warden going up. It does not hurt the tank, which has to fight them at close
-    /// quarters.
-    pub const WARDEN: Self = Self {
-        reach: 56.0,
-        damage: 0,
-        secondary: None,
-        shrapnel: None,
-        cracks_core: true,
-        force: 60,
-    };
-
     /// A powderkeg going up. It spreads even wider than a factory, but hurts a little
     /// less.
     pub const POWDERKEG: Self = Self {

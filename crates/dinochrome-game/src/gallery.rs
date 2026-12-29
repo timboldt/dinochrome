@@ -65,7 +65,7 @@ fn describe(kind: DroneKind) -> (&'static str, &'static str) {
         DroneKind::Bulwark => ("BULWARK", "Slow, armed, and very hard to stop."),
         DroneKind::Sapper => ("SAPPER", "Leaves mines wherever it goes."),
         DroneKind::Assassin => ("ASSASSIN", "Armed, and always knows the way to you."),
-        DroneKind::Warden => ("WARDENS", "One shields the big factory, one hounds you."),
+        DroneKind::Warden => ("WARDENS", "They take turns: one shields, one hounds you."),
     }
 }
 

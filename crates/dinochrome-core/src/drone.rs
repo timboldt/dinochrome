@@ -315,7 +315,7 @@ impl DroneKind {
                 weave: 0.0,
                 repath: 0.0,
                 pursuit: Pursuit::Guard,
-                blast: BlastParams::WARDEN,
+                blast: BlastParams::BULWARK,
             },
         }
     }
@@ -422,7 +422,7 @@ impl Marker {
         }
         let ring = threat.length() - MARKING;
         if ring < GUARD_RING {
-            // The player is right up against the boss, so it helps the other one.
+            // The player is right up against the boss, where there is no room in between.
             guard_station(at, threat, GUARD_RING, SHOULDER)
         } else {
             guard_station(at, threat, ring.min(LEASH), 0.0)
@@ -430,8 +430,7 @@ impl Marker {
     }
 }
 
-/// How far round the ring one warden stands from another beside it, in radians. Too near
-/// for a shell to get between.
+/// How far to one side of such a player it stands, in radians, so as not to run into them.
 const SHOULDER: f32 = 0.29;
 
 /// Everything that distinguishes one kind of drone from another.

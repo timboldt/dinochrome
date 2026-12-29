@@ -122,23 +122,10 @@ pub struct Guard {
     pub marker: Option<drone::Marker>,
 }
 
-/// How many wardens a boss has.
-pub const WARDENS: usize = 2;
-
 /// How near a warden must be to where it is going before it slows down, in pixels.
 const SETTLE: f32 = 12.0;
 
-/// Creates the two wardens of the boss at `post`, on the side `threat` is on: one that
-/// keeps to its ring, and one that comes out to meet the player.
-pub fn spawn_wardens(commands: &mut Commands, maze: &Maze, boss: Entity, post: Vec2, threat: Vec2) {
-    let out = (threat - post).normalize_or(Vec2::X);
-    for (out, marks) in [(out, false), (out.perp(), true)] {
-        let at = post + out * drone::GUARD_RING;
-        spawn_warden(commands, (at, maze.grid.cell_at(at)), boss, post, marks);
-    }
-}
-
-/// Creates one warden of the boss at `post`, in the place and cell given. It comes out to
+/// Creates a warden of the boss at `post`, in the place and cell given. It comes out to
 /// mark the player if `marks`, and keeps to its ring if not.
 pub fn spawn_warden(
     commands: &mut Commands,

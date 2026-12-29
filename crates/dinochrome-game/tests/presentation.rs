@@ -488,6 +488,12 @@ fn the_two_wardens_are_drawn_in_different_colours() {
     app.world_mut().resource_mut::<MazeConfig>().level = BOSS_LEVEL;
     tap(&mut app, KeyCode::Enter);
     step(&mut app, 2);
+    // The boss starts with only one of them.
+    let spawn = app.world().resource::<Maze>().spawn;
+    let place = (Vec2::splat(-500.0), spawn);
+    let mut commands = app.world_mut().commands();
+    drone::spawn_warden(&mut commands, place, Entity::PLACEHOLDER, Vec2::ZERO, true);
+    step(&mut app, 2);
     let mut guards = app.world_mut().query::<(&Guard, &Children)>();
     let mut seen = Vec::new();
     for (guard, children) in guards.iter(app.world()) {
