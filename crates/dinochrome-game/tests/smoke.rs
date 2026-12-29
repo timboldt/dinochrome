@@ -3868,3 +3868,27 @@ fn a_shield_turns_to_the_player_and_a_missile_ignores_it() {
     step(&mut app, 60);
     assert_eq!(count::<Drone>(&mut app), 0);
 }
+
+#[test]
+fn a_sapper_with_a_twist_buries_its_mines_and_lays_fewer() {
+    let mut laid = Vec::new();
+    for twisted in [false, true] {
+        let mut app = headless_app(empty_maze(5));
+        start_playing(&mut app);
+        remove_tank(&mut app);
+        let maze = app.world().resource::<Maze>();
+        let at = maze.grid.cell_center(maze.spawn);
+        let sapper = place_drone(&mut app, DroneKind::Sapper, at);
+        if twisted {
+            drone::twist(&mut app.world_mut().commands(), sapper, DroneKind::Sapper);
+        }
+        step(&mut app, 3000);
+        let mines = count::<Mine>(&mut app);
+        assert_eq!(
+            count::<mine::Buried>(&mut app),
+            if twisted { mines } else { 0 }
+        );
+        laid.push(mines);
+    }
+    assert!(laid[1] >= 3 && 2 * laid[1] <= laid[0] + 1, "{laid:?}");
+}
