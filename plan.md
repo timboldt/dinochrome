@@ -28,7 +28,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 5d: homing missiles | Done, saved for the second lap |
 | Step 6: balance | Done |
 | Step 7: a boss, and a second lap | Started |
-| Steps 8 and 9 below | Not started |
+| Step 8: sound | Done |
+| Step 9 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
 
@@ -155,7 +156,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Six factories per maze. Clearing them starts the next level with a fresh tank, and mazes grow with the level, from 16 × 12 cells to 32 × 24 at level 9. (Done)
 - Show the score on the panel. (Done)
 - A bonus tank every 10,000 points, up to six tanks. (Done)
-- Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done)
+- Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done, but the choice of walls is going away: see "Saved for later".)
 - Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4 and 7. (The kinds that arrive on levels 4 and 7 never attack.) (Done)
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
@@ -230,7 +231,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 ### 8. Sound
 All sounds are made in code, from tones and noise. There are no recordings, so they add next to nothing to the download, and nothing is borrowed from anywhere. In two PRs:
 1. **The essentials.** (Done) Firing, chipping armor, hitting the boss's core, hurting a drone, being hurt, and explosions that are longer and deeper the bigger they are. The small ones that follow a big one are a low rumble. Things far from the tank are quieter. There is a limit to how many sounds play at once, and to how soon each may repeat. `M` turns the sound off and on. Browsers only allow audio after a key press or a click, so the page switches it on then.
-2. **Warnings and rewards.** A missile on its way, low fuel, a bonus tank, clearing a sector, losing the game, and a fanfare for beating the boss.
+2. **Warnings and rewards.** (Done) A missile on its way, low fuel, a bonus tank, clearing a sector, losing the game, and a fanfare for beating the boss.
 
 Keep the compressed web build under 6 MB.
 
@@ -239,6 +240,7 @@ Keep the compressed web build under 6 MB.
 
 ### Saved for later
 - An overall difficulty setting on the menu: easy, normal or hard. The simplest way is to run the game's clock faster, say by 20% or 50%. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react gets shorter. The simulation still advances in the same fixed steps, just more of them a second, so check the frame rate in the browser. Menus and end screens should keep their normal speed. To decide: whether normal is today's speed, with easy slower than that, or easy is today's speed.
+- Remove the choice of walls from the menu. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it. Do this together with the difficulty setting, which can take over the left and right keys. The menu, the README and the tests that try other densities change with it.
 - The Shade drone described in step 5b.
 
 ## Deliberate differences from the original

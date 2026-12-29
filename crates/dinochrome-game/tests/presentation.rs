@@ -29,7 +29,8 @@ use bevy::window::PrimaryWindow;
 use dinochrome_core::armor::HALF_SIZE;
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
-use dinochrome_core::synth::{MOST_VOICES, Sound};
+use dinochrome_core::synth::{self, MOST_VOICES, Sound};
+use dinochrome_core::weapon::WeaponParams;
 use dinochrome_core::{BOSS_LEVEL, DroneKind};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
 use dinochrome_game::drone::{self, DroneArt, Guard};
@@ -42,9 +43,10 @@ use dinochrome_game::palette;
 use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi};
 use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
 use dinochrome_game::pointer::Pointer;
+use dinochrome_game::run::Run;
 use dinochrome_game::sound::{Muted, Voice};
 use dinochrome_game::turret::{Barrel, Turret};
-use dinochrome_game::weapon::{Health, Shell};
+use dinochrome_game::weapon::{self, Health, Shell};
 use dinochrome_game::{AppState, DinochromePlugin};
 
 /// The whole game, minus a window and a renderer.
@@ -871,6 +873,79 @@ fn a_lot_going_on_at_once_does_not_pile_up() {
         step(&mut app, 1);
         let voices = playing(&mut app).len();
         assert!(voices <= MOST_VOICES + 5, "{voices} in round {round}");
+    }
+}
+
+#[test]
+fn a_missile_is_announced_from_however_far_away() {
+    let mut app = app_with_sound();
+    let maze = &app.world().resource::<Maze>().0;
+    let tank = maze.grid.cell_center(maze.spawn);
+    // The furthest corridor there is, out of earshot of any other sound.
+    let at = maze
+        .grid
+        .open()
+        .map(|cell| maze.grid.cell_center(cell))
+        .max_by(|a, b| a.distance(tank).total_cmp(&b.distance(tank)))
+        .expect("somewhere open");
+    assert_eq!(synth::loudness(at.distance(tank)), 0.0);
+    let mut commands = app.world_mut().commands();
+    weapon::spawn_missile(&mut commands, WeaponParams::BOSS, at, Vec2::X, 0.0);
+    step(&mut app, 1);
+    let heard = playing(&mut app);
+    assert!(heard.contains(&Sound::Missile), "{heard:?}");
+    assert!(!heard.contains(&Sound::EnemyShot), "{heard:?}");
+}
+
+#[test]
+fn low_fuel_is_mentioned_now_and_then() {
+    let mut app = app_with_sound();
+    step(&mut app, 60);
+    assert!(!playing(&mut app).contains(&Sound::LowFuel));
+    let mut warnings = 0;
+    let mut before = false;
+    for _ in 0..15 * 60 {
+        let mut tanks = app
+            .world_mut()
+            .query_filtered::<(&mut Fuel, &mut Health), With<Tank>>();
+        let (mut fuel, mut health) = tanks.single_mut(app.world_mut()).expect("a tank");
+        *fuel = Fuel::default();
+        fuel.0.burn(1.0, 200.0);
+        health.repair();
+        step(&mut app, 1);
+        let now = playing(&mut app).contains(&Sound::LowFuel);
+        warnings += u32::from(now && !before);
+        before = now;
+    }
+    assert_eq!(warnings, 3);
+}
+
+#[test]
+fn a_bonus_tank_can_be_heard_but_a_new_game_cannot() {
+    let mut app = app_with_sound();
+    assert!(!playing(&mut app).contains(&Sound::Bonus));
+    let mut run = app.world_mut().resource_mut::<Run>();
+    run.tally.boss();
+    run.tanks += 1;
+    step(&mut app, 1);
+    assert!(playing(&mut app).contains(&Sound::Bonus));
+}
+
+#[test]
+fn every_way_a_level_can_end_has_its_own_tune() {
+    for (end, tune) in [
+        (AppState::LevelComplete, Sound::Cleared),
+        (AppState::GameOver, Sound::Defeat),
+        (AppState::Victory, Sound::Victory),
+    ] {
+        let mut app = app_with_sound();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(end);
+        step(&mut app, 2);
+        let heard = playing(&mut app);
+        let tunes = heard.iter().filter(|sound| sound.is_tune());
+        assert_eq!(tunes.collect::<Vec<_>>(), [&tune]);
     }
 }
 

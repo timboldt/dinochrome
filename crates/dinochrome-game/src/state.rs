@@ -161,10 +161,6 @@ pub fn gallery_closed(open: Res<GalleryOpen>) -> bool {
 }
 
 /// Leaves the menu once the player asks to start.
-///
-/// This is also the "user gesture" the browser requires before an `AudioContext`
-/// may start, so from M5 onward audio initialization hangs off this transition
-/// rather than off app startup.
 pub fn start_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
     if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
         next.set(AppState::Playing);
