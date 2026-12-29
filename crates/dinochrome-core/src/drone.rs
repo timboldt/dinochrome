@@ -106,10 +106,11 @@ impl DroneKind {
     ///
     /// Drifters are drawn toward the player: see [`drawn_step`]. When one of a group of
     /// swarmers is destroyed, the others come at the player from the sides: see
-    /// [`Flank`].
+    /// [`Flank`]. Lancers see further and
+    /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
-            Self::Drifter | Self::Swarmer => Some(BOSS_LEVEL + self.unlock_level()),
+            Self::Drifter | Self::Swarmer | Self::Lancer => Some(BOSS_LEVEL + self.unlock_level()),
             _ => None,
         }
     }
@@ -117,6 +118,27 @@ impl DroneKind {
     /// Whether this kind has its twist on a level.
     pub fn is_twisted(self, level: u32) -> bool {
         self.twist_level().is_some_and(|from| level >= from)
+    }
+
+    /// How near the player one must be, with a clear run, to drive straight at them, in
+    /// pixels, with its twist or without.
+    pub fn lunge(self, twisted: bool) -> f32 {
+        match self {
+            Self::Lancer if twisted => FAR_SIGHT,
+            _ => self.params().lunge,
+        }
+    }
+
+    /// How it moves, with its twist or without.
+    pub fn hull(self, twisted: bool) -> HullParams {
+        let hull = self.params().hull;
+        match self {
+            Self::Lancer if twisted => HullParams {
+                max_speed: FAST_CHARGE,
+                ..hull
+            },
+            _ => hull,
+        }
     }
 
     /// What destroying one is worth.
@@ -494,7 +516,7 @@ pub struct DroneParams {
 const MIX: [[u8; KIND_COUNT]; 9] = [
     [10, 0, 0, 0, 0, 0, 0, 0, 0],
     [7, 3, 0, 0, 0, 0, 0, 0, 0],
-    [9, 2, 1, 0, 0, 0, 0, 0, 0],
+    [8, 2, 2, 0, 0, 0, 0, 0, 0],
     [4, 2, 2, 1, 0, 0, 0, 0, 0],
     [3, 2, 2, 1, 1, 0, 0, 0, 0],
     [2, 2, 2, 1, 1, 1, 0, 0, 0],
@@ -509,6 +531,10 @@ const MIX: [[u8; KIND_COUNT]; 9] = [
 /// them round the boss would do the player's work.
 const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 0, 1, 1, 0, 1, 0];
 
+/// The least share of a level's drones that a kind makes up when its twist is new, so
+/// that there is no missing it.
+const TWIST_SHARE: f32 = 0.2;
+
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
 /// All zero for level zero, which builds nothing. Levels past the last of [`MIX`] are
@@ -517,16 +543,24 @@ pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
     if is_boss_level(level) {
         return BOSS_MIX.map(f32::from);
     }
-    // The second lap goes through the same mixes again.
-    let level = if (BOSS_LEVEL + 1..=BOSS_LEVEL + 9).contains(&level) {
+    // The second lap goes through the same mixes again, but with more of the kind whose
+    // twist is new.
+    let row = if (BOSS_LEVEL + 1..=BOSS_LEVEL + 9).contains(&level) {
         level - BOSS_LEVEL
     } else {
         level
     };
-    let Some(row) = (level as usize).checked_sub(1) else {
+    let Some(row) = (row as usize).checked_sub(1) else {
         return [0.0; KIND_COUNT];
     };
-    MIX[row.min(MIX.len() - 1)].map(f32::from)
+    let mut weights = MIX[row.min(MIX.len() - 1)].map(f32::from);
+    for (index, kind) in DroneKind::ALL.into_iter().enumerate() {
+        if kind.twist_level() == Some(level) {
+            let others = weights.iter().sum::<f32>() - weights[index];
+            weights[index] = weights[index].max(others * TWIST_SHARE / (1.0 - TWIST_SHARE));
+        }
+    }
+    weights
 }
 
 /// Picks a kind for `level` from a roll in `0.0..1.0`.
@@ -603,6 +637,14 @@ pub fn places_taken(live: impl IntoIterator<Item = DroneKind>) -> usize {
 pub fn group_roll(group: u64, step: u32) -> f32 {
     SimRng::from_seed(group ^ u64::from(step).wrapping_mul(0x9E37_79B9_7F4A_7C15)).unit()
 }
+
+/// How far away a lancer with a twist starts its charge, in pixels: twice as far as an
+/// ordinary one, but still within reach of the player's gun.
+const FAR_SIGHT: f32 = 640.0;
+
+/// The top speed of a lancer with a twist, in pixels per second. The tank does 180, so
+/// there is no driving away from one.
+const FAST_CHARGE: f32 = 210.0;
 
 /// Seconds a weaving drone takes to swing one way, then the other, and back.
 pub const WEAVE_PERIOD: f32 = 1.2;
@@ -1033,7 +1075,16 @@ mod tests {
     fn the_second_lap_brings_the_kinds_back_in_the_same_order() {
         use crate::LAST_LEVEL;
         for level in 1..BOSS_LEVEL {
-            assert_eq!(spawn_weights(level + BOSS_LEVEL), spawn_weights(level));
+            let (first, second) = (spawn_weights(level), spawn_weights(level + BOSS_LEVEL));
+            let total: f32 = second.iter().sum();
+            for (index, kind) in DroneKind::ALL.into_iter().enumerate() {
+                if kind.twist_level() == Some(level + BOSS_LEVEL) {
+                    assert!(second[index] >= first[index]);
+                    assert!(second[index] / total > TWIST_SHARE - 0.001, "{kind:?}");
+                } else {
+                    assert_eq!(second[index], first[index], "{kind:?} on {level}");
+                }
+            }
         }
         assert_eq!(spawn_weights(LAST_LEVEL), spawn_weights(BOSS_LEVEL));
         for kind in DroneKind::ALL {
@@ -1043,6 +1094,31 @@ mod tests {
         assert!(DroneKind::Drifter.is_twisted(LAST_LEVEL));
         assert!(!DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 1));
         assert!(DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 2));
+        assert!(!DroneKind::Lancer.is_twisted(BOSS_LEVEL + 2));
+        assert!(DroneKind::Lancer.is_twisted(BOSS_LEVEL + 3));
+    }
+
+    #[test]
+    fn only_a_twisted_lancer_is_faster_and_it_outruns_the_tank() {
+        for kind in DroneKind::ALL {
+            let (plain, twisted) = (kind.hull(false).max_speed, kind.hull(true).max_speed);
+            assert_eq!(plain, kind.params().hull.max_speed);
+            assert_eq!(twisted > plain, kind == DroneKind::Lancer, "{kind:?}");
+        }
+        assert!(DroneKind::Lancer.hull(true).max_speed > HullParams::TANK.max_speed);
+    }
+
+    #[test]
+    fn only_a_twisted_lancer_sees_further_and_never_past_the_players_gun() {
+        for kind in DroneKind::ALL {
+            assert_eq!(kind.lunge(false), kind.params().lunge);
+            if kind != DroneKind::Lancer {
+                assert_eq!(kind.lunge(true), kind.lunge(false));
+            }
+        }
+        let far = DroneKind::Lancer.lunge(true);
+        assert_eq!(far, 2.0 * DroneKind::Lancer.lunge(false));
+        assert!(far < WeaponParams::TANK.range);
     }
 
     #[test]
