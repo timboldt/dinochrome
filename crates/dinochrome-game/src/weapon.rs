@@ -31,10 +31,10 @@
 use bevy::prelude::*;
 use dinochrome_core::armor::Contact;
 use dinochrome_core::blast::BlastParams;
-use dinochrome_core::{FIXED_DT, collision, health, los, weapon};
+use dinochrome_core::{FIXED_DT, collision, health, los, path, weapon};
 
 use crate::factory::{Factory, FactoryArmor, Healing};
-use crate::maze::Maze;
+use crate::maze::{Maze, NavGrid};
 use crate::player::{GridCollider, Velocity};
 use crate::turret::Turret;
 use crate::{blast, palette, player};
@@ -92,6 +92,30 @@ pub struct Shell {
 /// Marks a shell that is a missile, and says how fast it turns, in radians per second.
 #[derive(Component, Debug)]
 pub struct Homing(pub f32);
+
+/// Marks a missile that finds its own way through the maze.
+#[derive(Component, Debug, Default)]
+pub struct Tracker {
+    /// Whether it has the tank in view and is pointing at it.
+    locked: bool,
+}
+
+/// How much room a missile wants on either side of the way to its next point, in pixels.
+const CLEARANCE: f32 = 9.0;
+
+/// How many cells ahead a missile looks for a corner to cut.
+const CELLS_AHEAD: usize = 4;
+
+/// The next point on a missile's way through the maze to the tank.
+fn way_to(nav: &NavGrid, maze: &Maze, at: Vec2, tank: Vec2) -> Option<Vec2> {
+    let from = nav.open_cell_at(at);
+    let route = path::find_path(nav, from, nav.open_cell_at(tank))?;
+    let ahead = route.cells.iter().skip(1).take(CELLS_AHEAD).rev();
+    ahead
+        .map(|cell| nav.cell_center(*cell))
+        .find(|to| collision::is_clear_run(&maze.grid, &[], at, CLEARANCE, *to))
+        .or_else(|| Some(nav.cell_center(from)))
+}
 
 /// Marks a shell that is one of the player's missiles. It explodes wherever it ends up.
 #[derive(Component, Debug)]
@@ -316,7 +340,11 @@ pub fn fire_weapons(
             Transform::from_xyz(at.x, at.y, Z_SHELL),
         ));
         if params.homing > 0.0 {
-            shell.insert((Homing(params.homing), GridCollider(MISSILE_RADIUS)));
+            shell.insert((
+                Homing(params.homing),
+                Tracker::default(),
+                GridCollider(MISSILE_RADIUS),
+            ));
         }
     }
 }
@@ -332,21 +360,44 @@ type Missiles<'w, 's> = Query<
         &'static GridCollider,
         &'static Homing,
         Option<&'static Swing>,
+        Option<&'static mut Tracker>,
     ),
     Without<player::Tank>,
 >;
 
-/// Turns every missile toward the tank, if it can see it.
+/// Turns every missile toward the tank, if it can see it or find its way there.
 pub fn guide_missiles(
+    mut commands: Commands,
     maze: Res<Maze>,
+    nav: Res<NavGrid>,
     tanks: Query<&Transform, With<player::Tank>>,
     mut missiles: Missiles,
 ) {
     let Some(tank) = tanks.iter().next().map(|at| at.translation.truncate()) else {
         return;
     };
-    for (_, transform, mut velocity, _, homing, swing) in &mut missiles {
+    for (missile, transform, mut velocity, _, homing, swing, tracker) in &mut missiles {
         let at = transform.translation.truncate();
+        if let Some(mut tracker) = tracker {
+            let straight = tank - at;
+            if !collision::is_clear_run(&maze.grid, &[], at, MISSILE_RADIUS, tank) {
+                tracker.locked = false;
+                if let Some(next) = way_to(&nav, &maze, at, tank) {
+                    velocity.0 = weapon::corner(velocity.0, next - at, FIXED_DT);
+                }
+                continue;
+            }
+            if !tracker.locked {
+                velocity.0 = weapon::corner(velocity.0, straight, FIXED_DT);
+                tracker.locked = weapon::off_nose(velocity.0, straight) < weapon::ON_TARGET;
+                continue;
+            }
+            if weapon::is_past(velocity.0, straight) {
+                // Sidestepped. It does not get a second go.
+                commands.entity(missile).remove::<Tracker>();
+                continue;
+            }
+        }
         if los::line_of_sight(&maze.grid, at, tank) {
             let straight = tank - at;
             if swing.is_some() && straight.length() < weapon::COMMIT {
@@ -389,7 +440,7 @@ pub fn shoot_down_missiles(
     tanks: Query<Entity, With<player::Tank>>,
 ) {
     let mut spent = Vec::new();
-    for (missile, at, velocity, radius, _, swing) in &missiles {
+    for (missile, at, velocity, radius, _, swing, _) in &missiles {
         let size = if swing.is_some() {
             SWING_TARGET
         } else {

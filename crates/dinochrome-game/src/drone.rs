@@ -302,9 +302,11 @@ pub struct Doorway {
 
 /// Gives a drone its kind's twist.
 pub fn twist(commands: &mut Commands, drone: Entity, kind: DroneKind) {
-    commands
-        .entity(drone)
-        .insert((Twisted, Hull(kind.hull(true))));
+    let mut drone = commands.entity(drone);
+    drone.insert((Twisted, Hull(kind.hull(true))));
+    if let Some(gun) = kind.weapon(true) {
+        drone.insert(Weapon(weapon::Weapon::new(gun)));
+    }
 }
 
 /// Creates as many drones of `kind` as a factory builds at once, in one of its doorways.
