@@ -30,6 +30,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 7: a boss, and a second lap | Started |
 | Step 8: sound | Done |
 | Step 8b: difficulty | Done |
+| Step 8c: fuel as a clock | Not started |
 | Step 9 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
@@ -158,7 +159,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Show the score on the panel. (Done)
 - A bonus tank every 10,000 points, up to six tanks. (Done)
 - Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done, but in step 8b the choice of walls went away again and the choice of level was hidden.)
-- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4 and 7. (The kinds that arrive on levels 4 and 7 never attack.) (Done)
+- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 2 and 7. (The kinds that arrive on levels 2 and 7, swarmers and sappers, have no guns and do not hunt.) (Done)
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
@@ -198,13 +199,14 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 
 ### 6. Balance
 - Aim for difficulty that rises in a straight line from level 1 to level 9, with no sudden jumps. Expect players to get better with practice, so judge the slope and not one game.
-- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, rising to five on level 7).
+- Play every level with all the drone kinds. Tune fuel, armor regrowth, chip size, explosion size and speed, and the limit on live drones per factory (three on level 1, four from level 2, five from level 7).
 - Powderkegs scatter shrapnel, in place of smaller explosions nearby, so that shooting one from close by is a risk. (Done)
 - Check the browser frame rate with plenty going on. (Done: a steady 60 frames a second in Chrome, even in a debug build, with many drones and explosions.)
 - The first playtest of all nine levels lost this many tanks on each, on average: 0.3, 1.0, 1.5, 0.1, 0.8, 1.0, 0.8, 1.5, 4.25. The goal is a steady rise to about 2.5 on level 9.
 - First pass (done): level 3 gentler, levels 4 to 7 harder, level 9 gentler. Factory armor takes five to seven shells head-on instead of four, the tank's shells go a third further, bonus tanks come half as often, and assassins fire bullets again. Playtest all nine levels again.
 - Notes from that playtest: hunters are really tough, bulwarks are tough until you learn them, swarmers are about right, powderkegs help the player as much as they hurt, and level 9 had too many mines. Level 9 now builds half as many sappers, and a simulated game has about 50 mines after a minute instead of 135.
 - Decided: no faster drones on higher levels, and no fatal bumps, at least on the first lap. After this step level 9 costs about 2.5 tanks, which was the goal.
+- A full game on normal, watched from start to finish: levels 1 to 4 cost nothing and only piled up bonus tanks, levels 5 to 9 used them up again, and the boss fell to the last tank, with 90,000 points. So levels 2 to 4 now build a drone every five seconds, as level 5 does, and have four alive for each factory. Their drones have no guns, so numbers are what makes them harder. Everything else stays. (Done)
 
 ### 7. A boss, and a second lap
 Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the game for now. Later it will start a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist.
@@ -242,6 +244,15 @@ Left and right on the menu choose between easy, normal, hard and very hard. (Don
 - The simulation still advances in the same fixed steps, from 48 to 90 a second instead of always 60. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
 - The choice of walls is gone. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it.
 - Games start at level 1. Choosing another level is now a hidden feature for testing.
+
+### 8c. Fuel as a clock
+Playtesting showed that fuel does nothing: a level hands out over eleven minutes of driving at top speed. Its job is to keep the player attacking, so that nobody can wander about, or farm drones for bonus tanks, without trying to finish the level.
+- A full tank lasts about two minutes at top speed. Standing still burns half as much, not nothing.
+- Destroying a factory gives back a minute's worth. Drones give back nothing.
+- On the boss level there is nothing else to refuel from, so drones still give some back there.
+- These numbers are first guesses. The largest maze takes about 25 seconds to cross in a straight line. Watch out for nagging, above all on level 1, where a new player is still learning.
+- If running low does not change how people play, or only annoys them, remove fuel altogether.
+- **Tests:** standing still runs a tank dry in the end; drones refuel only on the boss level; a factory always gives back the same amount.
 
 ### 9. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.

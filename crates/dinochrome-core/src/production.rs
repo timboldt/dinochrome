@@ -12,20 +12,23 @@ const FIRST_INTERVAL: f32 = 6.5;
 /// How much sooner each drone comes on every level after that, in seconds.
 const INTERVAL_STEP: f32 = 0.375;
 
+/// The longest it is on any level but the first. The kinds of drone on levels 2 to 4 have
+/// no guns, so what makes those levels harder is that there are more of them.
+const LONGEST_AFTER_FIRST: f32 = 5.0;
+
 /// The shortest that gets.
 const SHORTEST_INTERVAL: f32 = 3.5;
 
 /// How many of its own drones a factory may have alive at once, when it is calm.
 ///
-/// Three on the first three levels, then one more on levels 4 and 7, on which the new
-/// kind of drone is one that never attacks. A player who parks
+/// Three on the first level, then one more on levels 2 and 7. A player who parks
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
     if level == BOSS_LEVEL {
         return BOSS_CAP;
     }
-    3 + [4, 7].iter().filter(|more| level >= **more).count()
+    3 + [2, 7].iter().filter(|more| level >= **more).count()
 }
 
 /// The same for the boss.
@@ -73,8 +76,10 @@ impl Production {
         let sooner = INTERVAL_STEP * level.saturating_sub(1) as f32;
         let calm_interval = if level == BOSS_LEVEL {
             BOSS_INTERVAL
+        } else if level > 1 {
+            (FIRST_INTERVAL - sooner).clamp(SHORTEST_INTERVAL, LONGEST_AFTER_FIRST)
         } else {
-            (FIRST_INTERVAL - sooner).max(SHORTEST_INTERVAL)
+            FIRST_INTERVAL
         };
         Self {
             calm_interval,
@@ -240,8 +245,9 @@ mod tests {
             assert!(next.interval() <= now.interval());
             assert!(live_cap(level + 1) >= live_cap(level));
         }
-        assert_eq!((live_cap(0), live_cap(3), live_cap(4)), (3, 3, 4));
+        assert_eq!((live_cap(1), live_cap(2), live_cap(6)), (3, 4, 4));
         assert_eq!((live_cap(7), live_cap(u32::MAX)), (5, 5));
+        assert!(Production::new(2).interval() < Production::new(1).interval());
         assert_eq!(Production::new(9).interval(), SHORTEST_INTERVAL);
         assert_eq!(Production::new(u32::MAX).interval(), SHORTEST_INTERVAL);
     }
