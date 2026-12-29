@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>dinochrome</title>
     <meta
       name="description"
@@ -29,6 +29,12 @@
         overflow: hidden;
         background: var(--void);
         color: var(--phosphor);
+        /* Thumbs are for driving and aiming, not for scrolling, zooming or selecting. */
+        touch-action: none;
+        overscroll-behavior: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       }
 
@@ -41,6 +47,8 @@
         inset: 0;
         width: 100vw;
         height: 100vh;
+        /* Without what a phone's browser covers with its own bars. */
+        height: 100dvh;
       }
 
       #dinochrome-canvas {
@@ -48,6 +56,7 @@
         width: 100%;
         height: 100%;
         outline: none;
+        touch-action: none;
       }
 
       #loading {

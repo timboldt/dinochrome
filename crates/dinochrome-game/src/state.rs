@@ -9,6 +9,7 @@ use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
 use crate::player::Tank;
 use crate::run::{EXTRA_TANKS, Run, TANKS};
+use crate::touch::Taps;
 use crate::weapon::Health;
 
 /// The screens the app can be in.
@@ -160,9 +161,18 @@ pub fn gallery_closed(open: Res<GalleryOpen>) -> bool {
     !open.0
 }
 
+/// Whether a key that means "go on" was just pressed.
+fn says_go(keys: &ButtonInput<KeyCode>) -> bool {
+    keys.any_just_pressed([KeyCode::Enter, KeyCode::Space])
+}
+
 /// Leaves the menu once the player asks to start.
-pub fn start_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
-    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
+pub fn start_game(
+    keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if says_go(&keys) || taps.deploy {
         next.set(AppState::Playing);
     }
 }
@@ -185,7 +195,11 @@ pub const LAST_START: u32 = LAST_LEVEL;
 /// With shift held, up and down change the level it starts at, and T switches between the
 /// usual number of tanks and more. Those are for testing, and the menu does not mention
 /// them.
-pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfig>) {
+pub fn choose_game(
+    keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
+    mut config: ResMut<MazeConfig>,
+) {
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let pressed = |key| u32::from(shift && keys.just_pressed(key));
     let step = |now: u32, up, down, most: u32| {
@@ -209,8 +223,8 @@ pub fn choose_game(keys: Res<ButtonInput<KeyCode>>, mut config: ResMut<MazeConfi
             TANKS
         };
     }
-    let harder = keys.just_pressed(KeyCode::ArrowRight);
-    let easier = keys.just_pressed(KeyCode::ArrowLeft);
+    let harder = keys.just_pressed(KeyCode::ArrowRight) || taps.harder;
+    let easier = keys.just_pressed(KeyCode::ArrowLeft) || taps.easier;
     let difficulty = match (easier, harder) {
         (true, false) => config.difficulty.easier(),
         (false, true) => config.difficulty.harder(),
@@ -247,16 +261,21 @@ pub fn quit_to_menu(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<
 /// Leaves the level-cleared screen for the next level.
 pub fn leave_level_complete(
     keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
+    if says_go(&keys) || taps.anywhere {
         next.set(AppState::Playing);
     }
 }
 
 /// Leaves the screen that ends a game, won or lost.
-pub fn leave_the_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
-    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
+pub fn leave_the_game(
+    keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if says_go(&keys) || taps.anywhere {
         next.set(AppState::MainMenu);
     }
 }

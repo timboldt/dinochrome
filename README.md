@@ -51,6 +51,10 @@ original where the 1982 version was working around hardware limits.
 | `Q` | Abandon the run (while paused) |
 | `M` | Turn the sound off or on |
 
+On a touch screen, a thumb on the left half drives, and one on the right half aims and
+fires for as long as it is down. The menu has buttons, and a tap leaves an end screen.
+Missiles, pausing and the sound switch still need a keyboard.
+
 The hull swings round to face the way it is driving, and backs up rather than
 spinning when it reverses. The turret keeps its own bearing while the hull turns.
 
@@ -85,6 +89,7 @@ rustup target add wasm32-unknown-unknown
 cargo install --locked trunk
 
 trunk serve            # http://127.0.0.1:8080
+trunk serve --release --address 0.0.0.0  # and from a phone on the same network
 trunk build --release  # bundle in dist/
 ```
 

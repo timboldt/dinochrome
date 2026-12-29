@@ -18,6 +18,7 @@ use crate::mine::Mine;
 use crate::palette;
 use crate::run::Run;
 use crate::state::Ending;
+use crate::touch::Thumbs;
 use crate::turret::{AimCommand, MUZZLE_OFFSET, Traverse, TurnCommand, Turret};
 use crate::weapon::{Faction, FireCommand, Health, LaunchCommand, Muzzle, Rockets, Weapon};
 
@@ -197,11 +198,12 @@ pub fn lose_the_tank_when_it_dies(
     }
 }
 
-/// Samples the keyboard into each tank's drive command.
+/// Samples the keyboard and the left thumb into each tank's drive command.
 ///
 /// WASD drives the hull; the arrow keys aim the turret, in `crate::turret`.
 pub fn sample_drive_input(
     keys: Res<ButtonInput<KeyCode>>,
+    thumbs: Res<Thumbs>,
     mut tanks: Query<&mut DriveCommand, With<Tank>>,
 ) {
     let mut raw = Vec2::ZERO;
@@ -218,7 +220,7 @@ pub fn sample_drive_input(
         raw.x += 1.0;
     }
 
-    let drive = hull::clamp_drive(raw);
+    let drive = hull::clamp_drive(raw + thumbs.drive().unwrap_or(Vec2::ZERO));
     for mut command in &mut tanks {
         command.0 = drive;
     }

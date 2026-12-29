@@ -22,6 +22,7 @@ use bevy::asset::AssetPlugin;
 use bevy::audio::{AudioPlayer, AudioSource};
 use bevy::camera::RenderTargetInfo;
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
+use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
@@ -42,11 +43,13 @@ use dinochrome_game::menu::{GameChoices, LevelCompleteUi, MainMenuUi, PauseUi};
 use dinochrome_game::mine;
 use dinochrome_game::palette;
 use dinochrome_game::panel::{CompassLamp, Gauge, PanelUi, Readout};
-use dinochrome_game::player::{Fuel, Heading, HullArt, Tank};
+use dinochrome_game::player::{DriveCommand, Fuel, Heading, HullArt, Tank};
 use dinochrome_game::pointer::Pointer;
 use dinochrome_game::run::Run;
 use dinochrome_game::sound::{Muted, Voice};
+use dinochrome_game::touch::{MenuButton, Thumbs};
 use dinochrome_game::turret::{Barrel, Turret};
+use dinochrome_game::view::ViewScale;
 use dinochrome_game::weapon::{self, Health, MissileArt, Shell};
 use dinochrome_game::{AppState, DinochromePlugin};
 
@@ -1193,4 +1196,155 @@ fn a_swarm_that_is_stirred_up_changes_colour_and_buzzes() {
             .any(|sprite| sprite.color == palette::ANGRY);
         assert_eq!(coloured, angry, "level {level}");
     }
+}
+
+/// Gives the game a window of a certain size, as if on a phone.
+fn open_window(app: &mut App, size: UVec2) {
+    app.world_mut().spawn((
+        Window {
+            resolution: size.into(),
+            ..default()
+        },
+        PrimaryWindow,
+    ));
+    step(app, 1);
+}
+
+/// A finger doing something on the screen.
+fn finger(app: &mut App, id: u64, phase: TouchPhase, position: Vec2) {
+    app.world_mut().write_message(TouchInput {
+        phase,
+        position,
+        window: Entity::PLACEHOLDER,
+        force: None,
+        id,
+    });
+    step(app, 1);
+}
+
+/// The size of a phone's browser, held sideways.
+const PHONE: UVec2 = UVec2::new(740, 340);
+
+#[test]
+fn the_left_thumb_drives_and_the_right_one_aims_and_fires() {
+    let mut app = app();
+    open_window(&mut app, PHONE);
+    tap(&mut app, KeyCode::Enter);
+    let bearing = |app: &mut App| {
+        let mut turrets = app.world_mut().query_filtered::<&Turret, With<Tank>>();
+        turrets.single(app.world()).expect("a tank").0
+    };
+    let drive = |app: &mut App| {
+        let mut tanks = app
+            .world_mut()
+            .query_filtered::<&DriveCommand, With<Tank>>();
+        tanks.single(app.world()).expect("a tank").0
+    };
+
+    // Both at once, each with a mind of its own.
+    let (left, right) = (Vec2::new(120.0, 250.0), Vec2::new(600.0, 250.0));
+    finger(&mut app, 1, TouchPhase::Started, left);
+    assert_eq!(drive(&mut app), Vec2::ZERO, "no push yet");
+    assert_eq!(count::<Shell>(&mut app), 0);
+    finger(&mut app, 2, TouchPhase::Started, right);
+    finger(&mut app, 1, TouchPhase::Moved, left + Vec2::X * 60.0);
+    finger(&mut app, 2, TouchPhase::Moved, right - Vec2::Y * 60.0);
+    assert!((drive(&mut app) - Vec2::X).length() < 1e-4);
+    let mut fired = false;
+    for _ in 0..60 {
+        step(&mut app, 1);
+        fired |= count::<Shell>(&mut app) > 0;
+    }
+    assert!((bearing(&mut app) - FRAC_PI_2).abs() < 0.01, "up is up");
+    assert!(fired);
+
+    // Letting go of one leaves the other alone, and the gun stays where it was.
+    finger(&mut app, 2, TouchPhase::Ended, right);
+    step(&mut app, 120);
+    assert_eq!(count::<Shell>(&mut app), 0);
+    assert!((bearing(&mut app) - FRAC_PI_2).abs() < 0.01);
+    assert!((drive(&mut app) - Vec2::X).length() < 1e-4);
+    finger(&mut app, 1, TouchPhase::Ended, left);
+    assert_eq!(drive(&mut app), Vec2::ZERO);
+}
+
+#[test]
+fn a_finger_still_down_after_a_pause_does_nothing_until_it_lifts() {
+    let mut app = app();
+    open_window(&mut app, PHONE);
+    tap(&mut app, KeyCode::Enter);
+    let right = Vec2::new(600.0, 250.0);
+    finger(&mut app, 1, TouchPhase::Started, right);
+    assert!(app.world().resource::<Thumbs>().aim().is_some());
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(state(&app), AppState::Playing);
+    step(&mut app, 5);
+    assert!(app.world().resource::<Thumbs>().aim().is_none());
+    finger(&mut app, 1, TouchPhase::Ended, right);
+    finger(&mut app, 1, TouchPhase::Started, right);
+    assert!(app.world().resource::<Thumbs>().aim().is_some());
+}
+
+/// Presses one of the menu's buttons, as Bevy would report it.
+fn push(app: &mut App, which: MenuButton) {
+    let mut buttons = app.world_mut().query::<(&MenuButton, &mut Interaction)>();
+    let pressed = buttons
+        .iter_mut(app.world_mut())
+        .find(|(button, _)| **button == which);
+    *pressed.expect("on the menu").1 = Interaction::Pressed;
+    step(app, 1);
+    let mut buttons = app.world_mut().query::<&mut Interaction>();
+    for mut interaction in buttons.iter_mut(app.world_mut()) {
+        interaction.set_if_neq(Interaction::None);
+    }
+    step(app, 1);
+}
+
+#[test]
+fn a_whole_game_can_be_started_and_left_without_a_keyboard() {
+    let mut app = app();
+    open_window(&mut app, PHONE);
+    let difficulty = |app: &App| app.world().resource::<MazeConfig>().difficulty;
+    push(&mut app, MenuButton::Easier);
+    assert_eq!(difficulty(&app), Difficulty::Easy);
+    push(&mut app, MenuButton::Harder);
+    assert_eq!(difficulty(&app), Difficulty::Normal);
+    // Only the button starts it.
+    finger(&mut app, 1, TouchPhase::Started, Vec2::splat(5.0));
+    finger(&mut app, 1, TouchPhase::Ended, Vec2::splat(5.0));
+    assert_eq!(state(&app), AppState::MainMenu);
+    push(&mut app, MenuButton::Deploy);
+    assert_eq!(state(&app), AppState::Playing);
+
+    for (screen, after) in [
+        (AppState::LevelComplete, AppState::Playing),
+        (AppState::GameOver, AppState::MainMenu),
+    ] {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(screen);
+        step(&mut app, 60);
+        assert_eq!(state(&app), screen);
+        finger(&mut app, 1, TouchPhase::Started, Vec2::splat(200.0));
+        finger(&mut app, 1, TouchPhase::Ended, Vec2::splat(200.0));
+        assert_eq!(state(&app), after);
+    }
+}
+
+#[test]
+fn a_small_window_shows_as_much_of_the_maze() {
+    let mut app = app();
+    let zoom = |app: &mut App| {
+        let mut cameras = app.world_mut().query::<&Projection>();
+        match cameras.single(app.world()).expect("one camera") {
+            Projection::Orthographic(view) => view.scale,
+            _ => panic!("not flat"),
+        }
+    };
+    assert_eq!(zoom(&mut app), 1.0);
+    open_window(&mut app, PHONE);
+    let scale = app.world().resource::<ViewScale>().0;
+    assert!((zoom(&mut app) * scale - 1.0).abs() < 1e-6);
+    assert!(PHONE.y as f32 * zoom(&mut app) > 650.0);
 }

@@ -26,13 +26,17 @@ pub mod run;
 pub mod smooth;
 pub mod sound;
 pub mod state;
+pub mod touch;
 pub mod turret;
+pub mod view;
 pub mod weapon;
 
 use bevy::app::{RunFixedMainLoop, RunFixedMainLoopSystems};
 use bevy::ecs::schedule::ScheduleConfigs;
 use bevy::ecs::system::ScheduleSystem;
+use bevy::input::InputSystems;
 use bevy::prelude::*;
+use bevy::ui::UiSystems;
 use dinochrome_core::FIXED_HZ;
 
 pub use state::AppState;
@@ -84,6 +88,8 @@ impl Plugin for SimPlugin {
             .init_resource::<state::GalleryOpen>()
             .init_resource::<run::Run>()
             .init_resource::<pointer::Pointer>()
+            .init_resource::<touch::Thumbs>()
+            .init_resource::<touch::Taps>()
             // The maze and everything in it outlive the pause state, so their
             // lifetime is tied to the level rather than to `Playing`. A level starts
             // on leaving the menu, and on leaving the screen that ends the last one.
@@ -107,6 +113,7 @@ impl Plugin for SimPlugin {
                     player::clear_drive_input,
                     turret::clear_aim_input,
                     weapon::clear_fire_input,
+                    touch::drop_thumbs,
                 ),
             )
             .add_systems(
@@ -212,13 +219,37 @@ impl Plugin for PresentationPlugin {
         app.insert_resource(ClearColor(palette::VOID))
             .init_resource::<sound::Muted>()
             .init_resource::<sound::Desk>()
+            .init_resource::<view::ViewScale>()
             .add_systems(
                 Startup,
-                (camera::spawn, pointer::show_crosshair, sound::make_sounds),
+                (
+                    camera::spawn,
+                    pointer::show_crosshair,
+                    sound::make_sounds,
+                    touch::make_sticks,
+                ),
             )
             .add_systems(
                 Update,
-                (sound::end_voices, sound::toggle_mute, sound::play_sounds).chain(),
+                (
+                    touch::draw_sticks,
+                    (sound::end_voices, sound::toggle_mute, sound::play_sounds).chain(),
+                ),
+            )
+            .add_systems(
+                PreUpdate,
+                (view::fit_window, touch::read_taps)
+                    .after(InputSystems)
+                    .after(UiSystems::Focus),
+            )
+            .add_systems(
+                RunFixedMainLoop,
+                touch::track_thumbs
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                    .before(player::sample_drive_input)
+                    .before(turret::sample_aim_input)
+                    .before(weapon::sample_fire_input)
+                    .run_if(in_state(AppState::Playing)),
             )
             .add_systems(
                 RunFixedMainLoop,
