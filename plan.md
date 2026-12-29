@@ -28,7 +28,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 5d: homing missiles | Done, saved for the second lap |
 | Step 6: balance | Done |
 | Step 7: a boss, and a second lap | Started |
-| Steps 8 and 9 below | Not started |
+| Step 8: sound | Done |
+| Step 9 below | Not started |
 
 The menu chooses the starting level. Drone kinds arrive on the levels listed in step 5b.
 
@@ -230,7 +231,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 ### 8. Sound
 All sounds are made in code, from tones and noise. There are no recordings, so they add next to nothing to the download, and nothing is borrowed from anywhere. In two PRs:
 1. **The essentials.** (Done) Firing, chipping armor, hitting the boss's core, hurting a drone, being hurt, and explosions that are longer and deeper the bigger they are. The small ones that follow a big one are a low rumble. Things far from the tank are quieter. There is a limit to how many sounds play at once, and to how soon each may repeat. `M` turns the sound off and on. Browsers only allow audio after a key press or a click, so the page switches it on then.
-2. **Warnings and rewards.** A missile on its way, low fuel, a bonus tank, clearing a sector, losing the game, and a fanfare for beating the boss.
+2. **Warnings and rewards.** (Done) A missile on its way, low fuel, a bonus tank, clearing a sector, losing the game, and a fanfare for beating the boss.
 
 Keep the compressed web build under 6 MB.
 

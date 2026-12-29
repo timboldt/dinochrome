@@ -16,6 +16,9 @@ pub const DRONE_REFILL: f32 = 0.01;
 /// Below this much of a tank, it is time to worry.
 const LOW: f32 = 0.2;
 
+/// Seconds between one warning that fuel is low and the next.
+pub const WARNING_INTERVAL: f32 = 6.0;
+
 /// What is left in the tank's tank.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fuel(f32);

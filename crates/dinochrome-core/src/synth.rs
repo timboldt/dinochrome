@@ -49,11 +49,23 @@ pub enum Sound {
     Boom,
     /// The boss going up.
     Cataclysm,
+    /// A missile has been launched at the player.
+    Missile,
+    /// Fuel is running low.
+    LowFuel,
+    /// A bonus tank.
+    Bonus,
+    /// The sector is clear.
+    Cleared,
+    /// The last tank is gone.
+    Defeat,
+    /// The boss is beaten.
+    Victory,
 }
 
 impl Sound {
     /// All of them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 17] = [
         Self::Shot,
         Self::EnemyShot,
         Self::Chip,
@@ -65,6 +77,12 @@ impl Sound {
         Self::Blast,
         Self::Boom,
         Self::Cataclysm,
+        Self::Missile,
+        Self::LowFuel,
+        Self::Bonus,
+        Self::Cleared,
+        Self::Defeat,
+        Self::Victory,
     ];
 
     /// What an explosion sounds like.
@@ -94,7 +112,12 @@ impl Sound {
             Self::EnemyShot | Self::Clang => 0.2,
             Self::Chip => 0.22,
             Self::Shot | Self::Pop => 0.3,
+            // Steady notes sound far louder than noise that dies away.
+            Self::Missile => 0.14,
+            Self::LowFuel => 0.18,
+            Self::Bonus | Self::Cleared | Self::Defeat => 0.3,
             Self::Core | Self::Blast | Self::Rumble => 0.45,
+            Self::Victory => 0.5,
             Self::Hurt => 0.6,
             Self::Boom => 0.7,
             Self::Cataclysm => 1.0,
@@ -109,16 +132,34 @@ impl Sound {
             Self::Blast | Self::Core => 0.08,
             Self::Rumble => 0.1,
             Self::Hurt => 0.15,
-            Self::Boom => 0.25,
-            Self::Cataclysm => 1.0,
+            Self::Boom | Self::Missile => 0.25,
+            Self::Cataclysm
+            | Self::LowFuel
+            | Self::Bonus
+            | Self::Cleared
+            | Self::Defeat
+            | Self::Victory => 1.0,
         }
     }
 
     /// Whether it is played even when there are already too many.
     pub const fn is_important(self) -> bool {
+        !matches!(
+            self,
+            Self::EnemyShot | Self::Chip | Self::Clang | Self::Rumble | Self::Pop | Self::Blast
+        )
+    }
+
+    /// Whether it is made of notes, and so should always be played in the same key.
+    pub const fn is_tune(self) -> bool {
         matches!(
             self,
-            Self::Shot | Self::Hurt | Self::Core | Self::Boom | Self::Cataclysm
+            Self::Missile
+                | Self::LowFuel
+                | Self::Bonus
+                | Self::Cleared
+                | Self::Defeat
+                | Self::Victory
         )
     }
 
@@ -185,6 +226,55 @@ impl Sound {
                 }
                 whole
             }
+            // A quick warble.
+            Self::Missile => {
+                let mut tone = Tone::default();
+                make(0.27, |t| {
+                    let high = ((t / 0.045) as u32).is_multiple_of(2);
+                    tone.square(if high { 1180.0 } else { 880.0 }) * decay(t, 0.2)
+                })
+            }
+            Self::LowFuel => tune(&[(-9, 0.0, 0.1), (-9, 0.17, 0.1)]),
+            Self::Bonus => tune(&[
+                (0, 0.0, 0.08),
+                (4, 0.08, 0.08),
+                (7, 0.16, 0.08),
+                (12, 0.24, 0.4),
+            ]),
+            Self::Cleared => tune(&[
+                (0, 0.0, 0.13),
+                (5, 0.14, 0.13),
+                (9, 0.28, 0.2),
+                (5, 0.5, 0.7),
+                (9, 0.5, 0.7),
+                (12, 0.5, 0.7),
+            ]),
+            Self::Defeat => tune(&[
+                (-5, 0.0, 0.25),
+                (-9, 0.28, 0.25),
+                (-12, 0.56, 0.25),
+                (-17, 0.84, 0.9),
+                (-24, 0.84, 0.9),
+            ]),
+            // Up, up again and further, and a big chord to finish.
+            Self::Victory => tune(&[
+                (0, 0.0, 0.18),
+                (4, 0.2, 0.18),
+                (7, 0.4, 0.18),
+                (12, 0.6, 0.45),
+                (4, 0.6, 0.45),
+                (9, 1.1, 0.18),
+                (12, 1.3, 0.18),
+                (14, 1.5, 0.18),
+                (16, 1.7, 0.35),
+                (7, 1.7, 0.35),
+                (14, 2.1, 0.18),
+                (11, 2.1, 0.18),
+                (12, 2.5, 1.4),
+                (7, 2.5, 1.4),
+                (4, 2.5, 1.4),
+                (-12, 2.5, 1.4),
+            ]),
         };
         finish(samples)
     }
@@ -225,6 +315,28 @@ fn make(length: f32, mut sample: impl FnMut(f32) -> f32) -> Vec<f32> {
     (0..(length * SAMPLE_RATE as f32) as usize)
         .map(|index| sample(index as f32 / SAMPLE_RATE as f32))
         .collect()
+}
+
+/// Plays notes, each given as semitones above the C in the middle of the treble staff,
+/// when it starts, and how long it lasts, in seconds.
+fn tune(notes: &[(i32, f32, f32)]) -> Vec<f32> {
+    const C: f32 = 523.25;
+    let end = notes.iter().map(|note| note.1 + note.2).fold(0.0, f32::max);
+    let mut whole = make(end, |_| 0.0);
+    for &(step, start, length) in notes {
+        let pitch = C * (step as f32 / 12.0).exp2();
+        let mut tone = Tone::default();
+        let note = make(length, |t| {
+            // Soft edges, so that no note starts or stops with a click.
+            let edge = (t.min(length - t) / 0.006).min(1.0);
+            tone.square(pitch) * edge * decay(t, length)
+        });
+        let first = (start * SAMPLE_RATE as f32) as usize;
+        for (sample, more) in whole[first..].iter_mut().zip(note) {
+            *sample += more;
+        }
+    }
+    whole
 }
 
 /// Noise that gets duller as it dies away, over a thump that gets deeper.
@@ -393,7 +505,7 @@ mod tests {
     #[test]
     fn all_of_them_together_are_small() {
         let samples: usize = Sound::ALL.iter().map(|it| it.render().len()).sum();
-        assert!(samples * 2 < 500_000, "{} bytes", samples * 2);
+        assert!(samples * 2 < 800_000, "{} bytes", samples * 2);
     }
 
     #[test]

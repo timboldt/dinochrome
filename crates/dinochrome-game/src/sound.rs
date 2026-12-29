@@ -9,13 +9,16 @@ use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use dinochrome_core::SimRng;
+use dinochrome_core::fuel::WARNING_INTERVAL;
 use dinochrome_core::synth::{self, MOST_VOICES, SAMPLE_RATE, Sound};
 
 use crate::blast::Blast;
 use crate::drone::Drone;
 use crate::factory::FactoryArmor;
-use crate::player::Tank;
-use crate::weapon::{Faction, Health, Shell};
+use crate::player::{Fuel, Tank};
+use crate::run::Run;
+use crate::state::AppState;
+use crate::weapon::{Faction, Health, Homing, Shell};
 
 /// Whether the player has turned the sound off.
 #[derive(Resource, Debug, Default)]
@@ -104,7 +107,8 @@ pub fn end_voices(
 }
 
 /// Shells that have just been fired.
-type Fired<'w, 's> = Query<'w, 's, (&'static Transform, &'static Faction), Added<Shell>>;
+type Fired<'w, 's> =
+    Query<'w, 's, (&'static Transform, &'static Faction, Has<Homing>), Added<Shell>>;
 
 /// Hit points that may have gone down.
 type Injured<'w, 's> = Query<
@@ -131,13 +135,61 @@ pub struct Happenings<'w, 's> {
     armor: Local<'s, HashMap<Entity, (u32, f32)>>,
 }
 
+/// What the player should be told, wherever it happens.
+#[derive(SystemParam)]
+pub struct News<'w, 's> {
+    time: Res<'w, Time<Real>>,
+    state: Res<'w, State<AppState>>,
+    run: Res<'w, Run>,
+    fuel: Query<'w, 's, &'static Fuel, With<Tank>>,
+    missiles: Query<'w, 's, (), (Added<Shell>, With<Homing>)>,
+    /// Tanks left, as it was.
+    tanks: Local<'s, u32>,
+    /// Seconds until the next warning about fuel.
+    warning: Local<'s, f32>,
+}
+
+impl News<'_, '_> {
+    /// What there is to tell since the last look.
+    fn gather(&mut self) -> Vec<Sound> {
+        let mut news = Vec::new();
+        let state = *self.state.get();
+        if self.state.is_changed() {
+            match state {
+                AppState::LevelComplete => news.push(Sound::Cleared),
+                AppState::GameOver => news.push(Sound::Defeat),
+                AppState::Victory => news.push(Sound::Victory),
+                AppState::MainMenu | AppState::Playing | AppState::Paused => {}
+            }
+        }
+        // Not at the start of a game, when it goes up from whatever the last one ended on.
+        if self.run.tanks > *self.tanks && self.run.tally.total() > 0 {
+            news.push(Sound::Bonus);
+        }
+        *self.tanks = self.run.tanks;
+        if !self.missiles.is_empty() {
+            news.push(Sound::Missile);
+        }
+        if state == AppState::Playing {
+            *self.warning = (*self.warning - self.time.delta_secs()).max(0.0);
+            if *self.warning == 0.0 && self.fuel.iter().any(|fuel| fuel.0.is_low()) {
+                *self.warning = WARNING_INTERVAL;
+                news.push(Sound::LowFuel);
+            }
+        }
+        news
+    }
+}
+
 impl Happenings<'_, '_> {
     /// What has happened since the last look, and where.
     fn listen(&mut self) -> Vec<(Sound, Vec2)> {
         let mut heard = Vec::new();
-        for (at, side) in &self.fired {
+        for (at, side, homing) in &self.fired {
             let sound = match side {
                 Faction::Player => Sound::Shot,
+                // These get a warning instead.
+                Faction::Hostile if homing => continue,
                 Faction::Hostile => Sound::EnemyShot,
             };
             heard.push((sound, at.translation.truncate()));
@@ -189,12 +241,13 @@ pub fn play_sounds(
     mut commands: Commands,
     (time, muted, sounds): (Res<Time<Real>>, Res<Muted>, Option<Res<Sounds>>),
     mut desk: ResMut<Desk>,
-    mut happenings: Happenings,
+    (mut happenings, mut news): (Happenings, News),
     (tanks, cameras): Listeners,
     voices: Query<(), With<Voice>>,
     all: Query<()>,
 ) {
-    let mut heard = happenings.listen();
+    let heard = happenings.listen();
+    let news = news.gather();
     happenings.forget(|entity| all.contains(entity));
     let Some(sounds) = sounds.filter(|_| !muted.0) else {
         return;
@@ -204,13 +257,18 @@ pub fn play_sounds(
         .chain(&cameras)
         .next()
         .map_or(Vec2::ZERO, |at| at.translation.truncate());
-    // Nearest first, because only one of each kind can start at a time.
-    heard.sort_by(|a, b| a.1.distance(ear).total_cmp(&b.1.distance(ear)));
+    // News first, then the nearest, because only one of each kind can start at a time.
+    let mut heard: Vec<(Sound, f32)> = heard
+        .into_iter()
+        .map(|(sound, at)| (sound, at.distance(ear)))
+        .chain(news.into_iter().map(|sound| (sound, 0.0)))
+        .collect();
+    heard.sort_by(|a, b| a.1.total_cmp(&b.1));
 
     let now = time.elapsed_secs();
     let mut playing = voices.iter().count();
-    for (sound, at) in heard {
-        let volume = sound.volume() * synth::loudness(at.distance(ear)) * MASTER;
+    for (sound, distance) in heard {
+        let volume = sound.volume() * synth::loudness(distance) * MASTER;
         let last = desk.started.get(&sound);
         let too_soon = last.is_some_and(|last| now - last < sound.gap());
         let too_many = playing >= MOST_VOICES && !sound.is_important();
@@ -219,7 +277,11 @@ pub fn play_sounds(
         }
         desk.started.insert(sound, now);
         playing += 1;
-        let speed = desk.rng.range(1.0 - VARIETY, 1.0 + VARIETY);
+        let speed = if sound.is_tune() {
+            1.0
+        } else {
+            desk.rng.range(1.0 - VARIETY, 1.0 + VARIETY)
+        };
         let (source, length) = &sounds.ready[&sound];
         commands.spawn((
             Voice {
