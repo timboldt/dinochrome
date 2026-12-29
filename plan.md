@@ -230,9 +230,10 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it earns a tank
 - **The road there.** (Done) Levels 11 to 19 use the same mixes of drones as levels 1 to 9, built as fast and in the same numbers as on level 9. A kind without its twist yet is as it was on the first lap. A drone with a twist carries a white light in the middle.
 - **Drifters.** (Done, from level 11) Drawn toward the player: at six corners in ten they take the way that leads nearer, and otherwise they wander. They have no other way of attacking, but there is no more ignoring them.
 - **Swarmers.** (Done, from level 12) When one of a group is destroyed, whatever is left of it splits up, goes round the player on both sides, and comes in from there. Shooting one takes the whole group with it more than half the time, so a careless shot is a gamble. A missile, or a shot while they are bunched up, is the answer.
-- **Still to do:** lancers (13), powderkegs (14), hunters (15), bulwarks (16), sappers (17), assassins (18). Then perhaps something new for the boss on level 20.
+- **Lancers.** (Done, from level 13) They see twice as far, ten cells instead of five, so any long, straight corridor is one that a charge may come down. The player's gun still reaches further, and a wall still stops them. If that turns out too easy, one that misses could wheel round and charge again at once.
+- **Still to do:** powderkegs (14), hunters (15), bulwarks (16), sappers (17), assassins (18). Level 19 has no new kind, so there the hornets' nest gets bigger: hitting a swarmer also stirs up the other swarms within about four cells. Not sooner, because it punishes even a perfect shot. Then perhaps something new for the boss on level 20.
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
-- **Twist ideas:** powderkegs drawn toward the player too, hunters that see further or fire missiles too, faster lancers, sappers whose mines are harder to spot.
+- **Twist ideas:** powderkegs drawn toward the player too, hunters that see further or fire missiles too, sappers whose mines are harder to spot.
 - **Showing it:** a drone with a twist needs to look a little different, so that it is a fair warning.
 - **Tests:** level 10 has one factory and can be won; a Warden stays by the boss; each twist starts at its level and not before.
 

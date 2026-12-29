@@ -2016,6 +2016,34 @@ fn a_lancer_charges_what_it_sees_and_nothing_else() {
 }
 
 #[test]
+fn a_lancer_with_a_twist_charges_from_twice_as_far() {
+    for twisted in [false, true] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        let tank = center - Vec2::X * 270.0;
+        place_tank(&mut app, tank);
+        let lancer = place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 270.0);
+        if twisted {
+            app.world_mut().entity_mut(lancer).insert(Twisted);
+        }
+        step(&mut app, 5);
+        let commanded = app.world().get::<DriveCommand>(lancer).expect("alive").0;
+        assert_eq!(commanded.length() > 0.9, twisted, "{commanded}");
+        if twisted {
+            for _ in 0..480 {
+                if count::<Drone>(&mut app) == 0 {
+                    break;
+                }
+                place_tank(&mut app, tank);
+                step(&mut app, 1);
+            }
+            assert_eq!(tank_health(&mut app), 50, "it never arrived");
+        }
+    }
+}
+
+#[test]
 fn a_lancer_beside_a_wall_still_charges() {
     let mut app = headless_app(arena());
     start_playing(&mut app);

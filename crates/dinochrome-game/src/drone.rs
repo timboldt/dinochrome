@@ -561,7 +561,7 @@ pub fn steer_drones(
         let reach = if flanking {
             drone::FLANK_LUNGE
         } else {
-            params.lunge
+            drone.kind.lunge(twisted)
         };
         let is_clear = |to: Vec2| collision::is_clear_run(&maze.grid, &buildings, at, width, to);
         // One going round does not attack yet, however near the player it passes. With

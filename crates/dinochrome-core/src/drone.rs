@@ -106,10 +106,10 @@ impl DroneKind {
     ///
     /// Drifters are drawn toward the player: see [`drawn_step`]. When one of a group of
     /// swarmers is destroyed, the others come at the player from the sides: see
-    /// [`Flank`].
+    /// [`Flank`]. Lancers see further: see [`DroneKind::lunge`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
-            Self::Drifter | Self::Swarmer => Some(BOSS_LEVEL + self.unlock_level()),
+            Self::Drifter | Self::Swarmer | Self::Lancer => Some(BOSS_LEVEL + self.unlock_level()),
             _ => None,
         }
     }
@@ -117,6 +117,15 @@ impl DroneKind {
     /// Whether this kind has its twist on a level.
     pub fn is_twisted(self, level: u32) -> bool {
         self.twist_level().is_some_and(|from| level >= from)
+    }
+
+    /// How near the player one must be, with a clear run, to drive straight at them, in
+    /// pixels, with its twist or without.
+    pub fn lunge(self, twisted: bool) -> f32 {
+        match self {
+            Self::Lancer if twisted => FAR_SIGHT,
+            _ => self.params().lunge,
+        }
     }
 
     /// What destroying one is worth.
@@ -604,6 +613,10 @@ pub fn group_roll(group: u64, step: u32) -> f32 {
     SimRng::from_seed(group ^ u64::from(step).wrapping_mul(0x9E37_79B9_7F4A_7C15)).unit()
 }
 
+/// How far away a lancer with a twist starts its charge, in pixels: twice as far as an
+/// ordinary one, but still within reach of the player's gun.
+const FAR_SIGHT: f32 = 640.0;
+
 /// Seconds a weaving drone takes to swing one way, then the other, and back.
 pub const WEAVE_PERIOD: f32 = 1.2;
 
@@ -1043,6 +1056,21 @@ mod tests {
         assert!(DroneKind::Drifter.is_twisted(LAST_LEVEL));
         assert!(!DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 1));
         assert!(DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 2));
+        assert!(!DroneKind::Lancer.is_twisted(BOSS_LEVEL + 2));
+        assert!(DroneKind::Lancer.is_twisted(BOSS_LEVEL + 3));
+    }
+
+    #[test]
+    fn only_a_twisted_lancer_sees_further_and_never_past_the_players_gun() {
+        for kind in DroneKind::ALL {
+            assert_eq!(kind.lunge(false), kind.params().lunge);
+            if kind != DroneKind::Lancer {
+                assert_eq!(kind.lunge(true), kind.lunge(false));
+            }
+        }
+        let far = DroneKind::Lancer.lunge(true);
+        assert_eq!(far, 2.0 * DroneKind::Lancer.lunge(false));
+        assert!(far < WeaponParams::TANK.range);
     }
 
     #[test]
