@@ -7,7 +7,9 @@ use dinochrome_core::{BOSS_LEVEL, FIXED_DT, MazeParams};
 
 use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
+use crate::player::Tank;
 use crate::run::Run;
+use crate::weapon::Health;
 
 /// The screens the app can be in.
 #[derive(States, Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
@@ -69,6 +71,22 @@ impl Ending {
 /// Forgets how the last level ended.
 pub fn reset_ending(mut ending: ResMut<Ending>) {
     *ending = Ending::default();
+}
+
+/// Keeps the tank safe once the boss is down, so that nothing left on the field can spoil
+/// the victory.
+pub fn protect_the_winner(
+    ending: Res<Ending>,
+    run: Res<Run>,
+    mut tanks: Query<&mut Health, With<Tank>>,
+) {
+    if ending.won && run.level == BOSS_LEVEL {
+        for mut health in &mut tanks {
+            if health.current() < health.max() {
+                health.repair();
+            }
+        }
+    }
 }
 
 /// Decides what comes next, once everything has finished exploding.

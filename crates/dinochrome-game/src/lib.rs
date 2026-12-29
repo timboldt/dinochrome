@@ -179,7 +179,11 @@ impl Plugin for SimPlugin {
                     factory::regrow_armor,
                     factory::build_drones,
                     (drone::destroy_dead_drones, mine::blow_up_mines).chain(),
-                    player::lose_the_tank_when_it_dies,
+                    (
+                        state::protect_the_winner,
+                        player::lose_the_tank_when_it_dies,
+                    )
+                        .chain(),
                     factory::destroy_dead_factories,
                     (blast::feed_infernos, blast::throw_shrapnel).chain(),
                     (run::award_tanks, state::conclude, player::respawn_tank).chain(),

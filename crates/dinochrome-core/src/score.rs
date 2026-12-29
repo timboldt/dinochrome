@@ -10,6 +10,9 @@ use crate::mine;
 /// What destroying a factory is worth.
 pub const FACTORY_POINTS: u32 = 500;
 
+/// What destroying the boss is worth.
+pub const BOSS_POINTS: u32 = 5_000;
+
 /// A bonus tank is earned every time the score passes another of these.
 pub const BONUS_EVERY: u32 = 10_000;
 
@@ -49,6 +52,11 @@ impl Tally {
     /// Scores a factory.
     pub fn factory(&mut self) {
         self.kill(FACTORY_POINTS);
+    }
+
+    /// Scores the boss.
+    pub fn boss(&mut self) {
+        self.kill(BOSS_POINTS);
     }
 
     /// Scores a mine.

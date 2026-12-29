@@ -378,7 +378,11 @@ pub fn destroy_dead_factories(
     for (entity, transform, armor) in &factories {
         if armor.is_destroyed() {
             destroyed += 1;
-            run.tally.factory();
+            if maze.boss {
+                run.tally.boss();
+            } else {
+                run.tally.factory();
+            }
             for mut fuel in &mut tanks {
                 fuel.refill(FACTORY_REFILL);
             }
@@ -387,7 +391,12 @@ pub fn destroy_dead_factories(
             for cell in maze.footprint(cell) {
                 nav.set(cell, Cell::Open);
             }
-            blast::set_off(&mut commands, BlastParams::CORE, at, None);
+            let explosion = if maze.boss {
+                BlastParams::BOSS
+            } else {
+                BlastParams::CORE
+            };
+            blast::set_off(&mut commands, explosion, at, None);
             commands.entity(entity).despawn();
         } else {
             standing += 1;
