@@ -19,7 +19,7 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
-use dinochrome_core::armor::{Armor, BOSS_CORE_HITS, HALF_SIZE};
+use dinochrome_core::armor::{Armor, BOSS_CORE_HITS, HALF_SIZE, LAST_BOSS_CORE_HITS};
 use dinochrome_core::blast::{BlastParams, PIECE_FLIGHT, PIECES};
 use dinochrome_core::drone::{GUARD_RING, places_taken};
 use dinochrome_core::maze::MazeParams;
@@ -38,12 +38,13 @@ use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
 use dinochrome_game::player::{DriveCommand, Fuel, GridCollider, Heading, Tank, Velocity};
 use dinochrome_game::pointer::Pointer;
-use dinochrome_game::run::{MOST_TANKS, Run, TANKS};
+use dinochrome_game::run::{self, EXTRA_TANKS, MOST_TANKS, Run, TANKS};
 use dinochrome_game::state::END_SCREEN_HOLD;
 use dinochrome_game::turret::Turret;
 use dinochrome_game::weapon as weapon_systems;
 use dinochrome_game::weapon::{
-    Faction, Health, Homing, MISSILE_RADIUS, Rocket, Rockets, SHELL_RADIUS, Shell, Tracker, Weapon,
+    Faction, Health, Homing, Leads, MISSILE_RADIUS, Rocket, Rockets, SHELL_RADIUS, Shell, Tracker,
+    Weapon,
 };
 use dinochrome_game::{AppState, SimPlugin};
 
@@ -2481,7 +2482,14 @@ fn a_missile_from_the_boss_can_be_dodged_but_not_ignored() {
             place_tank(&mut app, center);
             let heading = Vec2::from_angle(swing);
             let at = center - Vec2::X * 400.0;
-            weapon_systems::spawn_missile(&mut app.world_mut().commands(), gun, at, heading, swing);
+            weapon_systems::spawn_missile(
+                &mut app.world_mut().commands(),
+                gun,
+                at,
+                heading,
+                swing,
+                false,
+            );
             app.world_mut().flush();
             for _ in 0..200 {
                 let mut query = app.world_mut().query_filtered::<&Transform, With<Homing>>();
@@ -2503,6 +2511,49 @@ fn a_missile_from_the_boss_can_be_dodged_but_not_ignored() {
             let hurt = tank_health(&mut app) < 100;
             assert_eq!(hurt, start == 0.0, "swing {swing}, set off at {start}");
         }
+    }
+}
+
+#[test]
+fn only_a_missile_that_leads_hits_a_tank_that_keeps_going() {
+    for leads in [false, true] {
+        let mut app = headless_app(arena());
+        start_playing(&mut app);
+        let center = maze_center(&app);
+        place_tank(&mut app, center - Vec2::Y * 150.0);
+        press(&mut app, KeyCode::KeyW);
+        // Up to speed first.
+        step(&mut app, 30);
+        let gun = WeaponParams::BOSS;
+        let at = tank_position(&mut app) + Vec2::X * 300.0;
+        let mut commands = app.world_mut().commands();
+        weapon_systems::spawn_missile(&mut commands, gun, at, Vec2::NEG_X, 0.3, leads);
+        app.world_mut().flush();
+        step(&mut app, 75);
+        assert_eq!(tank_health(&mut app) < 100, leads, "leads: {leads}");
+    }
+}
+
+#[test]
+fn only_the_last_boss_aims_some_of_its_missiles_ahead() {
+    for (level, some) in [(BOSS_LEVEL, false), (LAST_LEVEL, true)] {
+        let mut app = headless_app(MazeConfig {
+            level,
+            ..real_maze(7)
+        });
+        start_playing(&mut app);
+        let boss = factory_centers(&mut app)[0];
+        let (mut leading, mut plain) = (false, false);
+        for _ in 0..1800 {
+            only_missiles(&mut app);
+            place_tank(&mut app, boss + Vec2::X * 400.0);
+            repair_tank(&mut app);
+            step(&mut app, 1);
+            let ahead = count::<Leads>(&mut app);
+            leading |= ahead > 0;
+            plain |= count::<Homing>(&mut app) > ahead;
+        }
+        assert_eq!((leading, plain), (some, true), "level {level}");
     }
 }
 
@@ -2617,7 +2668,7 @@ fn destroying_the_boss_at_the_end_wins_the_game() {
     let boss = factory_centers(&mut app)[0];
     let far = app.world().resource::<Maze>().spawn;
     let far = app.world().resource::<Maze>().grid.cell_center(far);
-    for _ in 0..BOSS_CORE_HITS {
+    for _ in 0..LAST_BOSS_CORE_HITS {
         let mut query = app.world_mut().query::<&mut FactoryArmor>();
         let mut armor = query.single_mut(app.world_mut()).expect("the boss");
         assert!(!armor.is_destroyed());
@@ -3268,6 +3319,25 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
         tap(&mut app, KeyCode::ArrowRight);
     }
     assert_eq!(config(&app), (LAST_LEVEL, Difficulty::VeryHard));
+}
+
+#[test]
+fn a_game_can_be_started_with_more_tanks_for_testing() {
+    let mut app = headless_app(arena());
+    tap(&mut app, KeyCode::KeyT);
+    assert_eq!(app.world().resource::<MazeConfig>().tanks, TANKS);
+    press(&mut app, KeyCode::ShiftLeft);
+    for expected in [EXTRA_TANKS, TANKS, EXTRA_TANKS] {
+        tap(&mut app, KeyCode::KeyT);
+        assert_eq!(app.world().resource::<MazeConfig>().tanks, expected);
+    }
+    release(&mut app, KeyCode::ShiftLeft);
+    start_playing(&mut app);
+    assert_eq!(app.world().resource::<Run>().tanks, EXTRA_TANKS);
+    // Earning one does not take any away.
+    let mut run = app.world_mut().resource_mut::<Run>();
+    run::reward_boss(&mut run);
+    assert_eq!(run.tanks, EXTRA_TANKS);
 }
 
 #[test]
@@ -4000,7 +4070,7 @@ fn the_last_boss_has_both_wardens_and_takes_its_time_to_replace_one() {
     for marking in [false, true] {
         let lost = wardens(&mut app, marking)[0];
         app.world_mut().despawn(lost);
-        step(&mut app, 14 * 60);
+        step(&mut app, 7 * 60);
         assert_eq!(count::<Guard>(&mut app), 1, "too soon");
         step(&mut app, 2 * 60);
         assert_eq!(both(&mut app), (1, 1), "after {marking}");

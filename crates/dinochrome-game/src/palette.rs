@@ -80,6 +80,8 @@ pub const TWIST: Color = Color::srgb(0.85, 1.0, 1.0);
 
 /// A missile, and the flame behind it.
 pub const MISSILE: Color = Color::srgb(1.0, 0.93, 0.70);
+/// One that aims ahead of the tank.
+pub const LEADING_MISSILE: Color = Color::srgb(1.0, 0.36, 0.85);
 pub const MISSILE_FLAME: Color = Color::srgb(1.0, 0.42, 0.12);
 
 /// A drifter. Dimmest of them all, because it is the least of

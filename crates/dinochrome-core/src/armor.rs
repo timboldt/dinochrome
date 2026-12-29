@@ -70,6 +70,16 @@ const BOSS: Shape = Shape {
     bite: BITE_RADIUS * 2.5,
 };
 
+/// How many hits the last boss's core takes. More than one gap between wardens is enough
+/// for, even with every shot on target.
+pub const LAST_BOSS_CORE_HITS: u32 = 12;
+
+/// The boss on the last level.
+const LAST_BOSS: Shape = Shape {
+    core_hits: LAST_BOSS_CORE_HITS,
+    ..BOSS
+};
+
 /// Chips along each side of the biggest building there is.
 const MOST_SPAN: usize = 48;
 
@@ -149,6 +159,11 @@ impl Armor {
     /// The boss, undamaged.
     pub fn boss() -> Self {
         Self::shaped(BOSS)
+    }
+
+    /// The last boss's armor, all of it in place.
+    pub fn last_boss() -> Self {
+        Self::shaped(LAST_BOSS)
     }
 
     fn shaped(shape: Shape) -> Self {
@@ -767,6 +782,22 @@ mod tests {
             assert_eq!(on_the_core, BOSS_CORE_HITS);
             assert!(shots >= 10, "only {shots} from {bearing}");
         }
+    }
+
+    #[test]
+    fn only_the_core_of_the_last_boss_is_any_tougher() {
+        let (first, mut last) = (Armor::boss(), Armor::last_boss());
+        assert_eq!(
+            (first.chips(), first.half_size()),
+            (last.chips(), last.half_size())
+        );
+        for _ in 1..LAST_BOSS_CORE_HITS {
+            last.burn_core(Vec2::ZERO, 1.0);
+        }
+        assert!(!last.is_destroyed());
+        last.burn_core(Vec2::ZERO, 1.0);
+        assert!(last.is_destroyed());
+        const { assert!(LAST_BOSS_CORE_HITS > BOSS_CORE_HITS) };
     }
 
     #[test]

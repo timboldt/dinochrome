@@ -16,6 +16,9 @@ use crate::weapon::Shell;
 /// How many tanks a game starts with.
 pub const TANKS: u32 = 4;
 
+/// How many it starts with when that is switched on for testing.
+pub const EXTRA_TANKS: u32 = 8;
+
 /// The most tanks a player can have, counting the one being driven.
 pub const MOST_TANKS: u32 = 6;
 
@@ -40,10 +43,18 @@ impl Default for Run {
     }
 }
 
+impl Run {
+    /// Adds tanks up to the most there can be. A game that started with more keeps them.
+    fn add_tanks(&mut self, more: u32) {
+        self.tanks = (self.tanks + more).min(MOST_TANKS.max(self.tanks));
+    }
+}
+
 /// Starts a new game at the configured level.
 pub fn start(mut run: ResMut<Run>, config: Res<MazeConfig>) {
     *run = Run {
         level: config.level,
+        tanks: config.tanks,
         ..default()
     };
 }
@@ -61,7 +72,7 @@ pub fn advance(mut run: ResMut<Run>) {
 pub fn award_tanks(mut run: ResMut<Run>) {
     let earned = run.bypass_change_detection().tally.take_bonuses();
     if earned > 0 {
-        run.tanks = (run.tanks + earned).min(MOST_TANKS);
+        run.add_tanks(earned);
         info!("bonus tank earned, {} now", run.tanks);
     }
 }
@@ -69,7 +80,7 @@ pub fn award_tanks(mut run: ResMut<Run>) {
 /// Hands out the tank that beating the boss earns, unless that was the end of the game.
 pub fn reward_boss(run: &mut Run) {
     if run.level < LAST_LEVEL {
-        run.tanks = (run.tanks + 1).min(MOST_TANKS);
+        run.add_tanks(1);
     }
 }
 

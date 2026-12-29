@@ -34,7 +34,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 8d: missiles for the player | Done |
 | Step 9 below | Not started |
 
-For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
+For testing, Shift with up or down on the menu changes the starting level, and Shift with T starts with eight tanks. The menu does not mention either. Drone kinds arrive on the levels listed in step 5b.
 
 Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is steps 8 and 9.
 
@@ -238,9 +238,13 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it earns a tank
 - **Sappers.** (Done, from level 17) Their mines are buried: all that shows is the light, for a moment every two seconds. Each lays far fewer, because many mines were annoying long before they were hard, and they are drawn toward the player.
 - **Assassins.** (Done, from level 18) They no longer ram. They find the player as before, but then keep about four cells away, move from side to side, and fire the hunters' missiles in place of bullets. So this is the one the player has to go after. At first they had missiles as well as bullets and still charged. That was too hard, mostly because of the ramming.
 - **The hornets' nest.** (Done, from level 19) Hitting a swarmer also stirs up every other swarm within six cells. They all come round the sides, even if the first swarm was destroyed outright. There they are also faster than the tank. Level 19 has a mix of its own: three drones in seven are swarms, and the rest are mostly lancers, with few hunters and assassins and no bulwarks. Each factory may have six drones alive instead of five. This took several tries. With a lot of assassins nobody noticed the swarms, with hardly anything else about it was far too easy, and with eight drones to a factory there was no getting near one. Not sooner, because it punishes even a perfect shot.
+- **First playtest of the whole lap**, on normal by a player of moderate skill. Tanks lost on level 10: 2.5. On levels 11 to 19: 0.6, 0.7, 1.6, 1.2, 2+, 2.0, 3.5, 4+ and 4+. Level 20 was quite easy.
 - **The last boss.** (Done, on level 20) What it builds has its twists, and it has both Wardens at once.
-   - It takes 15 seconds to replace a Warden, beside everything else it does. At three and a half seconds there was never a gap to shoot through.
-   - It has four drones alive instead of six, and builds no hunters or assassins. Their homing missiles on top of its own left a simulated player no time to shoot at anything else: it won none of 12 fights. Now it wins 9 of 12, against 12 of 12 on level 10, and takes over half as long again.
+   - The first version was easier than level 10. The way to beat a boss is to circle it in one direction, which leaves every missile behind and slowly wears a hole in the armor. A simulated player that does so lost no tanks at all on level 20, and 1.1 a fight on level 10.
+   - So about half of its missiles, the pink ones, aim ahead at where the tank is going to be. The others still aim at the tank. Level 10 only has the others, so circling still works there.
+   - Its core takes 12 hits instead of 8, and it replaces a lost Warden in 8 seconds instead of 15. An unguarded boss is a hole and a core away from losing, which takes a good player five seconds or so. At three and a half seconds there was hardly a gap to shoot through.
+   - It has four drones alive instead of six. Assassins are among them, to keep the player from stopping to shoot, but no hunters: with the homing missiles of both, a simulated player had no time to shoot at anything else.
+   - The simulated player that circles now loses 1.7 tanks a fight, half as many again as on level 10.
    - Swarms do not stir each other up there.
 - **Showing it:** a drone with a twist needs to look a little different, so that it is a fair warning.
 - **Tests:** level 10 has one factory and can be won; a Warden stays by the boss; each twist starts at its level and not before.
