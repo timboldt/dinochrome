@@ -5,7 +5,7 @@
 //! attack that is not finished therefore leaves things worse than before it.
 
 use crate::drone::NEST_LEVEL;
-use crate::is_boss_level;
+use crate::{LAST_LEVEL, is_boss_level};
 
 /// Seconds between drones on the first level, for a factory nobody is bothering.
 const FIRST_INTERVAL: f32 = 6.5;
@@ -27,6 +27,9 @@ const SHORTEST_INTERVAL: f32 = 3.5;
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
+    if level == LAST_LEVEL {
+        return LAST_BOSS_CAP;
+    }
     if is_boss_level(level) {
         return BOSS_CAP;
     }
@@ -37,6 +40,10 @@ pub fn live_cap(level: u32) -> usize {
 
 /// How many more a factory may have alive on [`NEST_LEVEL`].
 const NEST_MORE: usize = 1;
+
+/// How many the last boss may have alive. Fewer than the first, because they are worse,
+/// and because it has two wardens and more missiles.
+const LAST_BOSS_CAP: usize = 4;
 
 /// How many the boss may have alive.
 const BOSS_CAP: usize = 6;
@@ -162,7 +169,7 @@ impl Production {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BOSS_LEVEL, FIXED_DT, LAST_LEVEL};
+    use crate::{BOSS_LEVEL, FIXED_DT};
 
     const INTERVAL: f32 = FIRST_INTERVAL;
 
@@ -264,7 +271,7 @@ mod tests {
     #[test]
     fn the_boss_has_more_drones_but_panics_less() {
         assert!(live_cap(BOSS_LEVEL) > live_cap(BOSS_LEVEL - 1));
-        assert_eq!(live_cap(LAST_LEVEL), live_cap(BOSS_LEVEL));
+        assert!(live_cap(LAST_LEVEL) < live_cap(BOSS_LEVEL));
         assert_eq!(Production::new(LAST_LEVEL), Production::new(BOSS_LEVEL));
         let mut boss = Production::new(BOSS_LEVEL);
         for _ in 0..5 {

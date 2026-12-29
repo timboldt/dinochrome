@@ -25,11 +25,11 @@ use dinochrome_core::armor::{Armor, Regrowth};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::{self, Production};
-use dinochrome_core::weapon::{SWING, Weapon as Gun, WeaponParams, swing_in};
-use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone, los};
+use dinochrome_core::weapon::{SWING, Weapon as Gun, WeaponParams, desperation, swing_in};
+use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, LAST_LEVEL, drone as core_drone, los};
 
 use crate::blast;
-use crate::drone::{self, BuiltBy, Doorway, Drone};
+use crate::drone::{self, BuiltBy, Doorway, Drone, Guard};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
@@ -49,7 +49,9 @@ pub struct Factory {
     pub built: u32,
     /// Whether what it is building is a new warden.
     pub replacing: bool,
-    /// Whether the last warden it had is the kind that marks the player.
+    /// Seconds until the last boss replaces a warden, once it has lost one.
+    recovery: f32,
+    /// Whether the last warden it built is the kind that marks the player.
     pub marking: bool,
 }
 
@@ -132,6 +134,7 @@ pub fn spawn_factories(
                 line: Production::part_way(run.level, share),
                 built: 0,
                 replacing: false,
+                recovery: WARDEN_RECOVERY,
                 marking: false,
             },
             Faction::Hostile,
@@ -149,12 +152,28 @@ pub fn spawn_factories(
             commands.entity(factory).insert(Launcher::default());
             // On the side the player will come from.
             let out = (player - at).normalize_or(Vec2::X);
-            let post = at + out * core_drone::GUARD_RING;
-            let place = (post, maze.grid.cell_at(post));
-            drone::spawn_warden(&mut commands, place, factory, at, false);
+            let mut post = |out: Vec2, marks: bool| {
+                let post = at + out * core_drone::GUARD_RING;
+                let place = (post, maze.grid.cell_at(post));
+                drone::spawn_warden(&mut commands, place, factory, at, marks);
+            };
+            post(out, false);
+            if run.level == LAST_LEVEL {
+                // From round the side, so that they do not start out in a clump.
+                post(out.perp(), true);
+            }
         }
     }
 }
+
+/// Seconds the last boss takes to replace a warden.
+const WARDEN_RECOVERY: f32 = 15.0;
+
+/// What every factory has built, and which of that is a warden.
+type Output<'w, 's> = (
+    Query<'w, 's, (&'static BuiltBy, &'static Drone)>,
+    Query<'w, 's, (&'static BuiltBy, &'static Guard)>,
+);
 
 /// Builds drones, on a timer and up to a cap.
 ///
@@ -166,22 +185,43 @@ pub fn build_drones(
     run: Res<Run>,
     mut rng: ResMut<SimRandom>,
     mut factories: Query<(Entity, &Transform, &FactoryArmor, &mut Factory)>,
-    built: Query<(&BuiltBy, &Drone)>,
+    (built, guards): Output,
     tanks: Query<&Transform, With<Tank>>,
 ) {
     let tank = tanks.iter().next().map(|at| at.translation.truncate());
     for (entity, transform, armor, mut factory) in &mut factories {
-        // A boss has one warden at a time. When it loses that, it drops what it is doing
-        // and builds one of the other kind, from the beginning, so that there is always a
-        // while without.
-        let guarded = built
-            .iter()
-            .any(|(by, drone)| by.0 == entity && drone.kind == DroneKind::Warden);
-        let lost = maze.boss && !guarded;
+        let has = |marks: bool| {
+            guards
+                .iter()
+                .any(|(by, guard)| by.0 == entity && guard.marker.is_some() == marks)
+        };
+        let (keeper, marker) = (has(false), has(true));
+        // The last boss has one warden of each kind. It takes a good while to replace one,
+        // beside everything else it does, so blowing one up is worth the trouble.
+        let last = maze.boss && run.level == LAST_LEVEL;
+        let recovered = last && !(keeper && marker) && {
+            factory.recovery -= FIXED_DT;
+            factory.recovery <= 0.0
+        };
+        if recovered || (keeper && marker) {
+            factory.recovery = WARDEN_RECOVERY;
+        }
+        // The first boss has one warden at a time. When it loses that, it drops what it is
+        // doing and builds one of the other kind, from the beginning, so that there is
+        // always a while without.
+        let lost = maze.boss && !last && !keeper && !marker;
         if lost && !factory.replacing {
             factory.line.restart();
         }
         factory.replacing = lost;
+        let at = transform.translation.truncate();
+        if recovered {
+            let mut doors = maze.doorways(maze.grid.cell_at(at));
+            if let Some((door, _)) = doors.find(|(door, _)| nav.is_open(*door)) {
+                let place = (maze.grid.cell_center(door), door);
+                drone::spawn_warden(&mut commands, place, entity, at, keeper);
+            }
+        }
 
         if !factory.line.tick(FIXED_DT) {
             continue;
@@ -204,7 +244,6 @@ pub fn build_drones(
             continue;
         }
 
-        let at = transform.translation.truncate();
         let cell = maze.grid.cell_at(at);
         let mut doors: Vec<_> = maze
             .doorways(cell)
@@ -272,7 +311,8 @@ pub fn launch_missiles(
 ) {
     let tank = tanks.iter().next().map(|at| at.translation.truncate());
     for (transform, armor, mut launcher) in &mut bosses {
-        launcher.gun.tick(FIXED_DT);
+        let hurry = desperation(armor.core_health());
+        launcher.gun.tick(FIXED_DT * hurry);
         let post = transform.translation.truncate();
         // It looks out from its corners as well as its middle, or the tank could shell a
         // corner of it from where the middle is out of sight.

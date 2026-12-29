@@ -33,7 +33,7 @@ use crate::hull::HullParams;
 use crate::rng::SimRng;
 use crate::turret::wrap_angle;
 use crate::weapon::WeaponParams;
-use crate::{BOSS_LEVEL, is_boss_level};
+use crate::{BOSS_LEVEL, LAST_LEVEL, is_boss_level};
 
 /// How many drone kinds there are. The spawn table is indexed by this.
 pub const KIND_COUNT: usize = 9;
@@ -560,17 +560,17 @@ const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 0, 1, 1, 0, 1, 0];
 /// that there is no missing it.
 const TWIST_SHARE: f32 = 0.2;
 
-/// The level from which hitting one swarm stirs up the others nearby: the one before the
+/// The level on which hitting one swarm stirs up the others nearby: the one before the
 /// boss comes back, which has no new kind.
 pub const NEST_LEVEL: u32 = 2 * BOSS_LEVEL - 1;
 
 /// How a swarmer moves once it has been stirred up on `level`.
 ///
-/// From [`NEST_LEVEL`] that is faster than the tank, so there is no driving away from a
+/// On [`NEST_LEVEL`] that is faster than the tank, so there is no driving away from a
 /// whole nest.
 pub fn angry_hull(level: u32) -> HullParams {
     let calm = DroneKind::Swarmer.hull(true);
-    if level < NEST_LEVEL {
+    if level != NEST_LEVEL {
         return calm;
     }
     HullParams {
@@ -589,14 +589,21 @@ const NEST_MIX: [u8; KIND_COUNT] = [0, 6, 3, 1, 2, 0, 1, 1, 0];
 /// `None` on levels where that does not happen. Six cells, so a careful player can still
 /// wait for them to drift apart.
 pub fn stirs_up(level: u32) -> Option<f32> {
-    (level >= NEST_LEVEL).then_some(384.0)
+    (level == NEST_LEVEL).then_some(384.0)
 }
+
+/// The same for the last boss. Hunters and assassins fire homing missiles by then, and
+/// with the boss's own there would be no time to shoot at anything else.
+const LAST_BOSS_MIX: [u8; KIND_COUNT] = [2, 2, 2, 0, 0, 1, 0, 0, 0];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
 /// All zero for level zero, which builds nothing. Levels past the last of [`MIX`] are
 /// like the last.
 pub fn spawn_weights(level: u32) -> [f32; KIND_COUNT] {
+    if level == LAST_LEVEL {
+        return LAST_BOSS_MIX.map(f32::from);
+    }
     if is_boss_level(level) {
         return BOSS_MIX.map(f32::from);
     }
@@ -1198,7 +1205,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(spawn_weights(LAST_LEVEL), spawn_weights(BOSS_LEVEL));
+        // Nothing that fires missiles alongside the last boss.
+        for kind in DroneKind::ALL {
+            let missiles = kind.weapon(true).is_some_and(|gun| gun.homing > 0.0);
+            assert!(!missiles || spawn_weights(LAST_LEVEL)[kind as usize] == 0.0);
+        }
         for kind in DroneKind::ALL {
             assert!((0..=BOSS_LEVEL).all(|level| !kind.is_twisted(level)));
         }
@@ -1276,6 +1287,7 @@ mod tests {
         assert!((1..NEST_LEVEL).all(|level| stirs_up(level).is_none()));
         assert_eq!(NEST_LEVEL, 19);
         assert!(stirs_up(NEST_LEVEL).is_some());
+        assert!(stirs_up(NEST_LEVEL + 1).is_none());
         let calm = DroneKind::Swarmer.params().hull;
         assert_eq!(angry_hull(NEST_LEVEL - 1), calm);
         assert!(angry_hull(NEST_LEVEL).max_speed > HullParams::TANK.max_speed);

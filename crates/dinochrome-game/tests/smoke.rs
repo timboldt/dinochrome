@@ -3246,7 +3246,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowLeft);
     }
-    assert_eq!(config(&app), (3, Difficulty::Easy));
+    assert_eq!(config(&app), (3, Difficulty::VeryEasy));
 
     release(&mut app, KeyCode::ShiftLeft);
     start_playing(&mut app);
@@ -3258,7 +3258,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
 
     // Aiming during the game changes nothing.
     tap(&mut app, KeyCode::ArrowRight);
-    assert_eq!(config(&app), (3, Difficulty::Easy));
+    assert_eq!(config(&app), (3, Difficulty::VeryEasy));
 
     tap(&mut app, KeyCode::Escape);
     tap(&mut app, KeyCode::KeyQ);
@@ -3280,6 +3280,7 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
         ((clock(app) - before) / FIXED_DT).round()
     }
     for (difficulty, expected) in [
+        (Difficulty::VeryEasy, 133.0),
         (Difficulty::Easy, 200.0),
         (Difficulty::Normal, 300.0),
         (Difficulty::Hard, 450.0),
@@ -3984,4 +3985,52 @@ fn angry_swarms(level: u32) -> [bool; 3] {
 fn hitting_one_swarm_stirs_up_the_ones_nearby_at_the_end_only() {
     assert_eq!(angry_swarms(18), [true, false, false]);
     assert_eq!(angry_swarms(19), [true, true, false]);
+}
+
+#[test]
+fn the_last_boss_has_both_wardens_and_takes_its_time_to_replace_one() {
+    let mut app = headless_app(MazeConfig {
+        level: LAST_LEVEL,
+        ..real_maze(7)
+    });
+    start_playing(&mut app);
+    remove_tank(&mut app);
+    let both = |app: &mut App| (wardens(app, false).len(), wardens(app, true).len());
+    assert_eq!(both(&mut app), (1, 1));
+    for marking in [false, true] {
+        let lost = wardens(&mut app, marking)[0];
+        app.world_mut().despawn(lost);
+        step(&mut app, 14 * 60);
+        assert_eq!(count::<Guard>(&mut app), 1, "too soon");
+        step(&mut app, 2 * 60);
+        assert_eq!(both(&mut app), (1, 1), "after {marking}");
+    }
+}
+
+#[test]
+fn the_boss_fires_faster_as_its_core_goes() {
+    let mut fired = [0, 0];
+    for (hurt, fired) in fired.iter_mut().enumerate() {
+        let mut app = headless_app(boss_level(7));
+        start_playing(&mut app);
+        let boss = factory_centers(&mut app)[0];
+        if hurt == 1 {
+            let mut armor = app.world_mut().query::<&mut FactoryArmor>();
+            let mut armor = armor.single_mut(app.world_mut()).expect("one boss");
+            for _ in 1..BOSS_CORE_HITS {
+                armor.burn_core(Vec2::ZERO, 1.0);
+            }
+        }
+        let mut before = 0;
+        for _ in 0..1800 {
+            only_missiles(&mut app);
+            place_tank(&mut app, boss + Vec2::X * 400.0);
+            repair_tank(&mut app);
+            step(&mut app, 1);
+            let now = count::<Homing>(&mut app);
+            *fired += now.saturating_sub(before);
+            before = now;
+        }
+    }
+    assert!(fired[1] as f32 > 1.25 * fired[0] as f32, "{fired:?}");
 }
