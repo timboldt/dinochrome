@@ -23,6 +23,7 @@ pub mod panel;
 pub mod player;
 pub mod pointer;
 pub mod run;
+pub mod smooth;
 pub mod sound;
 pub mod state;
 pub mod turret;
@@ -94,6 +95,8 @@ impl Plugin for SimPlugin {
             .add_systems(OnExit(AppState::MainMenu), level_setup())
             .add_systems(OnExit(AppState::LevelComplete), level_setup())
             .add_systems(OnEnter(AppState::MainMenu), run::clear_field)
+            .add_systems(OnEnter(AppState::Playing), state::set_pace)
+            .add_systems(OnExit(AppState::Playing), state::reset_pace)
             // Leaving `Playing` for any reason — paused, cleared, abandoned — has
             // to drop the held controls. Left set, they would be acted on the
             // instant play resumed, so a tank paused mid-throttle would lurch and
@@ -218,6 +221,17 @@ impl Plugin for PresentationPlugin {
                     .before(turret::sample_aim_input)
                     .run_if(in_state(AppState::Playing)),
             )
+            .add_systems(
+                RunFixedMainLoop,
+                (
+                    smooth::restore
+                        .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                        .before(turret::sample_aim_input),
+                    smooth::draw_between.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+                ),
+            )
+            .add_systems(FixedFirst, smooth::note_before)
+            .add_systems(FixedLast, smooth::note_after)
             .add_systems(OnEnter(AppState::MainMenu), menu::spawn_main_menu)
             .add_systems(
                 OnExit(AppState::MainMenu),

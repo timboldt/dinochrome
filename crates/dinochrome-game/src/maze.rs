@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use dinochrome_core::maze::{self, MazeParams};
-use dinochrome_core::{BOSS_LEVEL, Cell, Grid, SimRng};
+use dinochrome_core::{BOSS_LEVEL, Cell, Difficulty, Grid, SimRng};
 
 use crate::palette;
 use crate::run::Run;
@@ -58,6 +58,8 @@ pub struct MazeConfig {
     ///
     /// Level zero is for playtesting: factories build no drones.
     pub level: u32,
+    /// How fast the game runs.
+    pub difficulty: Difficulty,
 }
 
 impl Default for MazeConfig {
@@ -71,6 +73,7 @@ impl Default for MazeConfig {
             params: MazeParams::default(),
             seed: None,
             level: 1,
+            difficulty: Difficulty::default(),
         }
     }
 }

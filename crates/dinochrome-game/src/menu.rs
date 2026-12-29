@@ -1,7 +1,6 @@
 //! Full-screen text overlays: the main menu and the pause scrim.
 
 use bevy::prelude::*;
-use dinochrome_core::MazeParams;
 use dinochrome_core::score::Report;
 
 use crate::maze::MazeConfig;
@@ -103,10 +102,9 @@ pub struct GameChoices;
 pub fn draw_choices(config: Res<MazeConfig>, mut lines: Query<&mut Text, With<GameChoices>>) {
     for mut text in &mut lines {
         let now = format!(
-            "Start at level {} of {LAST_START}   Walls {} of {}",
+            "Start at level {} of {LAST_START}   Difficulty: {}",
             config.level,
-            config.params.walls(),
-            MazeParams::MOST_WALLS
+            config.difficulty.name(),
         );
         if text.0 != now {
             text.0 = now;

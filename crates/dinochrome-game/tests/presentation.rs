@@ -31,7 +31,7 @@ use dinochrome_core::blast::BlastParams;
 use dinochrome_core::maze::MazeParams;
 use dinochrome_core::synth::{self, MOST_VOICES, Sound};
 use dinochrome_core::weapon::WeaponParams;
-use dinochrome_core::{BOSS_LEVEL, DroneKind};
+use dinochrome_core::{BOSS_LEVEL, Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Shrapnel, Spark};
 use dinochrome_game::drone::{self, DroneArt, Guard};
 use dinochrome_game::factory::{ArmorStrip, Factory, FactoryArmor, FactoryCore};
@@ -964,4 +964,65 @@ fn the_sound_can_be_turned_off_and_on() {
     explode(&mut app, BlastParams::DRONE, Vec2::X * 100.0);
     step(&mut app, 1);
     assert_eq!(playing(&mut app), [Sound::Blast]);
+}
+
+/// Drives the tank for a while and says how far it was drawn moving in each frame once it
+/// was up to speed.
+fn strides(difficulty: Difficulty) -> Vec<f32> {
+    let mut app = app();
+    app.world_mut().resource_mut::<MazeConfig>().difficulty = difficulty;
+    tap(&mut app, KeyCode::Enter);
+    let place = |app: &mut App| {
+        let mut tanks = app.world_mut().query_filtered::<&Transform, With<Tank>>();
+        let tank = tanks.single(app.world()).expect("a tank");
+        tank.translation.truncate()
+    };
+    // Whichever way is open.
+    let maze = &app.world().resource::<Maze>().0;
+    let key = [
+        (IVec2::X, KeyCode::KeyD),
+        (IVec2::NEG_X, KeyCode::KeyA),
+        (IVec2::Y, KeyCode::KeyW),
+        (IVec2::NEG_Y, KeyCode::KeyS),
+    ]
+    .into_iter()
+    .max_by_key(|(way, _)| {
+        (1..20)
+            .take_while(|far| maze.grid.is_open(maze.spawn + *way * *far))
+            .count()
+    })
+    .expect("a way out")
+    .1;
+    press(&mut app, key);
+    step(&mut app, 25);
+    let mut before = place(&mut app);
+    (0..15)
+        .map(|_| {
+            step(&mut app, 1);
+            let now = place(&mut app);
+            let stride = now.distance(before);
+            before = now;
+            stride
+        })
+        .collect()
+}
+
+#[test]
+fn things_move_evenly_at_every_speed() {
+    let mut usual = 0.0;
+    for difficulty in [Difficulty::Normal, Difficulty::Easy, Difficulty::Hard] {
+        let strides = strides(difficulty);
+        let mean = strides.iter().sum::<f32>() / strides.len() as f32;
+        if difficulty == Difficulty::Normal {
+            usual = mean;
+        }
+        assert!(mean > 1.0, "{difficulty:?}: it should be moving");
+        assert!((mean / usual - difficulty.speed()).abs() < 0.05);
+        for stride in &strides {
+            assert!(
+                (stride / mean - 1.0).abs() < 0.1,
+                "{difficulty:?}: {strides:?}"
+            );
+        }
+    }
 }
