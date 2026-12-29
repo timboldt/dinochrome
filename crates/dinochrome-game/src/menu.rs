@@ -7,8 +7,9 @@ use dinochrome_core::score::Report;
 use crate::maze::MazeConfig;
 use crate::palette;
 use crate::run::{Run, TANKS};
+use crate::sound::Muted;
 use crate::state::LAST_START;
-use crate::touch::MenuButton;
+use crate::touch::{Tappable, Taps};
 
 /// Marks entities belonging to the main menu overlay.
 #[derive(Component)]
@@ -58,10 +59,19 @@ fn heading(text: &str, color: Color) -> impl Bundle {
 }
 
 fn line(text: &str, color: Color) -> impl Bundle {
+    sized(text, color, 22.0)
+}
+
+/// A line that matters less.
+fn small(text: &str) -> impl Bundle {
+    sized(text, palette::PHOSPHOR_DIM, 16.0)
+}
+
+fn sized(text: &str, color: Color, size: f32) -> impl Bundle {
     (
         Text::new(text),
         TextFont {
-            font_size: FontSize::Px(22.0),
+            font_size: FontSize::Px(size),
             ..default()
         },
         TextColor(color),
@@ -69,7 +79,7 @@ fn line(text: &str, color: Color) -> impl Bundle {
 }
 
 /// A button big enough for a thumb, even on a phone.
-fn button(which: MenuButton, text: &str, width: f32) -> impl Bundle {
+fn button(which: Tappable, text: &str, width: f32) -> impl Bundle {
     (
         which,
         Button,
@@ -87,50 +97,106 @@ fn button(which: MenuButton, text: &str, width: f32) -> impl Bundle {
     )
 }
 
-pub fn spawn_main_menu(mut commands: Commands) {
+/// How many times the title has been tapped since the menu came up.
+#[derive(Resource, Debug, Default)]
+pub struct TitleTaps(u32);
+
+/// How many times brings out the buttons for testing.
+const TITLE_TAPS: u32 = 5;
+
+/// The part of the menu that explains the game.
+#[derive(Component)]
+pub struct Help;
+
+/// The buttons for testing, which take the place of [`Help`].
+#[derive(Component)]
+pub struct Workshop;
+
+/// A column of lines, or a row of buttons.
+fn group(direction: FlexDirection, display: Display) -> Node {
+    Node {
+        display,
+        flex_direction: direction,
+        align_items: AlignItems::Center,
+        row_gap: px(16),
+        column_gap: px(24),
+        ..default()
+    }
+}
+
+pub fn spawn_main_menu(mut commands: Commands, mut taps: ResMut<TitleTaps>) {
+    taps.0 = 0;
     commands.spawn((
         MainMenuUi,
         overlay_root(palette::VOID),
         children![
-            heading("DINOCHROME", palette::AMBER),
+            (
+                Tappable::Title,
+                Interaction::default(),
+                heading("DINOCHROME", palette::AMBER)
+            ),
             line("Dinochrome Brigade: armour command", palette::PHOSPHOR_DIM),
             (
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(24),
-                    ..default()
-                },
+                group(FlexDirection::Row, Display::Flex),
                 children![
-                    button(MenuButton::Easier, "<", 96.0),
+                    button(Tappable::Easier, "<", 96.0),
                     (GameChoices, line("", palette::AMBER)),
-                    button(MenuButton::Harder, ">", 96.0),
+                    button(Tappable::Harder, ">", 96.0),
                 ],
             ),
-            button(MenuButton::Deploy, "DEPLOY", 280.0),
-            line("Press G to know your enemy", palette::PHOSPHOR),
-            line(
-                "Destroy every drone factory in the sector",
-                palette::PHOSPHOR
+            button(Tappable::Deploy, "DEPLOY", 280.0),
+            (
+                Workshop,
+                group(FlexDirection::Row, Display::None),
+                children![
+                    button(Tappable::LevelDown, "LEVEL -", 160.0),
+                    button(Tappable::LevelUp, "LEVEL +", 160.0),
+                    button(Tappable::Tanks, "TANKS", 160.0),
+                ],
             ),
-            line(
-                "Fuel is always burning; destroying a factory earns some back",
-                palette::PHOSPHOR,
+            (
+                Help,
+                group(FlexDirection::Column, Display::Flex),
+                children![
+                    line(
+                        "Destroy every drone factory in the sector",
+                        palette::PHOSPHOR
+                    ),
+                    line(
+                        "Fuel is always burning; destroying a factory earns some back",
+                        palette::PHOSPHOR,
+                    ),
+                    small(
+                        "WASD to drive / MOUSE to aim / CLICK to fire / RIGHT CLICK or E for a missile"
+                    ),
+                    small("ESC to pause / M for the sound / G to know your enemy"),
+                    small("TOUCH: left thumb to drive / right thumb to aim and fire"),
+                ],
             ),
-            line(
-                "WASD to drive / MOUSE to aim / CLICK to fire / ESC to pause",
-                palette::PHOSPHOR_DIM,
-            ),
-            line(
-                "RIGHT CLICK or E to launch a missile: five to a tank",
-                palette::PHOSPHOR_DIM,
-            ),
-            line(
-                "TOUCH: left thumb to drive / right thumb to aim and fire",
-                palette::PHOSPHOR_DIM,
-            ),
-            line("Press M to turn the sound off or on", palette::PHOSPHOR_DIM),
         ],
     ));
+}
+
+/// The two parts of the menu that take each other's place.
+type Swapped<'w, 's> =
+    Query<'w, 's, (&'static mut Node, Has<Workshop>), Or<(With<Workshop>, With<Help>)>>;
+
+/// Swaps the explanations for the buttons for testing, once the title has been tapped
+/// often enough. The menu does not mention it.
+pub fn open_workshop(taps: Res<Taps>, mut title: ResMut<TitleTaps>, mut groups: Swapped) {
+    if !taps.hit(Tappable::Title) {
+        return;
+    }
+    title.0 += 1;
+    if title.0 == TITLE_TAPS {
+        for (mut node, workshop) in &mut groups {
+            node.display = if workshop {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        }
+    }
 }
 
 /// Marks the line of the menu that says what game is about to start.
@@ -154,14 +220,38 @@ pub fn draw_choices(config: Res<MazeConfig>, mut lines: Query<&mut Text, With<Ga
     }
 }
 
+/// Marks the button that turns the sound off and on.
+#[derive(Component)]
+pub struct SoundButton;
+
+/// Has that button say which it is.
+pub fn draw_sound_button(
+    muted: Res<Muted>,
+    buttons: Query<&Children, With<SoundButton>>,
+    mut texts: Query<&mut Text>,
+) {
+    let now = if muted.0 { "SOUND OFF" } else { "SOUND ON" };
+    for children in &buttons {
+        for child in children {
+            if let Ok(mut text) = texts.get_mut(*child)
+                && text.0 != now
+            {
+                text.0 = now.into();
+            }
+        }
+    }
+}
+
 pub fn spawn_pause_overlay(mut commands: Commands) {
     commands.spawn((
         PauseUi,
         overlay_root(palette::SCRIM),
         children![
             heading("HOLDING", palette::AMBER),
-            line("ESC to resume / Q to abandon the sortie", palette::PHOSPHOR),
-            line("M to turn the sound off or on", palette::PHOSPHOR_DIM),
+            button(Tappable::Resume, "RESUME", 280.0),
+            (SoundButton, button(Tappable::Sound, "", 280.0)),
+            button(Tappable::Quit, "ABANDON SORTIE", 280.0),
+            small("ESC to resume / M for the sound / Q to abandon the sortie"),
         ],
     ));
 }

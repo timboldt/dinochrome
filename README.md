@@ -53,12 +53,14 @@ original where the 1982 version was working around hardware limits.
 
 On a touch screen, a thumb on the left half drives, and one on the right half aims and
 fires for as long as it is down. The menu has buttons, and a tap leaves an end screen.
-Missiles, pausing and the sound switch still need a keyboard.
+The panel has buttons for missiles and for pausing, and the pause screen has one for the
+sound. In a phone's browser, add the page to the Home Screen to play without the
+browser's bars.
 
 The hull swings round to face the way it is driving, and backs up rather than
 spinning when it reverses. The turret keeps its own bearing while the hull turns.
 
-For testing, `Shift` with `Up` or `Down` on the menu changes the level a game starts at, and `Shift` with `T` starts it with eight tanks instead of four.
+For testing, `Shift` with `Up` or `Down` on the menu changes the level a game starts at, and `Shift` with `T` starts it with eight tanks instead of four. Without a keyboard, tap the title five times for buttons that do the same.
 
 The mouse and the arrow keys take turns with the turret: an arrow key takes it over,
 and moving or clicking the mouse takes it back.
@@ -172,9 +174,9 @@ alone: those take a shell. The boss's armor stands up to it far better than a fa
 
 Fuel is always burning, twice as fast at top speed as standing still, and running dry
 destroys the tank. A full tank lasts two minutes at top speed. Destroying a factory puts
-half a tank back. Drones only earn fuel on the boss's level, 2% each. The panel on the right shows armor, fuel and
-position in the maze. A ring of lamps lights up toward the factories, amber for the
-nearest.
+half a tank back. Drones only earn fuel on the boss's level, 2% each. The panel on the right shows armor and
+fuel. Its four lamps stand for the four quarters of the map around the tank: one is lit
+while there is a factory that way, and the nearer the factory, the brighter the lamp.
 
 ## Licence
 

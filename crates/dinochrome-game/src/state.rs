@@ -9,7 +9,7 @@ use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
 use crate::player::Tank;
 use crate::run::{EXTRA_TANKS, Run, TANKS};
-use crate::touch::Taps;
+use crate::touch::{Tappable, Taps};
 use crate::weapon::Health;
 
 /// The screens the app can be in.
@@ -172,7 +172,7 @@ pub fn start_game(
     taps: Res<Taps>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if says_go(&keys) || taps.deploy {
+    if says_go(&keys) || taps.hit(Tappable::Deploy) {
         next.set(AppState::Playing);
     }
 }
@@ -216,15 +216,21 @@ pub fn choose_game(
     if level != config.level && pressed(KeyCode::ArrowUp) + pressed(KeyCode::ArrowDown) > 0 {
         config.level = level;
     }
-    if pressed(KeyCode::KeyT) > 0 {
+    // By touch it goes round, because there is no holding a button down.
+    if taps.hit(Tappable::LevelUp) {
+        config.level = config.level % LAST_START + 1;
+    } else if taps.hit(Tappable::LevelDown) {
+        config.level = (config.level + LAST_START - 2) % LAST_START + 1;
+    }
+    if pressed(KeyCode::KeyT) > 0 || taps.hit(Tappable::Tanks) {
         config.tanks = if config.tanks == TANKS {
             EXTRA_TANKS
         } else {
             TANKS
         };
     }
-    let harder = keys.just_pressed(KeyCode::ArrowRight) || taps.harder;
-    let easier = keys.just_pressed(KeyCode::ArrowLeft) || taps.easier;
+    let harder = keys.just_pressed(KeyCode::ArrowRight) || taps.hit(Tappable::Harder);
+    let easier = keys.just_pressed(KeyCode::ArrowLeft) || taps.hit(Tappable::Easier);
     let difficulty = match (easier, harder) {
         (true, false) => config.difficulty.easier(),
         (false, true) => config.difficulty.harder(),
@@ -235,25 +241,28 @@ pub fn choose_game(
     }
 }
 
-/// Toggles between playing and paused on Escape.
+/// Toggles between playing and paused on Escape, or by the button that is showing.
 pub fn toggle_pause(
     keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) {
-        return;
-    }
+    let escape = keys.just_pressed(KeyCode::Escape);
     match state.get() {
-        AppState::Playing => next.set(AppState::Paused),
-        AppState::Paused => next.set(AppState::Playing),
-        AppState::MainMenu | AppState::LevelComplete | AppState::GameOver | AppState::Victory => {}
+        AppState::Playing if escape || taps.hit(Tappable::Pause) => next.set(AppState::Paused),
+        AppState::Paused if escape || taps.hit(Tappable::Resume) => next.set(AppState::Playing),
+        _ => {}
     }
 }
 
 /// Abandons the current run and returns to the menu.
-pub fn quit_to_menu(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
-    if keys.just_pressed(KeyCode::KeyQ) {
+pub fn quit_to_menu(
+    keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if keys.just_pressed(KeyCode::KeyQ) || taps.hit(Tappable::Quit) {
         next.set(AppState::MainMenu);
     }
 }

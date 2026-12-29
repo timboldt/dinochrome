@@ -1,17 +1,20 @@
 //! Playing on a touch screen.
 //!
 //! A thumb on the left half of the screen drives, and one on the right half aims and
-//! fires. Each is a [`Stick`] that appears where the thumb comes down. The menus have
-//! buttons, which work with a mouse as well.
+//! fires. Each is a [`Stick`] that appears where the thumb comes down. The menus and the
+//! panel have buttons, which work with a mouse as well.
 //!
 //! Like the mouse in [`crate::pointer`], all of this belongs to the presentation layer. It
 //! leaves behind [`Thumbs`] and [`Taps`], which are all the simulation reads.
 
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
+use bevy::ui::UiGlobalTransform;
+use bevy::window::{PrimaryWindow, WindowOccluded};
 use dinochrome_core::stick::{RADIUS, Stick};
 
 use crate::palette;
+use crate::panel;
+use crate::state::AppState;
 use crate::view::ViewScale;
 
 /// A thumb that is on the screen, and which touch it is.
@@ -36,24 +39,40 @@ impl Thumbs {
     }
 }
 
-/// What has just been tapped outside the game itself.
+/// What has just been tapped, or clicked.
 #[derive(Resource, Debug, Default, PartialEq)]
 pub struct Taps {
-    /// The button that starts a game.
-    pub deploy: bool,
-    /// The buttons that change how hard the game is.
-    pub easier: bool,
-    pub harder: bool,
+    buttons: Vec<Tappable>,
     /// Anywhere on the screen, by a finger.
     pub anywhere: bool,
 }
 
-/// A button on the menu.
+impl Taps {
+    /// Whether a certain button has just been tapped.
+    pub fn hit(&self, button: Tappable) -> bool {
+        self.buttons.contains(&button)
+    }
+}
+
+/// Everything there is to tap.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuButton {
+pub enum Tappable {
+    // On the menu.
     Deploy,
     Easier,
     Harder,
+    /// The name of the game. Tapping it often enough brings out the next three.
+    Title,
+    LevelDown,
+    LevelUp,
+    Tanks,
+    // On the panel.
+    Pause,
+    Missile,
+    // On the pause screen.
+    Resume,
+    Sound,
+    Quit,
 }
 
 /// Follows the thumbs from where they came down.
@@ -63,11 +82,14 @@ pub enum MenuButton {
 pub fn track_thumbs(
     windows: Query<&Window, With<PrimaryWindow>>,
     touches: Res<Touches>,
+    scale: Res<ViewScale>,
     mut thumbs: ResMut<Thumbs>,
 ) {
     let Ok(window) = windows.single() else {
         return;
     };
+    // The panel is for buttons.
+    let field = window.width() - panel::WIDTH * scale.text;
     let Thumbs { left, right } = &mut *thumbs;
     for thumb in [&mut *left, &mut *right] {
         *thumb = thumb.and_then(|(id, mut stick)| {
@@ -76,7 +98,11 @@ pub fn track_thumbs(
         });
     }
     for touch in touches.iter_just_pressed() {
-        let on_the_left = touch.start_position().x < window.width() * 0.5;
+        let across = touch.start_position().x;
+        if across > field {
+            continue;
+        }
+        let on_the_left = across < field * 0.5;
         let thumb = if on_the_left { &mut *left } else { &mut *right };
         if thumb.is_none() {
             *thumb = Some((touch.id(), Stick::new(touch.start_position())));
@@ -90,25 +116,55 @@ pub fn drop_thumbs(mut thumbs: ResMut<Thumbs>) {
 }
 
 /// Notes what was tapped since the last frame.
+///
+/// Bevy's own [`Interaction`] knows about one finger only, so with a thumb on a stick it
+/// would never see another on a button. It is good enough for the mouse.
 pub fn read_taps(
+    windows: Query<&Window, With<PrimaryWindow>>,
     touches: Res<Touches>,
-    buttons: Query<(&Interaction, &MenuButton), Changed<Interaction>>,
+    buttons: Query<(&Tappable, &ComputedNode, &UiGlobalTransform)>,
+    clicked: Query<(&Tappable, &Interaction), Changed<Interaction>>,
     mut taps: ResMut<Taps>,
 ) {
+    let dense = windows.single().map_or(1.0, Window::scale_factor);
     let mut now = Taps {
         anywhere: touches.any_just_pressed(),
         ..default()
     };
-    for (interaction, button) in &buttons {
-        if *interaction == Interaction::Pressed {
-            match button {
-                MenuButton::Deploy => now.deploy = true,
-                MenuButton::Easier => now.easier = true,
-                MenuButton::Harder => now.harder = true,
-            }
-        }
+    for touch in touches.iter_just_pressed() {
+        let at = touch.start_position() * dense;
+        let under = |(_, node, place): &(&Tappable, &ComputedNode, &UiGlobalTransform)| {
+            !node.is_empty() && node.contains_point(**place, at)
+        };
+        now.buttons
+            .extend(buttons.iter().filter(under).map(|(button, ..)| *button));
+    }
+    if !now.anywhere {
+        let pressed = |(_, how): &(&Tappable, &Interaction)| **how == Interaction::Pressed;
+        now.buttons
+            .extend(clicked.iter().filter(pressed).map(|(button, _)| *button));
     }
     taps.set_if_neq(now);
+}
+
+/// The narrowest a window can be while it is taller than wide and still be played in.
+/// Anything less is a phone held upright, which the page covers with a hint to turn it.
+const NARROWEST_UPRIGHT: f32 = 600.0;
+
+/// Pauses the game when the player cannot see it: another app or tab is in front, or the
+/// phone is being held upright.
+pub fn pause_when_hidden(
+    mut hidden: MessageReader<WindowOccluded>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    let covered = hidden.read().any(|change| change.occluded);
+    let upright = windows
+        .single()
+        .is_ok_and(|window| window.width() < NARROWEST_UPRIGHT && window.width() < window.height());
+    if covered || upright {
+        next.set(AppState::Paused);
+    }
 }
 
 /// A picture of one of the sticks: the ring it moves in, or the knob under the thumb.
@@ -164,11 +220,11 @@ pub fn draw_sticks(
             (stick.middle, RADIUS)
         };
         // Thumbs are the same size however small everything else is drawn.
-        let corner = (middle - radius) / scale.0;
+        let corner = (middle - radius) / scale.text;
         node.display = Display::Flex;
         node.left = px(corner.x);
         node.top = px(corner.y);
-        node.width = px(radius * 2.0 / scale.0);
-        node.height = px(radius * 2.0 / scale.0);
+        node.width = px(radius * 2.0 / scale.text);
+        node.height = px(radius * 2.0 / scale.text);
     }
 }

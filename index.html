@@ -11,6 +11,17 @@
 
     <link data-trunk rel="rust" href="crates/dinochrome-game/Cargo.toml" data-bin="dinochrome" data-wasm-opt="z" />
     <link data-trunk rel="copy-dir" href="assets" />
+    <link data-trunk rel="copy-file" href="manifest.webmanifest" />
+
+    <!-- Opened from a phone's Home Screen, the page has the whole screen to itself. -->
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="assets/icon-180.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#080a08" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Dinochrome" />
 
     <style>
       :root {
@@ -44,8 +55,10 @@
          loop between the two. */
       #canvas-wrapper {
         position: fixed;
-        inset: 0;
-        width: 100vw;
+        top: 0;
+        /* Clear of the notch, which may be on either side. */
+        left: env(safe-area-inset-left, 0px);
+        right: env(safe-area-inset-right, 0px);
         height: 100vh;
         /* Without what a phone's browser covers with its own bars. */
         height: 100dvh;
@@ -57,6 +70,26 @@
         height: 100%;
         outline: none;
         touch-action: none;
+      }
+
+      /* The game pauses itself at the same size: see `pause_when_hidden`. */
+      #turn {
+        display: none;
+        position: fixed;
+        inset: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem;
+        text-align: center;
+        background: var(--void);
+        color: var(--amber);
+        z-index: 5;
+      }
+
+      @media (orientation: portrait) and (max-width: 599px) {
+        #turn {
+          display: flex;
+        }
       }
 
       #loading {
@@ -143,6 +176,8 @@
     <div id="canvas-wrapper">
       <canvas id="dinochrome-canvas"></canvas>
     </div>
+
+    <div id="turn">Turn your phone sideways to play.</div>
 
     <div id="loading" role="status" aria-live="polite">
       <h1>DINOCHROME</h1>

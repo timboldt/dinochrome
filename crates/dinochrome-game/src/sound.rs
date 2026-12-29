@@ -18,6 +18,7 @@ use crate::factory::FactoryArmor;
 use crate::player::{Fuel, Tank};
 use crate::run::Run;
 use crate::state::AppState;
+use crate::touch::{Tappable, Taps};
 use crate::weapon::{Faction, Health, Homing, Rocket, Shell};
 
 /// Whether the player has turned the sound off.
@@ -81,10 +82,11 @@ pub fn make_sounds(mut commands: Commands, sources: Option<ResMut<Assets<AudioSo
 pub fn toggle_mute(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
+    taps: Res<Taps>,
     mut muted: ResMut<Muted>,
     voices: Query<Entity, With<Voice>>,
 ) {
-    if keys.just_pressed(MUTE_KEY) {
+    if keys.just_pressed(MUTE_KEY) || taps.hit(Tappable::Sound) {
         muted.0 = !muted.0;
         for voice in &voices {
             commands.entity(voice).despawn();

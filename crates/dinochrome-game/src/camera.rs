@@ -84,11 +84,11 @@ fn aim(
         return;
     };
     // How much of the world that shows.
-    let viewport = viewport / scale.0;
+    let viewport = viewport / scale.field;
 
     // The panel covers the right-hand side, so the maze is framed in what is left,
     // whose middle is half a panel to the left of the camera's.
-    let panel = Vec2::X * panel::WIDTH.min(viewport.x);
+    let panel = Vec2::X * (panel::WIDTH * scale.text / scale.field).min(viewport.x);
     let target = frame(
         tank.translation.truncate(),
         viewport - panel,

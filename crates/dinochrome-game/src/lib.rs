@@ -37,6 +37,7 @@ use bevy::ecs::system::ScheduleSystem;
 use bevy::input::InputSystems;
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
+use bevy::window::WindowOccluded;
 use dinochrome_core::FIXED_HZ;
 
 pub use state::AppState;
@@ -220,6 +221,9 @@ impl Plugin for PresentationPlugin {
             .init_resource::<sound::Muted>()
             .init_resource::<sound::Desk>()
             .init_resource::<view::ViewScale>()
+            .init_resource::<menu::TitleTaps>()
+            // Bevy's own windows add this too, but the tests have none.
+            .add_message::<WindowOccluded>()
             .add_systems(
                 Startup,
                 (
@@ -296,7 +300,12 @@ impl Plugin for PresentationPlugin {
             .add_systems(
                 Update,
                 (
-                    menu::draw_choices,
+                    (
+                        menu::draw_choices,
+                        menu::open_workshop,
+                        menu::draw_sound_button,
+                    ),
+                    touch::pause_when_hidden.run_if(in_state(AppState::Playing)),
                     gallery::show_gallery
                         .run_if(resource_changed::<state::GalleryOpen>)
                         .after(state::toggle_gallery),
@@ -326,7 +335,6 @@ impl Plugin for PresentationPlugin {
                         panel::draw_gauges,
                         (panel::draw_readouts, panel::flash_tanks),
                         panel::draw_compass,
-                        panel::draw_position,
                     ),
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.

@@ -38,7 +38,7 @@ use crate::drone::Shield;
 use crate::factory::{Factory, FactoryArmor, Healing};
 use crate::maze::{Maze, NavGrid};
 use crate::player::{GridCollider, Velocity};
-use crate::touch::Thumbs;
+use crate::touch::{Tappable, Taps, Thumbs};
 use crate::turret::Turret;
 use crate::{blast, palette, player};
 
@@ -218,15 +218,19 @@ pub fn sample_fire_input(
     }
 }
 
-/// Notes a right click, or a press of E, for the next tick.
+/// Notes a right click, a press of E, or a tap on the button for it, for the next tick.
 ///
 /// One press is one rocket, however long it is held: there are too few to waste.
 pub fn sample_launch_input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
+    taps: Res<Taps>,
     mut launchers: Query<&mut LaunchCommand>,
 ) {
-    if keys.just_pressed(KeyCode::KeyE) || buttons.just_pressed(MouseButton::Right) {
+    if keys.just_pressed(KeyCode::KeyE)
+        || buttons.just_pressed(MouseButton::Right)
+        || taps.hit(Tappable::Missile)
+    {
         // Kept until a tick has seen it, because not every frame has one.
         for mut command in &mut launchers {
             command.0 = true;

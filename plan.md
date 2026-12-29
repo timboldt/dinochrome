@@ -32,7 +32,7 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 8b: difficulty | Done |
 | Step 8c: fuel as a clock | Done |
 | Step 8d: missiles for the player | Done |
-| Step 9: touch screens | First of two PRs done |
+| Step 9: touch screens | Done |
 | Step 10 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level, and Shift with T starts with eight tanks. The menu does not mention either. Drone kinds arrive on the levels listed in step 5b.
@@ -150,7 +150,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - **Tests:** a packed crowd chains; a spread-out one does not; walls block explosions; the same seed gives the same chain.
 
 ### 4. Instruments and fuel (done)
-- Add a side panel: level, armor, fuel, direction of the remaining factories, and position in the maze. (It had a dial for the hull and turret headings at first, removed after playtesting: the tank already shows them.) Score and tanks left join it in step 5, when there are such things.
+- Add a side panel: level, armor, fuel, direction of the remaining factories, and position in the maze. (Step 9 made it simpler. It had a dial for the hull and turret headings at first, removed after playtesting: the tank already shows them.) Score and tanks left join it in step 5, when there are such things.
 - Driving burns fuel in proportion to speed: four minutes at top speed. Destroying a factory refills 30% of it, and each drone 1%, but not one that the tank ran into. This rewards attacking over hiding. (Changed in step 8c.)
 - Flash the tank and drones when they are hit.
 
@@ -290,11 +290,14 @@ A few powerful shots to save for the right moment, launched with the right mouse
 ### 9. Touch screens
 Comes before the gamepad, because it lets anyone with a phone play from a link. In two PRs:
 1. **Playing at all.** (Done) A stick appears under each thumb: the left drives, the right aims and fires while it is down. The menu has buttons for the difficulty and for starting, and a tap leaves an end screen. In a window too small for the panel, everything is drawn smaller, so that a phone shows as much of the maze as a desk does.
-2. **Everything else.**
-   - Buttons for missiles and pausing, and for the sound.
-   - **A simpler panel**, on every screen: four lamps for the four quadrants, as in the original, instead of eight. Leave out whatever is not needed.
-   - Text that is readable on a phone, room for the notch, and a hint to turn the phone sideways.
-   - Set the page up to run full screen from the Home Screen.
+2. **Everything else.** (Done)
+   - The panel has buttons for missiles, next to the right thumb, and for pausing. The pause screen has buttons to resume, for the sound, and to quit. The game pauses by itself when it cannot be seen.
+   - **A simpler panel**, on every screen: four lamps for the four quadrants, as in the original, instead of eight. The nearer the nearest factory in a quadrant, the brighter its lamp. The map and the score for the next tank are gone.
+   - In a small window, text shrinks less than the maze does. The page keeps clear of the notch, and asks for a phone held upright to be turned.
+   - The page can be added to the Home Screen, to run full screen.
+   - For testing, tapping the title five times brings out buttons for the level and the eight tanks.
+
+If launching a missile by a tap turns out too slow in a fight: press the button, drag to aim, and let go to launch.
 
 ### 10. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. They can feed the same commands as the thumbs.
