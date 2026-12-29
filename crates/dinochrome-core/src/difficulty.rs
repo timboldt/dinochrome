@@ -12,20 +12,20 @@ pub enum Difficulty {
     /// Half as fast again. A good player can win.
     #[default]
     Normal,
-    /// Twice as fast as easy.
+    /// Half as fast again as normal.
     Hard,
-    /// Three times as fast as easy. Not meant to be beaten.
+    /// And half as fast again. Not meant to be beaten.
     VeryHard,
 }
 
 impl Difficulty {
-    /// How fast the game's clock runs.
+    /// How fast the game's clock runs. Each choice is half as fast again as the last.
     pub const fn speed(self) -> f32 {
         match self {
             Self::Easy => 1.0,
             Self::Normal => 1.5,
-            Self::Hard => 2.0,
-            Self::VeryHard => 3.0,
+            Self::Hard => 2.25,
+            Self::VeryHard => 3.375,
         }
     }
 
@@ -69,7 +69,7 @@ mod tests {
         let mut choice = Difficulty::Easy;
         let mut names = vec![choice.name()];
         while choice.harder() != choice {
-            assert!(choice.harder().speed() > choice.speed());
+            assert_eq!(choice.harder().speed(), choice.speed() * 1.5);
             assert_eq!(choice.harder().easier(), choice);
             choice = choice.harder();
             names.push(choice.name());

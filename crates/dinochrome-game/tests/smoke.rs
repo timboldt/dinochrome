@@ -32,7 +32,7 @@ use dinochrome_core::{
 };
 use dinochrome_core::{Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Doorway, Drone, Guard, Twisted};
+use dinochrome_game::drone::{self, Doorway, Drone, Flanker, Guard, Twisted};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -3253,8 +3253,8 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
     for (difficulty, expected) in [
         (Difficulty::Easy, 200.0),
         (Difficulty::Normal, 300.0),
-        (Difficulty::Hard, 400.0),
-        (Difficulty::VeryHard, 600.0),
+        (Difficulty::Hard, 450.0),
+        (Difficulty::VeryHard, 675.0),
     ] {
         let mut app = headless_app(MazeConfig {
             difficulty,
@@ -3572,5 +3572,82 @@ fn drifters_come_with_a_twist_on_the_second_lap_only() {
         assert!(drones > 3, "{drones} on level {level}");
         let expected = if twisted { drones } else { 0 };
         assert_eq!(count::<Twisted>(&mut app), expected, "level {level}");
+    }
+}
+
+/// Puts three swarmers near the middle of an arena, spread out enough that one going up
+/// leaves the others alone, destroys one, and returns the other two.
+fn broken_swarm(app: &mut App, level: u32) -> [Entity; 2] {
+    let center = maze_center(app);
+    place_tank(app, center);
+    let at = center + Vec2::X * 400.0;
+    let cell = app.world().resource::<Maze>().grid.cell_at(at);
+    let door = Doorway {
+        at,
+        cell,
+        out: Vec2::X,
+        inside: -100.0,
+    };
+    let mut commands = app.world_mut().commands();
+    let kind = DroneKind::Swarmer;
+    drone::spawn_group(
+        &mut commands,
+        kind,
+        door,
+        Entity::PLACEHOLDER,
+        (0, level),
+        9,
+    );
+    app.world_mut().flush();
+    let mut query = app.world_mut().query_filtered::<Entity, With<Drone>>();
+    let mut members: Vec<Entity> = query.iter(app.world()).collect();
+    members.sort();
+    for (index, member) in members.iter().enumerate() {
+        let mut transform = app.world_mut().get_mut::<Transform>(*member).expect("one");
+        transform.translation.y = at.y + (index as f32 - 1.0) * 75.0;
+    }
+    app.world_mut()
+        .get_mut::<Health>(members[1])
+        .expect("the middle one")
+        .damage(1000);
+    step(app, 1);
+    [members[0], members[2]]
+}
+
+#[test]
+fn the_survivors_of_a_twisted_swarm_come_in_from_both_sides() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let pair = broken_swarm(&mut app, BOSS_LEVEL + 2);
+    let center = maze_center(&app);
+    // The furthest each gets to either side while the player holds still.
+    let mut aside = [0.0f32; 2];
+    let mut ticks = 0;
+    while count::<Drone>(&mut app) == 2 {
+        for (one, far) in pair.iter().zip(&mut aside) {
+            let y = position_of(&app, *one).y - center.y;
+            if y.abs() > far.abs() {
+                *far = y;
+            }
+        }
+        step(&mut app, 1);
+        ticks += 1;
+        assert!(ticks < 600, "neither of them ever arrived: {aside:?}");
+    }
+    assert!(aside[0] * aside[1] < 0.0, "both on one side: {aside:?}");
+    assert!(aside.iter().all(|far| far.abs() > 120.0), "{aside:?}");
+    step(&mut app, 240);
+    assert_eq!(count::<Drone>(&mut app), 0, "the other one too");
+    assert_eq!(tank_health(&mut app), 60);
+}
+
+#[test]
+fn the_survivors_of_an_ordinary_swarm_just_carry_on() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let pair = broken_swarm(&mut app, 2);
+    for one in pair {
+        assert!(app.world().get::<Flanker>(one).is_none());
+        assert!(app.world().get::<drone::Swarm>(one).is_some());
     }
 }
