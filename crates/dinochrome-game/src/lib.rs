@@ -168,7 +168,7 @@ impl Plugin for SimPlugin {
                 (
                     run::end_chain,
                     drone::steer_drones,
-                    drone::aim_drones,
+                    (drone::aim_drones, drone::turn_shields).chain(),
                     player::move_hulls,
                     player::burn_fuel,
                     (drone::ram_tank, mine::trip_mines, mine::lay_mines).chain(),
@@ -279,7 +279,12 @@ impl Plugin for PresentationPlugin {
                         blast::draw_shrapnel,
                     )
                         .chain(),
-                    (drone::attach_drone_sprites, drone::sync_drone_art).chain(),
+                    (
+                        drone::attach_drone_sprites,
+                        drone::sync_drone_art,
+                        drone::sync_shield_art,
+                    )
+                        .chain(),
                     // The armor hangs off what the first of these attaches.
                     (factory::attach_factory_sprites, factory::draw_armor).chain(),
                     player::sync_hull_art,

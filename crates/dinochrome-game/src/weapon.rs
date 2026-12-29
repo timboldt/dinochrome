@@ -31,7 +31,9 @@
 use bevy::prelude::*;
 use dinochrome_core::armor::Contact;
 use dinochrome_core::blast::BlastParams;
-use dinochrome_core::{FIXED_DT, collision, health, los, path, weapon};
+use dinochrome_core::{FIXED_DT, collision, drone, health, los, path, weapon};
+
+use crate::drone::Shield;
 
 use crate::factory::{Factory, FactoryArmor, Healing};
 use crate::maze::{Maze, NavGrid};
@@ -494,6 +496,7 @@ type Targets<'w, 's> = Query<
         &'static GridCollider,
         &'static mut Health,
         &'static Faction,
+        Option<&'static Shield>,
     ),
     Without<Shell>,
 >;
@@ -548,7 +551,7 @@ pub fn move_shells(
         // there was no wall — is what the shell actually hit.
         let mut travel = wall.travel;
         let mut struck = None;
-        for (target, at, target_collider, _, target_side) in targets.iter() {
+        for (target, at, target_collider, _, target_side, _) in targets.iter() {
             // Its own side is not there as far as this shell is concerned, so a
             // factory can shoot over its drones and a drone down a corridor with
             // two others in it.
@@ -592,8 +595,12 @@ pub fn move_shells(
         if let Some(hit) = struck {
             match hit {
                 Hit::Target(target) => {
-                    if let Ok((_, _, _, mut health, _)) = targets.get_mut(target) {
-                        health.damage(shell.damage);
+                    if let Ok((_, at, _, mut health, _, shield)) = targets.get_mut(target) {
+                        let from = end - at.translation.truncate();
+                        let damage = shield.map_or(shell.damage, |shield| {
+                            drone::shielded(shell.damage, shield.0, from)
+                        });
+                        health.damage(damage);
                     }
                 }
                 Hit::Factory(factory, contact) => {

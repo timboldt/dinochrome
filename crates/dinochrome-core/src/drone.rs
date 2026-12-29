@@ -110,11 +110,15 @@ impl DroneKind {
     /// [`Flank`]. Lancers see further and
     /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`]. Powderkegs are
     /// faster too. Hunters fire missiles: see [`DroneKind::weapon`].
+    /// Bulwarks carry a shield: see [`shielded`].
     pub const fn twist_level(self) -> Option<u32> {
         match self {
-            Self::Drifter | Self::Swarmer | Self::Lancer | Self::Powderkeg | Self::Hunter => {
-                Some(BOSS_LEVEL + self.unlock_level())
-            }
+            Self::Drifter
+            | Self::Swarmer
+            | Self::Lancer
+            | Self::Powderkeg
+            | Self::Hunter
+            | Self::Bulwark => Some(BOSS_LEVEL + self.unlock_level()),
             _ => None,
         }
     }
@@ -666,6 +670,32 @@ const FAST_CHARGE: f32 = 210.0;
 /// worry, and slow enough to back away from and shoot.
 const ROLLING_KEG: f32 = 80.0;
 
+/// How far to either side of its front a bulwark's shield reaches, in radians.
+const SHIELD_REACH: f32 = 1.1;
+
+/// How fast a shield turns, in radians per second. Slower than the tank can drive round
+/// one in the open.
+const SHIELD_TURN: f32 = 0.9;
+
+/// What a shell does to a drone behind a shield that faces along `facing`, when it hits
+/// on the side that `from` points to.
+///
+/// Half, and not nothing: a bulwark fills a corridor, so there has to be a way past one
+/// for a player in a dead end.
+pub fn shielded(damage: i32, facing: f32, from: Vec2) -> i32 {
+    if wrap_angle(from.to_angle() - facing).abs() <= SHIELD_REACH {
+        damage / 2
+    } else {
+        damage
+    }
+}
+
+/// Turns a shield toward a bearing.
+pub fn turn_shield(facing: f32, toward: f32, dt: f32) -> f32 {
+    let most = SHIELD_TURN * dt;
+    wrap_angle(facing + wrap_angle(toward - facing).clamp(-most, most))
+}
+
 /// Seconds a weaving drone takes to swing one way, then the other, and back.
 pub const WEAVE_PERIOD: f32 = 1.2;
 
@@ -1120,6 +1150,8 @@ mod tests {
         assert!(DroneKind::Powderkeg.is_twisted(BOSS_LEVEL + 4));
         assert!(!DroneKind::Hunter.is_twisted(BOSS_LEVEL + 4));
         assert!(DroneKind::Hunter.is_twisted(BOSS_LEVEL + 5));
+        assert!(!DroneKind::Bulwark.is_twisted(BOSS_LEVEL + 5));
+        assert!(DroneKind::Bulwark.is_twisted(BOSS_LEVEL + 6));
     }
 
     #[test]
@@ -1145,6 +1177,19 @@ mod tests {
         let far = DroneKind::Lancer.lunge(true);
         assert_eq!(far, 2.0 * DroneKind::Lancer.lunge(false));
         assert!(far < WeaponParams::TANK.range);
+    }
+
+    #[test]
+    fn a_shield_halves_what_hits_the_front_and_can_be_driven_round() {
+        assert_eq!(shielded(20, 0.0, Vec2::X), 10);
+        assert_eq!(shielded(20, 0.0, Vec2::Y), 20);
+        assert_eq!(shielded(20, 0.0, Vec2::NEG_X), 20);
+        // Across the seam where angles wrap round.
+        assert_eq!(shielded(20, 3.1, Vec2::from_angle(-3.1)), 10);
+        assert!((turn_shield(3.1, -3.1, 1.0) + 3.1).abs() < 1e-5);
+        // The tank going round at three cells away.
+        let round = HullParams::TANK.max_speed / (3.0 * crate::CELL_SIZE);
+        assert!(round > SHIELD_TURN);
     }
 
     #[test]

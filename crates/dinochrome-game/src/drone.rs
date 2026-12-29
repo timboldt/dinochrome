@@ -130,6 +130,31 @@ pub struct Flanker {
 /// Seconds between a flanker's route recomputes.
 const FLANKER_REPATH: f32 = 0.4;
 
+/// A shield on the front of a drone, and which way that is, in radians.
+///
+/// It turns slowly, toward the player or else the way the drone is going.
+#[derive(Component, Debug, Default, Deref, DerefMut)]
+pub struct Shield(pub f32);
+
+/// Turns every shield toward the player, if its drone can see them.
+pub fn turn_shields(
+    maze: Res<Maze>,
+    tanks: Query<&Transform, With<Tank>>,
+    mut shields: Query<(&Drone, &Transform, &DriveCommand, &mut Shield), Without<Tank>>,
+) {
+    let quarry = tanks.iter().next().map(|at| at.translation.truncate());
+    for (drone, transform, drive, mut shield) in &mut shields {
+        let at = transform.translation.truncate();
+        let sight = drone.kind.params().sight;
+        let toward = quarry
+            .filter(|quarry| los::visible(&maze.grid, at, *quarry, sight))
+            .map_or(drive.0, |quarry| quarry - at);
+        if toward != Vec2::ZERO {
+            shield.0 = drone::turn_shield(shield.0, toward.to_angle(), FIXED_DT);
+        }
+    }
+}
+
 /// What a warden is guarding, and how.
 #[derive(Component, Debug)]
 pub struct Guard {
@@ -304,6 +329,9 @@ pub struct Doorway {
 pub fn twist(commands: &mut Commands, drone: Entity, kind: DroneKind) {
     let mut drone = commands.entity(drone);
     drone.insert((Twisted, Hull(kind.hull(true))));
+    if kind == DroneKind::Bulwark {
+        drone.insert(Shield::default());
+    }
     if let Some(gun) = kind.weapon(true) {
         drone.insert(Weapon(weapon::Weapon::new(gun)));
     }
@@ -979,6 +1007,7 @@ type Undrawn<'w, 's> = Query<
         &'static Drone,
         Has<Weapon>,
         Has<Twisted>,
+        Has<Shield>,
         Option<&'static Guard>,
     ),
     Without<Visibility>,
@@ -989,7 +1018,7 @@ type Undrawn<'w, 's> = Query<
 /// Presentation, like the tank's: the simulation has to be able to run a firefight
 /// with no renderer attached.
 pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
-    for (entity, drone, armed, twisted, guard) in &drones {
+    for (entity, drone, armed, twisted, shielded, guard) in &drones {
         let (mut color, bars) = shape(drone.kind);
         if guard.is_some_and(|guard| guard.marker.is_some()) {
             color = palette::DRONE_MARKER;
@@ -1017,6 +1046,14 @@ pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
                             ));
                         }
                     });
+                if shielded {
+                    parts
+                        .spawn((ShieldArt, Transform::default(), Visibility::default()))
+                        .with_child((
+                            Sprite::from_color(palette::SHIELD, SHIELD_SIZE),
+                            Transform::from_xyz(drone.kind.params().radius + 3.0, 0.0, 0.2),
+                        ));
+                }
                 if armed {
                     parts.spawn(crate::turret::barrel_for(
                         drone.kind.params().radius + MUZZLE_LENGTH,
@@ -1035,6 +1072,25 @@ const TWIST_LIGHT: f32 = 8.0;
 
 /// How often a powderkeg throbs, in radians per second, and by how much of its size.
 const THROB: (f32, f32) = (7.0, 0.12);
+
+/// The picture of a shield, which turns by itself.
+#[derive(Component)]
+pub struct ShieldArt;
+
+/// How thick and how wide a shield looks, in pixels.
+const SHIELD_SIZE: Vec2 = Vec2::new(6.0, 36.0);
+
+/// Turns every shield's picture to face the way the shield does.
+pub fn sync_shield_art(
+    shields: Query<&Shield>,
+    mut art: Query<(&ChildOf, &mut Transform), With<ShieldArt>>,
+) {
+    for (parent, mut transform) in &mut art {
+        if let Ok(shield) = shields.get(parent.parent()) {
+            transform.rotation = Quat::from_rotation_z(shield.0);
+        }
+    }
+}
 
 /// Turns every drone's picture to face the way it is going, and makes powderkegs throb.
 pub fn sync_drone_art(

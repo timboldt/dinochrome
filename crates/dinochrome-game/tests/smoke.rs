@@ -32,7 +32,7 @@ use dinochrome_core::{
 };
 use dinochrome_core::{Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Doorway, Drone, Flanker, Guard, Twisted};
+use dinochrome_game::drone::{self, Doorway, Drone, Flanker, Guard, Shield, Twisted};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -3804,4 +3804,67 @@ fn only_hunters_with_a_twist_fire_missiles() {
         assert_eq!(count::<Shell>(&mut app), 1);
         assert_eq!(count::<Tracker>(&mut app), usize::from(twisted));
     }
+}
+
+/// How many of the tank's shells it takes to stop a bulwark that is hit from one side,
+/// with its shield facing right.
+fn shells_to_stop_a_bulwark(twisted: bool, side: Vec2) -> usize {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    remove_tank(&mut app);
+    let bulwark = place_drone(&mut app, DroneKind::Bulwark, center);
+    if twisted {
+        drone::twist(&mut app.world_mut().commands(), bulwark, DroneKind::Bulwark);
+    }
+    app.world_mut().flush();
+    for shells in 1..=20 {
+        place_at(&mut app, bulwark, center);
+        if let Some(mut shield) = app.world_mut().get_mut::<Shield>(bulwark) {
+            shield.0 = 0.0;
+        }
+        app.world_mut().spawn((
+            Shell {
+                damage: WeaponParams::TANK.damage,
+                range_left: 200.0,
+            },
+            Faction::Player,
+            Velocity(-side * 640.0),
+            GridCollider(SHELL_RADIUS),
+            Transform::from_translation((center + side * 60.0).extend(1.0)),
+        ));
+        step(&mut app, 8);
+        if app.world().get::<Drone>(bulwark).is_none() {
+            return shells;
+        }
+    }
+    panic!("nothing stops it");
+}
+
+#[test]
+fn a_shield_makes_a_bulwark_twice_as_tough_from_the_front_only() {
+    assert_eq!(shells_to_stop_a_bulwark(false, Vec2::X), 5);
+    assert_eq!(shells_to_stop_a_bulwark(true, Vec2::X), 10);
+    assert_eq!(shells_to_stop_a_bulwark(true, Vec2::NEG_X), 5);
+    assert_eq!(shells_to_stop_a_bulwark(true, Vec2::Y), 5);
+}
+
+#[test]
+fn a_shield_turns_to_the_player_and_a_missile_ignores_it() {
+    let mut app = headless_app(arena());
+    start_playing(&mut app);
+    let center = maze_center(&app);
+    place_tank(&mut app, center);
+    aim_turret(&mut app, 0.0);
+    let bulwark = place_drone(&mut app, DroneKind::Bulwark, center + Vec2::X * 300.0);
+    drone::twist(&mut app.world_mut().commands(), bulwark, DroneKind::Bulwark);
+    // Half a turn, at a little under one radian a second.
+    step(&mut app, 60);
+    let facing = |app: &App| app.world().get::<Shield>(bulwark).expect("alive").0.abs();
+    assert!(facing(&app) < 2.0, "it whipped round");
+    step(&mut app, 170);
+    assert!(facing(&app) > 3.0, "it faces the tank, to its left");
+    tap(&mut app, KeyCode::KeyE);
+    step(&mut app, 60);
+    assert_eq!(count::<Drone>(&mut app), 0);
 }
