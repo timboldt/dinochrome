@@ -93,6 +93,50 @@ pub struct Shell {
 #[derive(Component, Debug)]
 pub struct Homing(pub f32);
 
+/// How far to one side a missile comes round, in radians. One without this comes straight.
+#[derive(Component, Debug)]
+pub struct Swing(pub f32);
+
+/// How far ahead a missile that comes round the side looks for walls, in pixels.
+const LOOK_AHEAD: f32 = 60.0;
+
+/// How much room it wants on either side of the way from there to the tank, in pixels.
+const ELBOW_ROOM: f32 = 24.0;
+
+/// Whether a missile at `at` can come round the side by heading `round`, and still have a
+/// clear way to the tank. It has not if the tank is in a doorway.
+pub fn can_swing(maze: &Maze, at: Vec2, round: Vec2, tank: Vec2) -> bool {
+    let ahead = at + round.clamp_length_max(LOOK_AHEAD);
+    collision::is_clear_run(&maze.grid, &[], ahead, ELBOW_ROOM, tank)
+}
+
+/// How near the middle of one of those a shell must pass to shoot it down, in pixels.
+///
+/// As big as it looks, because hitting something on a curve is hard enough.
+const SWING_TARGET: f32 = 12.0;
+
+/// Creates one of the boss's missiles.
+pub fn spawn_missile(
+    commands: &mut Commands,
+    gun: weapon::WeaponParams,
+    at: Vec2,
+    heading: Vec2,
+    swing: f32,
+) {
+    commands.spawn((
+        Shell {
+            damage: gun.damage,
+            range_left: gun.range,
+        },
+        Homing(gun.homing),
+        Swing(swing),
+        Faction::Hostile,
+        Velocity(heading * gun.shell_speed),
+        GridCollider(MISSILE_RADIUS),
+        Transform::from_xyz(at.x, at.y, Z_SHELL),
+    ));
+}
+
 /// Radius of a missile's collider, in pixels. Barely bigger than a shell's, so that
 /// shooting one down takes aim.
 pub const MISSILE_RADIUS: f32 = 5.0;
@@ -209,6 +253,7 @@ type Missiles<'w, 's> = Query<
         &'static mut Velocity,
         &'static GridCollider,
         &'static Homing,
+        Option<&'static Swing>,
     ),
     Without<player::Tank>,
 >;
@@ -222,10 +267,17 @@ pub fn guide_missiles(
     let Some(tank) = tanks.iter().next().map(|at| at.translation.truncate()) else {
         return;
     };
-    for (_, transform, mut velocity, _, homing) in &mut missiles {
+    for (_, transform, mut velocity, _, homing, swing) in &mut missiles {
         let at = transform.translation.truncate();
         if los::line_of_sight(&maze.grid, at, tank) {
-            velocity.0 = weapon::home_in(velocity.0, tank - at, homing.0, FIXED_DT);
+            let straight = tank - at;
+            let round = weapon::swing_in(straight, swing.map_or(0.0, |swing| swing.0));
+            let toward = if can_swing(&maze, at, round, tank) {
+                round
+            } else {
+                straight
+            };
+            velocity.0 = weapon::home_in(velocity.0, toward, homing.0, FIXED_DT);
         }
     }
 }
@@ -250,7 +302,12 @@ type Interceptors<'w, 's> = Query<
 /// missile, the shell flew in a straight line.
 pub fn shoot_down_missiles(mut commands: Commands, shells: Interceptors, missiles: Missiles) {
     let mut spent = Vec::new();
-    for (missile, at, velocity, radius, _) in &missiles {
+    for (missile, at, velocity, radius, _, swing) in &missiles {
+        let size = if swing.is_some() {
+            SWING_TARGET
+        } else {
+            radius.0
+        };
         let at = at.translation.truncate();
         let met = shells
             .iter()
@@ -258,7 +315,7 @@ pub fn shoot_down_missiles(mut commands: Commands, shells: Interceptors, missile
             .find(|(_, shell_at, shell_velocity, shell_radius, _)| {
                 let delta = (shell_velocity.0 - velocity.0) * FIXED_DT;
                 let from = shell_at.translation.truncate() - delta;
-                collision::hit_circle(from, delta, shell_radius.0, at, radius.0).is_some()
+                collision::hit_circle(from, delta, shell_radius.0, at, size).is_some()
             });
         if let Some((shell, ..)) = met {
             spent.push(shell);

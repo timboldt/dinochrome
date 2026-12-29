@@ -174,7 +174,7 @@ impl Plugin for SimPlugin {
                         weapon::shoot_down_missiles,
                     )
                         .chain(),
-                    weapon::fire_weapons,
+                    (weapon::fire_weapons, factory::launch_missiles).chain(),
                     (blast::fly_shrapnel, blast::spread).chain(),
                     factory::regrow_armor,
                     factory::build_drones,

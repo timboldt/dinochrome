@@ -15,6 +15,7 @@
 //! [`NavGrid`], which counts a standing factory as wall.
 //!
 //! A factory builds drones on a timer, and they are its only defence: it has no gun.
+//! Only the boss does, a [`Launcher`].
 //! It may only have so many alive at once ([`production::live_cap`]), because unbounded
 //! production would let a player who ignored a factory come back to a maze full of
 //! drones.
@@ -24,7 +25,8 @@ use dinochrome_core::armor::{Armor, Regrowth};
 use dinochrome_core::blast::BlastParams;
 use dinochrome_core::fuel::FACTORY_REFILL;
 use dinochrome_core::production::{self, Production};
-use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone};
+use dinochrome_core::weapon::{SWING, Weapon as Gun, WeaponParams, swing_in};
+use dinochrome_core::{Aabb, Cell, DroneKind, FIXED_DT, drone as core_drone, los};
 
 use crate::blast;
 use crate::drone::{self, BuiltBy, Doorway, Drone, Guard};
@@ -33,7 +35,7 @@ use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
 use crate::run::Run;
 use crate::state::Ending;
-use crate::weapon::{Faction, Shell};
+use crate::weapon::{self, Faction, Shell};
 
 /// Marks a drone factory, and holds its production line.
 #[derive(Component, Debug)]
@@ -48,6 +50,33 @@ pub struct Factory {
     /// Whether what it is building is a new warden.
     pub replacing: bool,
 }
+
+/// The boss's missile launcher.
+#[derive(Component, Debug)]
+pub struct Launcher {
+    /// What it fires, and when it next can.
+    pub gun: Gun,
+    /// Which side the next missile comes round: 1 or -1.
+    side: f32,
+    /// Seconds it has had the tank in sight.
+    sighted: f32,
+}
+
+impl Default for Launcher {
+    fn default() -> Self {
+        Self {
+            gun: Gun::new(WeaponParams::BOSS),
+            side: 1.0,
+            sighted: 0.0,
+        }
+    }
+}
+
+/// How far the boss can see, in pixels. Right across the clearing and out of its doors.
+const BOSS_SIGHT: f32 = 1100.0;
+
+/// How long the tank must be in sight before the boss fires at it, in seconds.
+const BOSS_REACTION: f32 = 0.5;
 
 /// Seconds before a factory at its cap tries again.
 ///
@@ -114,6 +143,7 @@ pub fn spawn_factories(
         if maze.boss {
             let factory = factory.id();
             let player = maze.grid.cell_center(maze.spawn);
+            commands.entity(factory).insert(Launcher::default());
             drone::spawn_wardens(&mut commands, &maze, factory, at, player);
         }
     }
@@ -219,6 +249,67 @@ pub fn build_drones(
         );
         factory.built += 1;
         factory.line.restart();
+    }
+}
+
+/// Fires the boss's missiles at the tank whenever it is in sight.
+///
+/// They come round from one side and then the other, each by a different amount.
+pub fn launch_missiles(
+    mut commands: Commands,
+    maze: Res<Maze>,
+    mut rng: ResMut<SimRandom>,
+    mut bosses: Query<(&Transform, &FactoryArmor, &mut Launcher)>,
+    tanks: Query<&Transform, With<Tank>>,
+) {
+    let tank = tanks.iter().next().map(|at| at.translation.truncate());
+    for (transform, armor, mut launcher) in &mut bosses {
+        launcher.gun.tick(FIXED_DT);
+        let post = transform.translation.truncate();
+        // It looks out from its corners as well as its middle, or the tank could shell a
+        // corner of it from where the middle is out of sight.
+        let half = armor.half_size();
+        let eyes = [
+            (0.0, 0.0),
+            (1.0, 1.0),
+            (1.0, -1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+        ]
+        .map(|(x, y)| Vec2::new(x, y) * half);
+        let seen = tank.and_then(|tank| {
+            let sees = |eye: &Vec2| los::visible(&maze.grid, post + *eye, tank, BOSS_SIGHT);
+            Some((tank, eyes.into_iter().find(sees)?))
+        });
+        let Some((tank, eye)) = seen else {
+            launcher.sighted = 0.0;
+            continue;
+        };
+        launcher.sighted += FIXED_DT;
+        if launcher.sighted < BOSS_REACTION || !launcher.gun.fire() {
+            continue;
+        }
+        let mut swing = launcher.side * rng.range(SWING.0, SWING.1);
+        launcher.side = -launcher.side;
+        // From the corner that saw the tank, or else from whichever edge faces it.
+        let toward = (tank - post - eye).normalize_or(Vec2::X);
+        let edge = if eye == Vec2::ZERO {
+            toward / toward.abs().max_element() * half
+        } else {
+            eye
+        };
+        let round = swing_in(tank - post - edge, swing);
+        if !weapon::can_swing(&maze, post + edge, round, tank) {
+            swing = 0.0;
+        }
+        let heading = Vec2::from_angle(swing).rotate(toward);
+        weapon::spawn_missile(
+            &mut commands,
+            launcher.gun.params(),
+            post + edge,
+            heading,
+            swing,
+        );
     }
 }
 

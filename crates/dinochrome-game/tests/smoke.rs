@@ -2344,6 +2344,109 @@ fn a_boss_that_loses_both_wardens_builds_the_shield_first() {
     assert_eq!(wardens(&mut app, true).len(), 1);
 }
 
+/// Leaves the boss with nothing but its missiles, and no more than a tank to fire at.
+fn only_missiles(app: &mut App) {
+    let mut drones = app.world_mut().query_filtered::<Entity, With<Drone>>();
+    let drones: Vec<Entity> = drones.iter(app.world()).collect();
+    for drone in drones {
+        app.world_mut().despawn(drone);
+    }
+}
+
+#[test]
+fn the_boss_hits_a_tank_that_stands_still_from_both_sides() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    for bearing in [0.0, 1.0, 2.5, 4.0] {
+        let spot = boss + Vec2::from_angle(bearing) * 450.0;
+        let (mut hits, mut left, mut right) = (0, 0, 0);
+        for _ in 0..600 {
+            only_missiles(&mut app);
+            repair_tank(&mut app);
+            place_tank(&mut app, spot);
+            step(&mut app, 1);
+            hits += i32::from(tank_health(&mut app) == 100 - WeaponParams::BOSS.damage);
+            let mut missiles = app.world_mut().query_filtered::<&Transform, With<Homing>>();
+            for at in missiles.iter(app.world()) {
+                let off = (spot - boss).angle_to(at.translation.truncate() - boss);
+                left += i32::from(off > 0.15);
+                right += i32::from(off < -0.15);
+            }
+        }
+        assert!((4..=7).contains(&hits), "{hits} hits from {bearing}");
+        assert!(left > 30 && right > 30, "{left} and {right} from {bearing}");
+    }
+}
+
+/// Checks that the boss can hit a tank everywhere in the maze that it can be shelled from.
+fn no_hiding(seed: u64) {
+    let mut app = headless_app(boss_level(seed));
+    start_playing(&mut app);
+    let boss = factory_centers(&mut app)[0];
+    let grid = app.world().resource::<Maze>().grid.clone();
+    // Places out in the maze from which some part of the boss can be shelled.
+    let half = Armor::boss().half_size() - 8.0;
+    let parts = [
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (1.0, -1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+    ]
+    .map(|(x, y)| boss + Vec2::new(x, y) * half);
+    let spots: Vec<Vec2> = grid
+        .open()
+        .map(|cell| grid.cell_center(cell))
+        .filter(|at| (at - boss).abs().max_element() > 700.0)
+        .filter(|at| {
+            parts.iter().any(|part| {
+                at.distance(*part) < WeaponParams::TANK.range
+                    && collision::is_clear_run(&grid, &[], *at, SHELL_RADIUS * 2.0, *part)
+            })
+        })
+        .collect();
+    assert!(!spots.is_empty());
+    for spot in spots {
+        repair_tank(&mut app);
+        let mut hurt = false;
+        for _ in 0..600 {
+            only_missiles(&mut app);
+            place_tank(&mut app, spot);
+            step(&mut app, 1);
+            hurt |= tank_health(&mut app) < 100;
+            if hurt {
+                break;
+            }
+        }
+        assert!(hurt, "safe at {spot}, seed {seed}");
+    }
+}
+
+#[test]
+fn there_is_no_hiding_from_the_boss_in_a_doorway() {
+    std::thread::scope(|scope| {
+        for seed in 0..4 {
+            scope.spawn(move || no_hiding(seed));
+        }
+    });
+}
+
+#[test]
+fn the_boss_only_fires_at_what_it_can_see() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    // The tank starts out in the maze.
+    for _ in 0..300 {
+        only_missiles(&mut app);
+        step(&mut app, 1);
+        assert_eq!(count::<Homing>(&mut app), 0);
+    }
+    remove_tank(&mut app);
+    step(&mut app, 300);
+    assert_eq!(count::<Homing>(&mut app), 0);
+}
+
 #[test]
 fn a_tank_cannot_drive_into_the_boss() {
     let mut app = headless_app(boss_level(7));

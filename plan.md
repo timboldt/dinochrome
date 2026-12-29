@@ -207,7 +207,7 @@ A page of the main menu, opened with G, that shows every kind of drone, with its
 ### 7. A boss, and a second lap
 Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the game for now. Later it will start a second lap, where levels 11 to 19 bring the same drones back in the same order, each with a twist.
 
-**The boss**, in three PRs:
+**The boss**, in four PRs:
 1. **The factory and its clearing.** (Done)
    - It is three cells across, twice as wide as an ordinary factory, with armor twice as thick and a core that takes five hits. The core turns from amber to red as they land. One explosion counts as one hit.
    - It stands in the middle of a clearing 21 cells across, wider than the screen, with nowhere to hide. The rest of the maze surrounds it, and the player starts there.
@@ -218,7 +218,8 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
    - **The keeper**, steel gray, goes round the boss on a ring of its own, always heading for the side the player is on, and never leaves it. It takes ten shells, and is slow enough to outflank from a fair way off.
    - **The marker**, white, comes out to meet the player. It stays between them and the boss, close in front of them, and lunges every few seconds. It is slower than the tank, takes five shells, and does not leave the clearing.
    - At first both kept to the ring, side by side. That made one obstacle instead of two, and one exploding set off the other.
-3. **The launcher and the reward.** The boss is the only factory with a gun: fast homing missiles, one every second and a half or so. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor. Then a huge explosion, a big score and a bonus tank.
+3. **The launcher.** (Done) The boss is the only factory with a gun: fast homing missiles, whenever it can see the player. They fly in on a curve, from one side and then the other, so they have to be led to be shot down. Their range takes them right across the clearing and into the maze, so a doorway is no shelter. The armor grows back when it is left alone, so each missile is a choice between shooting it down and shooting the armor.
+4. **The reward.** A huge explosion, a big score and a bonus tank.
 
 **The second lap**
 - **Missiles:** second-lap assassins fire homing missiles (step 5d) that follow the player round corners. A wall no longer saves the player, so shooting them down is the answer.
