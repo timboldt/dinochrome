@@ -145,13 +145,12 @@ fn put_tank(commands: &mut Commands, at: Vec2) {
     ));
 }
 
-/// Burns fuel for however fast the tank is going, and destroys it when it runs dry.
+/// Burns fuel, more of it the faster the tank is going, and destroys the tank when it
+/// runs dry.
 pub fn burn_fuel(mut tanks: Query<(&Velocity, &Hull, &mut Fuel, &mut Health), With<Tank>>) {
     for (velocity, hull, mut fuel, mut health) in &mut tanks {
         let throttle = velocity.length() / hull.max_speed;
-        if throttle > 0.0 {
-            fuel.burn(throttle, FIXED_DT);
-        }
+        fuel.burn(throttle, FIXED_DT);
         if fuel.is_empty() && !health.is_dead() {
             info!("out of fuel");
             let left = health.current();

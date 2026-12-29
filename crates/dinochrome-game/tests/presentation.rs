@@ -585,14 +585,14 @@ fn the_panel_shows_the_state_of_the_tank_and_goes_away_with_the_run() {
     step(&mut app, 2);
     assert_eq!(count::<PanelUi>(&mut app), 1);
     assert_eq!(gauge(&mut app, Gauge::Armor), 100.0);
-    assert_eq!(gauge(&mut app, Gauge::Fuel), 100.0);
+    assert!(gauge(&mut app, Gauge::Fuel) > 99.0);
 
     let mut tanks = app
         .world_mut()
         .query_filtered::<(&mut Health, &mut Fuel), With<Tank>>();
     let (mut health, mut fuel) = tanks.single_mut(app.world_mut()).expect("a tank");
     health.damage(25);
-    fuel.burn(1.0, 120.0);
+    fuel.burn(1.0, 60.0);
     step(&mut app, 1);
     assert_eq!(gauge(&mut app, Gauge::Armor), 75.0);
     assert!((gauge(&mut app, Gauge::Fuel) - 50.0).abs() < 0.1);
@@ -910,7 +910,7 @@ fn low_fuel_is_mentioned_now_and_then() {
             .query_filtered::<(&mut Fuel, &mut Health), With<Tank>>();
         let (mut fuel, mut health) = tanks.single_mut(app.world_mut()).expect("a tank");
         *fuel = Fuel::default();
-        fuel.0.burn(1.0, 200.0);
+        fuel.0.burn(1.0, 100.0);
         health.repair();
         step(&mut app, 1);
         let now = playing(&mut app).contains(&Sound::LowFuel);

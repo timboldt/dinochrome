@@ -36,7 +36,7 @@ use bevy::math::IVec2;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use dinochrome_core::drone::Pursuit;
-use dinochrome_core::fuel::DRONE_REFILL;
+use dinochrome_core::fuel::BOSS_DRONE_REFILL;
 use dinochrome_core::grid::ORTHOGONAL;
 use dinochrome_core::{
     Aabb, CELL_SIZE, DroneKind, FIXED_DT, Grid, collision, drone, health, hull, los, path,
@@ -652,11 +652,13 @@ pub fn ram_tank(mut commands: Commands, mut tanks: Rammed, mut drones: Rammers) 
     }
 }
 
-/// Blows up the drones that have been destroyed, which earns points and a little fuel.
+/// Blows up the drones that have been destroyed, which earns points, and some fuel
+/// on the boss's level.
 ///
 /// Not for one that the tank ran into: that is no way to win.
 pub fn destroy_dead_drones(
     mut commands: Commands,
+    maze: Res<Maze>,
     drones: Query<(Entity, &Drone, &Transform, &Health, Has<blast::Rammed>)>,
     mut tanks: Query<(Entity, &mut Fuel), With<Tank>>,
     mut run: ResMut<Run>,
@@ -670,8 +672,8 @@ pub fn destroy_dead_drones(
             for (tank, mut fuel) in &mut tanks {
                 if rammed {
                     spared = Some(tank);
-                } else {
-                    fuel.refill(DRONE_REFILL);
+                } else if maze.boss {
+                    fuel.refill(BOSS_DRONE_REFILL);
                 }
             }
             let at = transform.translation.truncate();

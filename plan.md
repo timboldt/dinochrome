@@ -30,7 +30,8 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 7: a boss, and a second lap | Started |
 | Step 8: sound | Done |
 | Step 8b: difficulty | Done |
-| Step 8c: fuel as a clock | Not started |
+| Step 8c: fuel as a clock | Built, to be judged |
+| Step 8d: missiles for the player | Not started |
 | Step 9 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level. The menu does not mention it. Drone kinds arrive on the levels listed in step 5b.
@@ -149,7 +150,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 
 ### 4. Instruments and fuel (done)
 - Add a side panel: level, armor, fuel, direction of the remaining factories, and position in the maze. (It had a dial for the hull and turret headings at first, removed after playtesting: the tank already shows them.) Score and tanks left join it in step 5, when there are such things.
-- Driving burns fuel in proportion to speed: four minutes at top speed. Destroying a factory refills 30% of it, and each drone 1%, but not one that the tank ran into. This rewards attacking over hiding.
+- Driving burns fuel in proportion to speed: four minutes at top speed. Destroying a factory refills 30% of it, and each drone 1%, but not one that the tank ran into. This rewards attacking over hiding. (Changed in step 8c.)
 - Flash the tank and drones when they are hit.
 
 ### 5. A full campaign (done)
@@ -249,10 +250,21 @@ Left and right on the menu choose between easy, normal, hard and very hard. (Don
 Playtesting showed that fuel does nothing: a level hands out over eleven minutes of driving at top speed. Its job is to keep the player attacking, so that nobody can wander about, or farm drones for bonus tanks, without trying to finish the level.
 - A full tank lasts about two minutes at top speed. Standing still burns half as much, not nothing.
 - Destroying a factory gives back a minute's worth. Drones give back nothing.
-- On the boss level there is nothing else to refuel from, so drones still give some back there.
+- On the boss level there is nothing else to refuel from, so each drone gives back 2% there. (It was 1% everywhere.) In simulated fights, a player who circles and shoots never dropped below 80%, at 2% or at 5%, because the boss builds so many drones. So there fuel only presses a player who hides.
+- The warning comes at a quarter of a tank, 30 seconds from empty at top speed.
 - These numbers are first guesses. The largest maze takes about 25 seconds to cross in a straight line. Watch out for nagging, above all on level 1, where a new player is still learning.
 - If running low does not change how people play, or only annoys them, remove fuel altogether.
 - **Tests:** standing still runs a tank dry in the end; drones refuel only on the boss level; a factory always gives back the same amount.
+
+### 8d. Missiles for the player
+A few powerful shots to save for the right moment, launched with the right mouse button.
+- Five to a tank. A new tank brings five more, so losing one is not all bad. The panel shows how many are left.
+- They need a key as well, for playing without a mouse. In the browser, a right click must not open the page's menu.
+- Decided: they fly straight where the turret points and make a big explosion. The turret already does the aiming, and homing would make assassins and lancers too easy.
+- Decided: every new level starts with five again. Otherwise people would hoard them for the boss.
+- They are for what shells are poor at: a crowd of drones, a bulwark, or opening up armor. Settle the size of the explosion by playtesting.
+- Check what they do to the boss, whose armor and core were balanced against shells. Five must not be enough to skip the fight.
+- **Tests:** a tank has five and no more; they never hurt the player; the count starts afresh with a new tank.
 
 ### 9. Gamepad
 - Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.

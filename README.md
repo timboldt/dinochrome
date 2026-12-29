@@ -158,8 +158,9 @@ Each thing in a chain scores more than the last: the second to go up is worth tw
 points, the third three times, and so on up to ten. Running into a drone scores nothing.
 Every 10,000 points earns another tank, up to six.
 
-Driving burns fuel, and running dry destroys the tank. Destroying a factory puts back
-30% of a tank, and shooting a drone 1%. The panel on the right shows armor, fuel and
+Fuel is always burning, twice as fast at top speed as standing still, and running dry
+destroys the tank. A full tank lasts two minutes at top speed. Destroying a factory puts
+half a tank back. Drones only earn fuel on the boss's level, 2% each. The panel on the right shows armor, fuel and
 position in the maze. A ring of lamps lights up toward the factories, amber for the
 nearest.
 

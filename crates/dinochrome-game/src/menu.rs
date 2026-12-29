@@ -82,7 +82,7 @@ pub fn spawn_main_menu(mut commands: Commands) {
                 palette::PHOSPHOR
             ),
             line(
-                "Driving burns fuel; destroying things earns it back",
+                "Fuel is always burning; destroying a factory earns some back",
                 palette::PHOSPHOR,
             ),
             line(

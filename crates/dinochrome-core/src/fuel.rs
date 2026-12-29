@@ -1,20 +1,24 @@
-//! Fuel: what driving costs, and what earns it back.
+//! Fuel: the clock the player is up against.
 //!
-//! It burns by distance, so sitting still is free but gets nobody anywhere.
-//! Destroying things refills it, which is the point: attacking pays, and wandering
-//! about does not.
+//! It is always burning, faster on the move, and destroying a factory is what earns it
+//! back. So there is no sitting still, and no wandering about shooting drones for
+//! points: the way to keep going is to get on with the level.
 
 /// Seconds a full tank lasts at top speed.
-const ENDURANCE: f32 = 240.0;
+const ENDURANCE: f32 = 120.0;
+
+/// How fast a tank that is standing still burns fuel, as a share of top speed's rate.
+const IDLING: f32 = 0.5;
 
 /// How much of a tank destroying a factory is worth.
-pub const FACTORY_REFILL: f32 = 0.3;
+pub const FACTORY_REFILL: f32 = 0.5;
 
-/// How much of a tank destroying a drone is worth.
-pub const DRONE_REFILL: f32 = 0.01;
+/// How much of a tank destroying a drone is worth on the boss's level, where there is no
+/// other way to refuel. Anywhere else it is worth nothing.
+pub const BOSS_DRONE_REFILL: f32 = 0.02;
 
 /// Below this much of a tank, it is time to worry.
-const LOW: f32 = 0.2;
+const LOW: f32 = 0.25;
 
 /// Seconds between one warning that fuel is low and the next.
 pub const WARNING_INTERVAL: f32 = 6.0;
@@ -32,7 +36,8 @@ impl Default for Fuel {
 impl Fuel {
     /// Burns one tick's worth, driving at `throttle` of top speed.
     pub fn burn(&mut self, throttle: f32, dt: f32) {
-        self.0 = (self.0 - throttle * dt / ENDURANCE).max(0.0);
+        let rate = IDLING + (1.0 - IDLING) * throttle;
+        self.0 = (self.0 - rate * dt / ENDURANCE).max(0.0);
     }
 
     /// Puts some back, up to a full tank.
@@ -72,16 +77,21 @@ mod tests {
     }
 
     #[test]
-    fn a_full_tank_lasts_four_minutes_flat_out_and_twice_that_at_half_speed() {
-        assert!((seconds_until_dry(1.0) - ENDURANCE).abs() < 1.0);
-        assert!((seconds_until_dry(0.5) - ENDURANCE * 2.0).abs() < 2.0);
+    fn a_full_tank_lasts_two_minutes_flat_out_and_four_standing_still() {
+        assert!((seconds_until_dry(1.0) - 120.0).abs() < 1.0);
+        assert!((seconds_until_dry(0.0) - 240.0).abs() < 1.0);
+        let half_speed = seconds_until_dry(0.5);
+        assert!(half_speed > 121.0 && half_speed < 239.0);
     }
 
     #[test]
-    fn standing_still_burns_nothing() {
+    fn a_factory_is_worth_a_minute_flat_out() {
         let mut fuel = Fuel::default();
-        fuel.burn(0.0, 1000.0);
-        assert_eq!(fuel, Fuel::default());
+        fuel.burn(1.0, 90.0);
+        let before = fuel.fraction();
+        fuel.refill(FACTORY_REFILL);
+        fuel.burn(1.0, 60.0);
+        assert!((fuel.fraction() - before).abs() < 1e-5);
     }
 
     #[test]
