@@ -581,14 +581,15 @@ pub fn angry_hull(level: u32) -> HullParams {
 }
 
 /// How common each kind is on [`NEST_LEVEL`]: enough swarmers for there to be others
-/// nearby, and not so many assassins that they take the player's mind off them.
-const NEST_MIX: [u8; KIND_COUNT] = [0, 5, 3, 1, 3, 1, 1, 2, 0];
+/// nearby, and lancers, which come and go. No bulwarks and few hunters and assassins,
+/// because a wall of those keeps the player away from the factories altogether.
+const NEST_MIX: [u8; KIND_COUNT] = [0, 6, 3, 1, 2, 0, 1, 1, 0];
 
 /// How near a swarm must be to one that is hit to be stirred up as well, in pixels, or
-/// `None` on levels where that does not happen. Four cells, so a careful player can wait
-/// for them to drift apart.
+/// `None` on levels where that does not happen. Six cells, so a careful player can still
+/// wait for them to drift apart.
 pub fn stirs_up(level: u32) -> Option<f32> {
-    (level >= NEST_LEVEL).then_some(256.0)
+    (level >= NEST_LEVEL).then_some(384.0)
 }
 
 /// How likely a factory on `level` is to build each kind, relative to the others.

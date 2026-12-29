@@ -22,8 +22,8 @@ const SHORTEST_INTERVAL: f32 = 3.5;
 
 /// How many of its own drones a factory may have alive at once, when it is calm.
 ///
-/// Three on the first level, then one more on levels 2 and 7, and a good many more
-/// on the last level before the boss comes back. A player who parks
+/// Three on the first level, then one more on levels 2 and 7, and another on the last
+/// level before the boss comes back. A player who parks
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
@@ -36,7 +36,7 @@ pub fn live_cap(level: u32) -> usize {
 }
 
 /// How many more a factory may have alive on [`NEST_LEVEL`].
-const NEST_MORE: usize = 3;
+const NEST_MORE: usize = 1;
 
 /// How many the boss may have alive.
 const BOSS_CAP: usize = 6;
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!((live_cap(1), live_cap(2), live_cap(6)), (3, 4, 4));
         assert_eq!((live_cap(7), live_cap(18)), (5, 5));
         // The last level before the boss comes back is the fullest.
-        assert_eq!((live_cap(19), live_cap(u32::MAX)), (8, 8));
+        assert_eq!((live_cap(19), live_cap(u32::MAX)), (6, 6));
         assert!(Production::new(2).interval() < Production::new(1).interval());
         assert_eq!(Production::new(9).interval(), SHORTEST_INTERVAL);
         assert_eq!(Production::new(u32::MAX).interval(), SHORTEST_INTERVAL);
