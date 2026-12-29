@@ -9,6 +9,7 @@
 
 use std::f32::consts::TAU;
 
+use crate::blast::BlastParams;
 use crate::rng::SimRng;
 
 /// Samples per second. Plenty for sounds like these.
@@ -38,6 +39,8 @@ pub enum Sound {
     Clang,
     /// The player's tank being hurt.
     Hurt,
+    /// One of the explosions that follow a bigger one.
+    Rumble,
     /// A little explosion.
     Pop,
     /// An ordinary one.
@@ -50,22 +53,31 @@ pub enum Sound {
 
 impl Sound {
     /// All of them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Shot,
         Self::EnemyShot,
         Self::Chip,
         Self::Core,
         Self::Clang,
         Self::Hurt,
+        Self::Rumble,
         Self::Pop,
         Self::Blast,
         Self::Boom,
         Self::Cataclysm,
     ];
 
-    /// What an explosion that spreads `reach` pixels sounds like.
-    pub fn of_explosion(reach: f32) -> Self {
-        if reach < 50.0 {
+    /// What an explosion sounds like.
+    pub fn of_explosion(params: &BlastParams) -> Self {
+        let secondary = [
+            BlastParams::DEBRIS,
+            BlastParams::BOSS_DEBRIS,
+            BlastParams::SHRAPNEL,
+        ];
+        let reach = params.reach;
+        if secondary.contains(params) {
+            Self::Rumble
+        } else if reach < 50.0 {
             Self::Pop
         } else if reach < 100.0 {
             Self::Blast
@@ -82,7 +94,7 @@ impl Sound {
             Self::EnemyShot | Self::Clang => 0.2,
             Self::Chip => 0.22,
             Self::Shot | Self::Pop => 0.3,
-            Self::Core | Self::Blast => 0.45,
+            Self::Core | Self::Blast | Self::Rumble => 0.45,
             Self::Hurt => 0.6,
             Self::Boom => 0.7,
             Self::Cataclysm => 1.0,
@@ -95,6 +107,7 @@ impl Sound {
             Self::Shot | Self::Chip => 0.03,
             Self::EnemyShot | Self::Clang | Self::Pop => 0.06,
             Self::Blast | Self::Core => 0.08,
+            Self::Rumble => 0.1,
             Self::Hurt => 0.15,
             Self::Boom => 0.25,
             Self::Cataclysm => 1.0,
@@ -147,6 +160,15 @@ impl Sound {
                     let growl = tone.square(sweep(190.0, 60.0, t / 0.32));
                     (0.7 * growl + noise.below(900.0)) * decay(t, 0.13)
                 })
+            }
+            // Swells up instead of starting with a crack, so that a string of them rolls.
+            Self::Rumble => {
+                let mut rumble = explosion(&mut noise, 0.7, (420.0, 80.0), (90.0, 42.0));
+                let swell = 0.04 * SAMPLE_RATE as f32;
+                for (index, sample) in rumble.iter_mut().enumerate() {
+                    *sample *= (index as f32 / swell).min(1.0);
+                }
+                rumble
             }
             Self::Pop => explosion(&mut noise, 0.25, (3000.0, 400.0), (170.0, 70.0)),
             Self::Blast => explosion(&mut noise, 0.55, (2200.0, 180.0), (130.0, 45.0)),
@@ -346,6 +368,21 @@ mod tests {
             assert!(crossings(&big) < crossings(&small), "{pair:?}");
             assert!(pair[1].volume() > pair[0].volume(), "{pair:?}");
         }
+    }
+
+    #[test]
+    fn what_follows_an_explosion_is_a_low_rumble() {
+        for params in [
+            BlastParams::DEBRIS,
+            BlastParams::BOSS_DEBRIS,
+            BlastParams::SHRAPNEL,
+        ] {
+            assert_eq!(Sound::of_explosion(&params), Sound::Rumble);
+        }
+        assert_eq!(Sound::of_explosion(&BlastParams::SWARMER), Sound::Pop);
+        let rumble = crossings(&Sound::Rumble.render());
+        assert!(rumble * 2.0 < crossings(&Sound::Pop.render()));
+        assert!(rumble < crossings(&Sound::Blast.render()));
     }
 
     #[test]

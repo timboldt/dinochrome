@@ -144,7 +144,7 @@ impl Happenings<'_, '_> {
         }
         for (at, blast) in &self.blasts {
             heard.push((
-                Sound::of_explosion(blast.reach()),
+                Sound::of_explosion(&blast.params()),
                 at.translation.truncate(),
             ));
         }

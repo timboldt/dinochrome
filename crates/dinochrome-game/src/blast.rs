@@ -31,9 +31,9 @@ pub struct Blast {
 }
 
 impl Blast {
-    /// How far it will spread, in pixels.
-    pub fn reach(&self) -> f32 {
-        self.ring.params().reach
+    /// What kind it is.
+    pub fn params(&self) -> BlastParams {
+        self.ring.params()
     }
 }
 

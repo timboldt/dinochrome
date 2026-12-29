@@ -229,7 +229,7 @@ Level 10 is a boss: a single factory, fiercely guarded. Clearing it wins the gam
 
 ### 8. Sound
 All sounds are made in code, from tones and noise. There are no recordings, so they add next to nothing to the download, and nothing is borrowed from anywhere. In two PRs:
-1. **The essentials.** (Done) Firing, chipping armor, hitting the boss's core, hurting a drone, being hurt, and explosions that are longer and deeper the bigger they are. Things far from the tank are quieter. There is a limit to how many sounds play at once, and to how soon each may repeat. `M` turns the sound off and on. Browsers only allow audio after a key press or a click, so the page switches it on then.
+1. **The essentials.** (Done) Firing, chipping armor, hitting the boss's core, hurting a drone, being hurt, and explosions that are longer and deeper the bigger they are. The small ones that follow a big one are a low rumble. Things far from the tank are quieter. There is a limit to how many sounds play at once, and to how soon each may repeat. `M` turns the sound off and on. Browsers only allow audio after a key press or a click, so the page switches it on then.
 2. **Warnings and rewards.** A missile on its way, low fuel, a bonus tank, clearing a sector, losing the game, and a fanfare for beating the boss.
 
 Keep the compressed web build under 6 MB.
