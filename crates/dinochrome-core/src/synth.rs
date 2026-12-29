@@ -238,14 +238,15 @@ impl Sound {
                 }
                 whole
             }
-            // Wings: a rough low note that flutters.
+            // Wings: a rough note that flutters, high enough for small speakers. It swells up
+            // and lasts, to be heard after the explosion that starts it.
             Self::Buzz => {
                 let (mut low, mut high) = (Tone::default(), Tone::default());
-                make(0.6, |t| {
-                    let pitch = 170.0 + 25.0 * (TAU * 5.0 * t).sin();
-                    let flutter = 0.6 + 0.4 * (TAU * 32.0 * t).sin();
+                make(1.1, |t| {
+                    let pitch = 330.0 + 45.0 * (TAU * 4.0 * t).sin();
+                    let flutter = 0.6 + 0.4 * (TAU * 30.0 * t).sin();
                     let wings = low.square(pitch) + 0.6 * high.square(pitch * 1.51);
-                    wings * flutter * (t / 0.04).min(1.0) * decay(t, 0.3)
+                    wings * flutter * (t / 0.25).min(1.0) * ((1.1 - t) / 0.3).min(1.0)
                 })
             }
             // A quick warble.
