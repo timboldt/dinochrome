@@ -70,6 +70,8 @@ fn arena() -> MazeConfig {
             ..MazeParams::LEVEL_ONE
         },
         seed: Some(1),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     }
 }
@@ -90,6 +92,8 @@ fn real_maze(seed: u64) -> MazeConfig {
     MazeConfig {
         params: MazeParams::LEVEL_ONE,
         seed: Some(seed),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     }
 }
@@ -108,6 +112,8 @@ fn empty_maze(seed: u64) -> MazeConfig {
             ..MazeParams::LEVEL_ONE
         },
         seed: Some(seed),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     }
 }
@@ -3193,7 +3199,10 @@ fn a_spare_tank_lost_to_the_last_explosion_still_clears_the_sector() {
 
 #[test]
 fn the_menu_chooses_the_level_and_the_difficulty() {
-    let mut app = headless_app(real_maze(3));
+    let mut app = headless_app(MazeConfig {
+        difficulty: Difficulty::default(),
+        ..real_maze(3)
+    });
     let config = |app: &App| {
         let config = app.world().resource::<MazeConfig>();
         (config.level, config.difficulty)
@@ -3242,10 +3251,10 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
         ((clock(app) - before) / FIXED_DT).round()
     }
     for (difficulty, expected) in [
-        (Difficulty::Easy, 160.0),
-        (Difficulty::Normal, 200.0),
-        (Difficulty::Hard, 267.0),
-        (Difficulty::VeryHard, 300.0),
+        (Difficulty::Easy, 200.0),
+        (Difficulty::Normal, 300.0),
+        (Difficulty::Hard, 400.0),
+        (Difficulty::VeryHard, 450.0),
     ] {
         let mut app = headless_app(MazeConfig {
             difficulty,

@@ -64,6 +64,8 @@ fn app() -> App {
     .insert_resource(MazeConfig {
         params: MazeParams::LEVEL_ONE,
         seed: Some(20260729),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     })
     .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
@@ -1018,7 +1020,7 @@ fn strides(difficulty: Difficulty) -> Vec<f32> {
     .expect("a way out")
     .1;
     press(&mut app, key);
-    step(&mut app, 25);
+    step(&mut app, (25.0 / difficulty.speed()) as u32);
     let mut before = place(&mut app);
     (0..15)
         .map(|_| {
@@ -1035,14 +1037,14 @@ fn strides(difficulty: Difficulty) -> Vec<f32> {
 fn things_move_evenly_at_every_speed() {
     let mut usual = 0.0;
     for difficulty in [
-        Difficulty::Normal,
         Difficulty::Easy,
+        Difficulty::Normal,
         Difficulty::Hard,
         Difficulty::VeryHard,
     ] {
         let strides = strides(difficulty);
         let mean = strides.iter().sum::<f32>() / strides.len() as f32;
-        if difficulty == Difficulty::Normal {
+        if difficulty == Difficulty::Easy {
             usual = mean;
         }
         assert!(mean > 1.0, "{difficulty:?}: it should be moving");
@@ -1064,13 +1066,13 @@ fn the_menu_only_mentions_the_level_once_it_has_been_changed() {
         lines.single(app.world()).expect("one line").0.clone()
     };
     step(&mut app, 1);
-    assert_eq!(choices(&mut app), "Difficulty: normal");
+    assert_eq!(choices(&mut app), "Difficulty: easy");
     press(&mut app, KeyCode::ShiftLeft);
     tap(&mut app, KeyCode::ArrowUp);
     step(&mut app, 1);
     assert_eq!(
         choices(&mut app),
-        "Start at level 2 of 20   Difficulty: normal"
+        "Start at level 2 of 20   Difficulty: easy"
     );
 }
 
