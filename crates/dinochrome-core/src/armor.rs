@@ -56,17 +56,18 @@ const ORDINARY: Shape = Shape {
 /// How many hits the boss's core takes.
 pub const BOSS_CORE_HITS: u32 = 8;
 
-/// The boss: three cells across, with twice the armor.
+/// The boss: three cells across, with thicker armor.
+///
+/// The only way to survive near it is to keep moving round it, so shots land all over the
+/// armor. The bite and the core are big enough for them to add up all the same.
 const BOSS: Shape = Shape {
     span: 48,
-    thickness: 12,
-    core_radius: 12.0,
+    thickness: 8,
+    core_radius: 18.0,
     core_hits: BOSS_CORE_HITS,
     // Slow, so that backing off to deal with the drones does not undo everything.
     layer_time: LAYER_TIME * 4.0,
-    // Bigger, because shots fired while dodging land all over the place, and would never
-    // add up to a hole.
-    bite: BITE_RADIUS * 1.5,
+    bite: BITE_RADIUS * 2.5,
 };
 
 /// Chips along each side of the biggest building there is.
@@ -735,10 +736,10 @@ mod tests {
     }
 
     #[test]
-    fn the_boss_is_twice_the_size_with_twice_the_armor() {
+    fn the_boss_is_twice_the_size_with_thicker_armor() {
         let boss = Armor::boss();
         assert_eq!(boss.half_size(), HALF_SIZE * 2.0);
-        assert_eq!(boss.chips(), 48 * 48 - 24 * 24);
+        assert_eq!(boss.chips(), 48 * 48 - 32 * 32);
         assert!(boss.core_radius() > CORE_RADIUS);
     }
 
@@ -764,7 +765,7 @@ mod tests {
                 }
             }
             assert_eq!(on_the_core, BOSS_CORE_HITS);
-            assert!(shots >= 12, "only {shots} from {bearing}");
+            assert!(shots >= 10, "only {shots} from {bearing}");
         }
     }
 
@@ -781,32 +782,42 @@ mod tests {
         assert_eq!(boss, Armor::boss());
     }
 
+    /// Seconds it takes to destroy the boss, for a tank that drives round it at full speed
+    /// and turns back every `swing` radians. Its aim is shaky and it gets a shot off now
+    /// and then, some of which never arrive.
+    fn seconds_to_dig(swing: f32, seed: u64) -> f32 {
+        let mut rng = SimRng::from_seed(seed);
+        let mut boss = Armor::boss();
+        let mut regrowth = Regrowth::default();
+        let (mut bearing, mut way) = (0.0f32, 1.0);
+        for tick in 1.. {
+            regrowth.tick(&mut boss, FIXED_DT, |_| false);
+            bearing += way * 0.35 * FIXED_DT;
+            if bearing.abs() > swing {
+                way = -bearing.signum();
+            }
+            if tick % 72 != 0 || rng.chance(0.25) {
+                continue;
+            }
+            let from = Vec2::from_angle(bearing) * 500.0;
+            let aim = Vec2::from_angle(rng.range(-0.04, 0.04)).rotate(-from);
+            if let Some(contact) = boss.contact(from, aim, 4.0) {
+                regrowth.interrupt();
+                boss.strike(from + aim * contact.travel, contact);
+            }
+            if boss.is_destroyed() {
+                return tick as f32 * FIXED_DT;
+            }
+        }
+        unreachable!("it keeps shooting until it is done")
+    }
+
     #[test]
     fn the_boss_can_be_dug_out_by_a_tank_that_keeps_moving() {
-        // Swinging back and forth with a shaky aim, and only shooting now and then.
-        for seed in 0..10 {
-            let mut rng = SimRng::from_seed(seed);
-            let mut boss = Armor::boss();
-            let mut regrowth = Regrowth::default();
-            let mut shells = 0;
-            for tick in 0.. {
-                regrowth.tick(&mut boss, FIXED_DT, |_| false);
-                if tick % 72 != 0 {
-                    continue;
-                }
-                let bearing = 0.4 * (tick as f32 * FIXED_DT * 1.2).sin();
-                let from = Vec2::from_angle(bearing) * 350.0;
-                let aim = Vec2::from_angle(rng.range(-0.04, 0.04)).rotate(-from);
-                if let Some(contact) = boss.contact(from, aim, 4.0) {
-                    regrowth.interrupt();
-                    boss.strike(from + aim * contact.travel, contact);
-                }
-                shells += 1;
-                if boss.is_destroyed() {
-                    break;
-                }
-                assert!(shells < 60, "seed {seed} is still digging");
-            }
+        for (swing, most) in [(0.4, 45.0), (1.5, 95.0), (f32::MAX, 160.0)] {
+            let mut times: Vec<f32> = (0..15).map(|seed| seconds_to_dig(swing, seed)).collect();
+            times.sort_by(f32::total_cmp);
+            assert!(times[7] < most, "{} s when swinging {swing}", times[7]);
         }
     }
 }

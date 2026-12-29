@@ -487,9 +487,9 @@ const MIX: [[u8; KIND_COUNT]; 9] = [
 
 /// The same for the boss.
 ///
-/// No sappers. A mine going off burns armor, so a field of them round the boss would
-/// do the player's work.
-const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 1, 1, 1, 0, 1, 0];
+/// No sappers and no powderkegs. Mines and powderkegs going off burn armor, so having
+/// them round the boss would do the player's work.
+const BOSS_MIX: [u8; KIND_COUNT] = [1, 2, 2, 0, 1, 1, 0, 1, 0];
 
 /// How likely a factory on `level` is to build each kind, relative to the others.
 ///
@@ -757,6 +757,13 @@ mod tests {
     }
 
     #[test]
+    fn the_boss_builds_nothing_that_would_blow_it_open() {
+        let weights = spawn_weights(BOSS_LEVEL);
+        assert_eq!(weights[DroneKind::Sapper as usize], 0.0);
+        assert_eq!(weights[DroneKind::Powderkeg as usize], 0.0);
+    }
+
+    #[test]
     fn a_group_takes_one_place_until_the_last_of_it_is_gone() {
         use DroneKind::{Drifter, Swarmer};
         assert_eq!(places_taken([]), 0);
@@ -945,8 +952,11 @@ mod tests {
             let weights = spawn_weights(level);
             weights[DroneKind::Assassin as usize] / weights.iter().sum::<f32>()
         };
-        for level in 2..=12 {
-            assert!(share(level) >= share(level - 1), "rarer at level {level}");
+        // The boss has a mix of its own.
+        let levels: Vec<u32> = (1..=12).filter(|level| *level != BOSS_LEVEL).collect();
+        for pair in levels.windows(2) {
+            let level = pair[1];
+            assert!(share(level) >= share(pair[0]), "rarer at level {level}");
         }
         assert!(share(9) > share(7));
     }
