@@ -61,6 +61,11 @@ pub struct Drone {
     pub kind: DroneKind,
 }
 
+/// Marks a drone with a twist, as they are on the second lap. What the twist is depends on
+/// the kind: see [`DroneKind::twist_level`].
+#[derive(Component, Debug)]
+pub struct Twisted;
+
 /// The factory that built this drone.
 ///
 /// Kept so a factory can count its own live output and stop building at the cap.
@@ -285,13 +290,14 @@ pub struct Doorway {
 
 /// Creates as many drones of `kind` as a factory builds at once, in one of its doorways.
 ///
-/// `group` is any number that differs from one group to the next.
+/// `group` is any number that differs from one group to the next. On a `level` where this
+/// kind has a twist, they all have it.
 pub fn spawn_group(
     commands: &mut Commands,
     kind: DroneKind,
     door: Doorway,
     factory: Entity,
-    serial: u32,
+    (serial, level): (u32, u32),
     group: u64,
 ) {
     let params = kind.params();
@@ -299,7 +305,10 @@ pub fn spawn_group(
     let at = door.at + door.out * (door.inside + params.radius).max(0.0);
     let cell = door.cell;
     if params.group == 1 {
-        spawn(commands, kind, at, cell, factory, serial);
+        let drone = spawn(commands, kind, at, cell, factory, serial);
+        if kind.is_twisted(level) {
+            commands.entity(drone).insert(Twisted);
+        }
         return;
     }
     for index in 0..params.group {
@@ -311,6 +320,9 @@ pub fn spawn_group(
             step: 0,
             pace: 1.0,
         });
+        if kind.is_twisted(level) {
+            commands.entity(member).insert(Twisted);
+        }
     }
 }
 
@@ -340,6 +352,7 @@ type Steerable<'w, 's> = Query<
         Option<&'static mut Swarm>,
         Option<&'static mut Charge>,
         Option<&'static mut Guard>,
+        Has<Twisted>,
         &'static mut DriveCommand,
     ),
     Without<Tank>,
@@ -382,7 +395,9 @@ pub fn steer_drones(
         }
     }
 
-    for (drone, transform, mut waypoint, plan, mut swarm, charge, guard, mut drive) in &mut drones {
+    for (drone, transform, mut waypoint, plan, mut swarm, charge, guard, twisted, mut drive) in
+        &mut drones
+    {
         let params = drone.kind.params();
         let at = transform.translation.truncate();
         if params.pursuit == Pursuit::Guard {
@@ -460,6 +475,8 @@ pub fn steer_drones(
                 .as_deref_mut()
                 .and_then(|plan| next_planned(&mut plan.route, from));
             let chosen = match params.pursuit {
+                Pursuit::Wander if twisted && quarry_cell.is_some() => quarry_cell
+                    .and_then(|goal| drone::drawn_step(&nav, from, goal, came_from, roll)),
                 Pursuit::Wander | Pursuit::Guard => drone::wander_step(&nav, from, came_from, roll),
                 Pursuit::Greedy => greedy_or_wander(&nav, from, quarry_cell, came_from, roll),
                 // A route that has run out, or one computed before the drone got
@@ -863,7 +880,13 @@ pub fn warden_pieces() -> Vec<Piece> {
 type Undrawn<'w, 's> = Query<
     'w,
     's,
-    (Entity, &'static Drone, Has<Weapon>, Option<&'static Guard>),
+    (
+        Entity,
+        &'static Drone,
+        Has<Weapon>,
+        Has<Twisted>,
+        Option<&'static Guard>,
+    ),
     Without<Visibility>,
 >;
 
@@ -872,7 +895,7 @@ type Undrawn<'w, 's> = Query<
 /// Presentation, like the tank's: the simulation has to be able to run a firefight
 /// with no renderer attached.
 pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
-    for (entity, drone, armed, guard) in &drones {
+    for (entity, drone, armed, twisted, guard) in &drones {
         let (mut color, bars) = shape(drone.kind);
         if guard.is_some_and(|guard| guard.marker.is_some()) {
             color = palette::DRONE_MARKER;
@@ -891,6 +914,14 @@ pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
                                     .with_rotation(Quat::from_rotation_z(tilt)),
                             ));
                         }
+                        if twisted {
+                            art.spawn((
+                                TwistLight,
+                                Sprite::from_color(palette::TWIST, Vec2::splat(TWIST_LIGHT)),
+                                Transform::from_xyz(0.0, 0.0, 0.1)
+                                    .with_rotation(Quat::from_rotation_z(FRAC_PI_4)),
+                            ));
+                        }
                     });
                 if armed {
                     parts.spawn(crate::turret::barrel_for(
@@ -900,6 +931,13 @@ pub fn attach_drone_sprites(mut commands: Commands, drones: Undrawn) {
             });
     }
 }
+
+/// Marks the light that a drone with a twist has in the middle.
+#[derive(Component)]
+pub struct TwistLight;
+
+/// Size of that light, in pixels.
+const TWIST_LIGHT: f32 = 8.0;
 
 /// How often a powderkeg throbs, in radians per second, and by how much of its size.
 const THROB: (f32, f32) = (7.0, 0.12);

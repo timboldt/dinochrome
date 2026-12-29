@@ -7,14 +7,14 @@
 /// The choices, easiest first.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Difficulty {
-    /// Slower than usual.
+    /// The speed the levels were balanced at, one against another. A beginner can win.
     Easy,
-    /// The speed the game was balanced at.
+    /// Half as fast again. A good player can win.
     #[default]
     Normal,
-    /// Faster than usual.
+    /// Twice as fast as easy.
     Hard,
-    /// Faster still.
+    /// Three times as fast as easy. Not meant to be beaten.
     VeryHard,
 }
 
@@ -22,10 +22,10 @@ impl Difficulty {
     /// How fast the game's clock runs.
     pub const fn speed(self) -> f32 {
         match self {
-            Self::Easy => 0.8,
-            Self::Normal => 1.0,
-            Self::Hard => 4.0 / 3.0,
-            Self::VeryHard => 1.5,
+            Self::Easy => 1.0,
+            Self::Normal => 1.5,
+            Self::Hard => 2.0,
+            Self::VeryHard => 3.0,
         }
     }
 
@@ -63,9 +63,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_choice_is_faster_than_the_last_and_normal_is_the_usual_speed() {
+    fn each_choice_is_faster_than_the_last_and_easy_is_the_plain_speed() {
         assert_eq!(Difficulty::default(), Difficulty::Normal);
-        assert_eq!(Difficulty::Normal.speed(), 1.0);
+        assert_eq!(Difficulty::Easy.speed(), 1.0);
         let mut choice = Difficulty::Easy;
         let mut names = vec![choice.name()];
         while choice.harder() != choice {

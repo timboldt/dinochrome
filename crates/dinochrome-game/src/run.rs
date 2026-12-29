@@ -2,6 +2,7 @@
 //! how many tanks are left, and the score.
 
 use bevy::prelude::*;
+use dinochrome_core::LAST_LEVEL;
 use dinochrome_core::score::Tally;
 
 use crate::blast::{Blast, Bursting, Inferno, Shrapnel};
@@ -62,6 +63,13 @@ pub fn award_tanks(mut run: ResMut<Run>) {
     if earned > 0 {
         run.tanks = (run.tanks + earned).min(MOST_TANKS);
         info!("bonus tank earned, {} now", run.tanks);
+    }
+}
+
+/// Hands out the tank that beating the boss earns, unless that was the end of the game.
+pub fn reward_boss(run: &mut Run) {
+    if run.level < LAST_LEVEL {
+        run.tanks = (run.tanks + 1).min(MOST_TANKS);
     }
 }
 

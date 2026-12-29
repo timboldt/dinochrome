@@ -1,7 +1,7 @@
 //! Drawing things where they are between one tick and the next.
 //!
-//! The simulation moves in steps, and the screen does not keep time with them: at the
-//! easy and hard speeds, and on fast screens, some frames see no step and others two.
+//! The simulation moves in steps, and the screen does not keep time with them: at
+//! most difficulties, and on fast screens, some frames see more steps than others or none.
 //! Drawn as they are, things would jerk along. So each is drawn part of the way from
 //! where it was a tick ago to where it is now, by how far along the clock is.
 //!

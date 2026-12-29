@@ -39,8 +39,16 @@ pub use grid::{Aabb, CELL_SIZE, Cell, Grid, WALL_THICKNESS, WallShape};
 pub use maze::{Maze, MazeParams};
 pub use rng::SimRng;
 
-/// The level with a boss on it.
+/// The first level with a boss on it, which ends the first lap.
 pub const BOSS_LEVEL: u32 = 10;
+
+/// The last level, which has the boss on it again. Beating it wins the game.
+pub const LAST_LEVEL: u32 = 2 * BOSS_LEVEL;
+
+/// Whether there is a boss on a level.
+pub const fn is_boss_level(level: u32) -> bool {
+    level == BOSS_LEVEL || level == LAST_LEVEL
+}
 
 /// Simulation tick rate, in hertz.
 ///

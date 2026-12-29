@@ -27,10 +27,12 @@ use dinochrome_core::mine::{APART, CLEARANCE, MOST, POINTS};
 use dinochrome_core::production::{Production, live_cap};
 use dinochrome_core::score::{BONUS_EVERY, BOSS_POINTS, FACTORY_POINTS, Report, Tally};
 use dinochrome_core::weapon::{self, WeaponParams};
-use dinochrome_core::{BOSS_LEVEL, CELL_SIZE, FIXED_DT, WALL_THICKNESS, collision, path};
+use dinochrome_core::{
+    BOSS_LEVEL, CELL_SIZE, FIXED_DT, LAST_LEVEL, WALL_THICKNESS, collision, path,
+};
 use dinochrome_core::{Difficulty, DroneKind};
 use dinochrome_game::blast::{self, Blast, Inferno, Shrapnel};
-use dinochrome_game::drone::{self, Doorway, Drone, Guard};
+use dinochrome_game::drone::{self, Doorway, Drone, Guard, Twisted};
 use dinochrome_game::factory::{Factory, FactoryArmor};
 use dinochrome_game::maze::{Maze, MazeConfig, NavGrid};
 use dinochrome_game::mine::{self, Mine};
@@ -68,6 +70,8 @@ fn arena() -> MazeConfig {
             ..MazeParams::LEVEL_ONE
         },
         seed: Some(1),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     }
 }
@@ -88,6 +92,8 @@ fn real_maze(seed: u64) -> MazeConfig {
     MazeConfig {
         params: MazeParams::LEVEL_ONE,
         seed: Some(seed),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     }
 }
@@ -106,6 +112,8 @@ fn empty_maze(seed: u64) -> MazeConfig {
             ..MazeParams::LEVEL_ONE
         },
         seed: Some(seed),
+        // One tick to a frame.
+        difficulty: Difficulty::Easy,
         ..default()
     }
 }
@@ -2564,15 +2572,18 @@ fn the_boss_going_up_takes_everything_along_but_the_tank() {
         assert_eq!(tank_count(&mut app), 1, "the winner was destroyed");
         assert!(ticks < 60 * 6, "it never ends");
     }
-    assert_eq!(state(&app), AppState::Victory);
+    assert_eq!(state(&app), AppState::LevelComplete);
     assert!(ticks > 60 * 3, "over in {ticks} ticks");
     assert_eq!(count::<Drone>(&mut app), 0);
     assert!(app.world().resource::<Run>().tally.total() >= BOSS_POINTS);
 }
 
 #[test]
-fn destroying_the_boss_wins_the_game() {
-    let mut app = headless_app(boss_level(7));
+fn destroying_the_boss_at_the_end_wins_the_game() {
+    let mut app = headless_app(MazeConfig {
+        level: LAST_LEVEL,
+        ..real_maze(7)
+    });
     start_playing(&mut app);
     let boss = factory_centers(&mut app)[0];
     let far = app.world().resource::<Maze>().spawn;
@@ -2618,7 +2629,7 @@ fn a_swarm_stays_together_without_bunching_up() {
                     inside: HALF_SIZE - CELL_SIZE,
                 },
                 Entity::PLACEHOLDER,
-                0,
+                (0, 1),
                 group,
             );
         }
@@ -3188,7 +3199,10 @@ fn a_spare_tank_lost_to_the_last_explosion_still_clears_the_sector() {
 
 #[test]
 fn the_menu_chooses_the_level_and_the_difficulty() {
-    let mut app = headless_app(real_maze(3));
+    let mut app = headless_app(MazeConfig {
+        difficulty: Difficulty::default(),
+        ..real_maze(3)
+    });
     let config = |app: &App| {
         let config = app.world().resource::<MazeConfig>();
         (config.level, config.difficulty)
@@ -3224,7 +3238,7 @@ fn the_menu_chooses_the_level_and_the_difficulty() {
         tap(&mut app, KeyCode::ArrowUp);
         tap(&mut app, KeyCode::ArrowRight);
     }
-    assert_eq!(config(&app), (BOSS_LEVEL, Difficulty::VeryHard));
+    assert_eq!(config(&app), (LAST_LEVEL, Difficulty::VeryHard));
 }
 
 #[test]
@@ -3237,10 +3251,10 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
         ((clock(app) - before) / FIXED_DT).round()
     }
     for (difficulty, expected) in [
-        (Difficulty::Easy, 160.0),
-        (Difficulty::Normal, 200.0),
-        (Difficulty::Hard, 267.0),
-        (Difficulty::VeryHard, 300.0),
+        (Difficulty::Easy, 200.0),
+        (Difficulty::Normal, 300.0),
+        (Difficulty::Hard, 400.0),
+        (Difficulty::VeryHard, 600.0),
     ] {
         let mut app = headless_app(MazeConfig {
             difficulty,
@@ -3517,4 +3531,46 @@ fn the_boss_shrugs_most_of_a_missile_off() {
     let after = chips(&mut app);
     assert!(after < before, "it does something");
     assert!(after * 10 > before * 9, "{before} chips down to {after}");
+}
+
+#[test]
+fn beating_the_first_boss_earns_a_tank_and_starts_the_second_lap() {
+    let mut app = headless_app(boss_level(7));
+    start_playing(&mut app);
+    let mut query = app.world_mut().query::<&mut FactoryArmor>();
+    let mut armor = query.single_mut(app.world_mut()).expect("the boss");
+    for _ in 0..BOSS_CORE_HITS {
+        armor.burn_core(Vec2::ZERO, 1.0);
+    }
+    step(&mut app, 1);
+    let bonuses = app.world().resource::<Run>().tally.total() / BONUS_EVERY;
+    let tanks = TANKS + 1 + bonuses;
+    assert_eq!(app.world().resource::<Run>().tanks, tanks);
+    for _ in 0..600 {
+        step(&mut app, 1);
+    }
+    assert_eq!(state(&app), AppState::LevelComplete);
+    tap(&mut app, KeyCode::Enter);
+    assert_eq!(state(&app), AppState::Playing);
+    assert_eq!(app.world().resource::<Run>().level, BOSS_LEVEL + 1);
+    assert!(count::<Factory>(&mut app) > 1, "an ordinary sector again");
+}
+
+#[test]
+fn drifters_come_with_a_twist_on_the_second_lap_only() {
+    for (level, twisted) in [(1, false), (BOSS_LEVEL + 1, true)] {
+        let mut app = headless_app(MazeConfig {
+            level,
+            ..real_maze(5)
+        });
+        start_playing(&mut app);
+        for _ in 0..500 {
+            repair_tank(&mut app);
+            step(&mut app, 1);
+        }
+        let drones = count::<Drone>(&mut app);
+        assert!(drones > 3, "{drones} on level {level}");
+        let expected = if twisted { drones } else { 0 };
+        assert_eq!(count::<Twisted>(&mut app), expected, "level {level}");
+    }
 }

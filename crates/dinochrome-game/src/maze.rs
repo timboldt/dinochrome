@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use dinochrome_core::maze::{self, MazeParams};
-use dinochrome_core::{BOSS_LEVEL, Cell, Difficulty, Grid, SimRng};
+use dinochrome_core::{Cell, Difficulty, Grid, SimRng, is_boss_level};
 
 use crate::palette;
 use crate::run::Run;
@@ -99,7 +99,7 @@ pub fn generate(
         .map(|seed| seed.wrapping_add(levels.into()))
         .unwrap_or_else(|| real.elapsed().as_nanos() as u64);
 
-    let maze = if run.level == BOSS_LEVEL {
+    let maze = if is_boss_level(run.level) {
         maze::generate_boss(config.params, seed)
     } else {
         maze::generate(config.params.grown(levels), seed)

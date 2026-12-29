@@ -1,6 +1,7 @@
 //! Full-screen text overlays: the main menu and the pause scrim.
 
 use bevy::prelude::*;
+use dinochrome_core::is_boss_level;
 use dinochrome_core::score::Report;
 
 use crate::maze::MazeConfig;
@@ -146,12 +147,21 @@ fn commendation(report: &Report) -> &'static str {
 /// numbers on it.
 pub fn spawn_level_complete_overlay(mut commands: Commands, run: Res<Run>) {
     let report = run.tally.sector();
+    let (title, message) = if is_boss_level(run.level) {
+        (
+            "THE BOSS IS DOWN".to_string(),
+            "Brigade to unit: well done, and here is another tank. But beware: the drones \
+             beyond carry a light, and it is drawn to you.",
+        )
+    } else {
+        (format!("SECTOR {} CLEAR", run.level), commendation(&report))
+    };
     commands.spawn((
         LevelCompleteUi,
         overlay_root(palette::SCRIM),
         children![
-            heading(&format!("SECTOR {} CLEAR", run.level), palette::AMBER),
-            line(commendation(&report), palette::PHOSPHOR),
+            heading(&title, palette::AMBER),
+            line(message, palette::PHOSPHOR),
             line(
                 &format!(
                     "Drones destroyed {} / Longest chain {} / Tanks lost {}",

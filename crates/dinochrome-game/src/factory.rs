@@ -33,7 +33,7 @@ use crate::drone::{self, BuiltBy, Doorway, Drone};
 use crate::maze::{Maze, NavGrid, SimRandom};
 use crate::palette;
 use crate::player::{Fuel, GridCollider, Tank};
-use crate::run::Run;
+use crate::run::{self, Run};
 use crate::state::Ending;
 use crate::weapon::{self, Faction, Shell};
 
@@ -252,7 +252,7 @@ pub fn build_drones(
                 inside: armor.half_size() - at.distance(center),
             },
             entity,
-            factory.built,
+            (factory.built, run.level),
             u64::from(rng.unit().to_bits()),
         );
         factory.built += 1;
@@ -380,6 +380,7 @@ pub fn destroy_dead_factories(
             destroyed += 1;
             if maze.boss {
                 run.tally.boss();
+                run::reward_boss(&mut run);
             } else {
                 run.tally.factory();
             }
