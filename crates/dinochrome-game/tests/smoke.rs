@@ -3214,7 +3214,7 @@ fn a_harder_game_runs_faster_but_its_menus_do_not() {
         ((clock(app) - before) / FIXED_DT).round()
     }
     for (difficulty, expected) in [
-        (Difficulty::Easy, 133.0),
+        (Difficulty::Easy, 160.0),
         (Difficulty::Normal, 200.0),
         (Difficulty::Hard, 267.0),
         (Difficulty::VeryHard, 300.0),

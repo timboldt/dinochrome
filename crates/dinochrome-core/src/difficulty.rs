@@ -22,7 +22,7 @@ impl Difficulty {
     /// How fast the game's clock runs.
     pub const fn speed(self) -> f32 {
         match self {
-            Self::Easy => 2.0 / 3.0,
+            Self::Easy => 0.8,
             Self::Normal => 1.0,
             Self::Hard => 4.0 / 3.0,
             Self::VeryHard => 1.5,

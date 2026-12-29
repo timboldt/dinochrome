@@ -238,8 +238,8 @@ Keep the compressed web build under 6 MB.
 
 ### 8b. Difficulty
 Left and right on the menu choose between easy, normal, hard and very hard. (Done)
-- Only the game's clock changes: two thirds of the usual speed on easy, a third faster on hard, and half as fast again on very hard. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
-- The simulation still advances in the same fixed steps, from 40 to 90 a second instead of always 60. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
+- Only the game's clock changes: 0.8 times the usual speed on easy, 1.33 on hard and 1.5 on very hard. At two thirds, easy dragged. Everything speeds up together, the player's tank included, so all the distances and proportions that have been balanced stay as they are, and only the time to react changes. Menus and end screens keep their normal speed.
+- The simulation still advances in the same fixed steps, from 48 to 90 a second instead of always 60. That does not divide evenly into a screen's frames, so whatever moves is drawn between its last two positions.
 - The choice of walls is gone. Playtesting showed that 3, the usual one (34% of the walls), is ideal, so every maze uses it.
 
 ### 9. Gamepad
