@@ -1386,7 +1386,20 @@ fn a_missile_can_be_launched_with_a_thumb_on_each_stick() {
     assert_eq!(tanks.single(app.world()).expect("a tank").0, 4);
     let thumbs = app.world().resource::<Thumbs>();
     assert_eq!(thumbs.drive(), Some(Vec2::X), "still driving");
-    assert_eq!(thumbs.aim(), None, "the panel is no place for a stick");
+    assert_eq!(thumbs.aim(), None, "a button is no place for a stick");
+}
+
+#[test]
+fn the_right_thumb_may_rest_on_the_panel() {
+    let mut app = app();
+    // A tablet, where the edge of the screen is all panel.
+    open_window(&mut app, UVec2::new(1180, 820));
+    tap(&mut app, KeyCode::Enter);
+    finger(&mut app, 1, TouchPhase::Started, Vec2::new(1140.0, 500.0));
+    finger(&mut app, 1, TouchPhase::Moved, Vec2::new(1140.0, 440.0));
+    let thumbs = app.world().resource::<Thumbs>();
+    assert_eq!(thumbs.aim(), Some(Vec2::Y));
+    assert_eq!(thumbs.drive(), None);
 }
 
 #[test]

@@ -43,6 +43,8 @@ impl Thumbs {
 #[derive(Resource, Debug, Default, PartialEq)]
 pub struct Taps {
     buttons: Vec<Tappable>,
+    /// The fingers that did it, which are not there to steer.
+    fingers: Vec<u64>,
     /// Anywhere on the screen, by a finger.
     pub anywhere: bool,
 }
@@ -83,12 +85,14 @@ pub fn track_thumbs(
     windows: Query<&Window, With<PrimaryWindow>>,
     touches: Res<Touches>,
     scale: Res<ViewScale>,
+    taps: Res<Taps>,
     mut thumbs: ResMut<Thumbs>,
 ) {
     let Ok(window) = windows.single() else {
         return;
     };
-    // The panel is for buttons.
+    // A thumb may rest on the panel, as it does at the edge of a tablet, but not on one of
+    // the buttons there.
     let field = window.width() - panel::WIDTH * scale.text;
     let Thumbs { left, right } = &mut *thumbs;
     for thumb in [&mut *left, &mut *right] {
@@ -98,11 +102,10 @@ pub fn track_thumbs(
         });
     }
     for touch in touches.iter_just_pressed() {
-        let across = touch.start_position().x;
-        if across > field {
+        if taps.fingers.contains(&touch.id()) {
             continue;
         }
-        let on_the_left = across < field * 0.5;
+        let on_the_left = touch.start_position().x < field * 0.5;
         let thumb = if on_the_left { &mut *left } else { &mut *right };
         if thumb.is_none() {
             *thumb = Some((touch.id(), Stick::new(touch.start_position())));
@@ -136,8 +139,12 @@ pub fn read_taps(
         let under = |(_, node, place): &(&Tappable, &ComputedNode, &UiGlobalTransform)| {
             !node.is_empty() && node.contains_point(**place, at)
         };
+        let before = now.buttons.len();
         now.buttons
             .extend(buttons.iter().filter(under).map(|(button, ..)| *button));
+        if now.buttons.len() > before {
+            now.fingers.push(touch.id());
+        }
     }
     if !now.anywhere {
         let pressed = |(_, how): &(&Tappable, &Interaction)| **how == Interaction::Pressed;
