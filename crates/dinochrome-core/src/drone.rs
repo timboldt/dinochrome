@@ -935,8 +935,12 @@ mod tests {
             for (kind, (was, is)) in DroneKind::ALL.iter().zip(before.iter().zip(now)) {
                 if *was == 0.0 && is > 0.0 {
                     assert!(is / total <= 0.3, "level {level}");
-                    // These never attack, so they can come along with something worse.
-                    if matches!(kind, DroneKind::Powderkeg | DroneKind::Sapper) {
+                    // These have no guns and do not hunt, so they can come along with
+                    // something worse.
+                    if matches!(
+                        kind,
+                        DroneKind::Swarmer | DroneKind::Powderkeg | DroneKind::Sapper
+                    ) {
                         continue;
                     }
                     assert_eq!(live_cap(level), live_cap(level - 1), "level {level}");

@@ -158,7 +158,7 @@ One pull request per step. Merging to `main` deploys the live site, so every ste
 - Show the score on the panel. (Done)
 - A bonus tank every 10,000 points, up to six tanks. (Done)
 - Choose the starting level (1-9) and wall density (1-5) on the menu. The densities keep from 18% to 42% of the walls. (Done, but in step 8b the choice of walls went away again and the choice of level was hidden.)
-- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 4 and 7. (The kinds that arrive on levels 4 and 7 never attack.) (Done)
+- Make one thing worse at a time: a new kind of drone arrives, rare at first, or a factory may have one more alive, which happens on levels 2 and 7. (The kinds that arrive on levels 2 and 7, swarmers and sappers, have no guns and do not hunt.) (Done)
 - Show a message from the Brigade after each sector, with its numbers. Score points for kills, with a bonus for long chains: the second kill in a chain is worth twice its points, the third three times, up to ten. (Done)
 - Dying in the last factory's blast costs a tank but still clears the sector, unless it was the last tank. (Done)
 - **Tests:** levels advance and reset correctly; nothing is left over between levels; mazes stay winnable at every size.
