@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use dinochrome_core::{FIXED_DT, MazeParams};
+use dinochrome_core::{BOSS_LEVEL, FIXED_DT, MazeParams};
 
 use crate::blast::{Blast, Inferno, Shrapnel};
 use crate::maze::MazeConfig;
@@ -20,6 +20,8 @@ pub enum AppState {
     LevelComplete,
     /// The last tank is destroyed.
     GameOver,
+    /// The boss is destroyed, which wins the game.
+    Victory,
 }
 
 /// How things stand after something decisive has happened, while the last explosions
@@ -91,6 +93,8 @@ pub fn conclude(
     }
     if ending.lost && run.tanks == 0 {
         next.set(AppState::GameOver);
+    } else if ending.won && run.level == BOSS_LEVEL {
+        next.set(AppState::Victory);
     } else if ending.won {
         next.set(AppState::LevelComplete);
     } else if ending.waited >= RESPAWN_DELAY {
@@ -150,7 +154,7 @@ pub fn start_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<Ap
 }
 
 /// The last level a game can start at.
-pub const LAST_START: u32 = 9;
+pub const LAST_START: u32 = BOSS_LEVEL;
 
 /// Changes the level a game starts at, with up and down, and how much wall its mazes
 /// have, with left and right.
@@ -194,7 +198,7 @@ pub fn toggle_pause(
     match state.get() {
         AppState::Playing => next.set(AppState::Paused),
         AppState::Paused => next.set(AppState::Playing),
-        AppState::MainMenu | AppState::LevelComplete | AppState::GameOver => {}
+        AppState::MainMenu | AppState::LevelComplete | AppState::GameOver | AppState::Victory => {}
     }
 }
 
@@ -215,8 +219,8 @@ pub fn leave_level_complete(
     }
 }
 
-/// Leaves the game-over screen.
-pub fn leave_game_over(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
+/// Leaves the screen that ends a game, won or lost.
+pub fn leave_the_game(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
     if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
         next.set(AppState::MainMenu);
     }

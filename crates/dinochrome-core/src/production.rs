@@ -4,6 +4,8 @@
 //! builds, up to a limit, and it calms down in stages once it is left alone. An
 //! attack that is not finished therefore leaves things worse than before it.
 
+use crate::BOSS_LEVEL;
+
 /// Seconds between drones on the first level, for a factory nobody is bothering.
 const FIRST_INTERVAL: f32 = 6.5;
 
@@ -20,8 +22,17 @@ const SHORTEST_INTERVAL: f32 = 3.5;
 /// somewhere safe and farms a factory should run out of things to shoot, and one who
 /// drives in should be in danger without being buried.
 pub fn live_cap(level: u32) -> usize {
+    if level == BOSS_LEVEL {
+        return BOSS_CAP;
+    }
     3 + [4, 7].iter().filter(|more| level >= **more).count()
 }
+
+/// The same for the boss, which is on its own.
+const BOSS_CAP: usize = 12;
+
+/// Seconds between drones when the boss is calm.
+const BOSS_INTERVAL: f32 = 2.0;
 
 /// How many times over a factory can double its rate.
 const MAX_ALARM: u32 = 2;
@@ -55,7 +66,11 @@ impl Production {
     /// A calm factory with a full interval to go before its first drone.
     pub fn new(level: u32) -> Self {
         let sooner = INTERVAL_STEP * level.saturating_sub(1) as f32;
-        let calm_interval = (FIRST_INTERVAL - sooner).max(SHORTEST_INTERVAL);
+        let calm_interval = if level == BOSS_LEVEL {
+            BOSS_INTERVAL
+        } else {
+            (FIRST_INTERVAL - sooner).max(SHORTEST_INTERVAL)
+        };
         Self {
             calm_interval,
             countdown: calm_interval,
@@ -210,7 +225,7 @@ mod tests {
 
     #[test]
     fn factories_get_busier_with_the_level_up_to_a_limit() {
-        for level in 1..12 {
+        for level in (1..12).filter(|level| ![BOSS_LEVEL - 1, BOSS_LEVEL].contains(level)) {
             let (now, next) = (Production::new(level), Production::new(level + 1));
             assert!(next.interval() <= now.interval());
             assert!(live_cap(level + 1) >= live_cap(level));
@@ -219,5 +234,12 @@ mod tests {
         assert_eq!((live_cap(7), live_cap(u32::MAX)), (5, 5));
         assert_eq!(Production::new(9).interval(), SHORTEST_INTERVAL);
         assert_eq!(Production::new(u32::MAX).interval(), SHORTEST_INTERVAL);
+    }
+
+    #[test]
+    fn the_boss_is_far_busier_than_any_other_factory() {
+        assert!(live_cap(BOSS_LEVEL) >= 2 * live_cap(BOSS_LEVEL - 1));
+        assert!(Production::new(BOSS_LEVEL).interval() < SHORTEST_INTERVAL);
+        assert_eq!(live_cap(BOSS_LEVEL + 1), live_cap(BOSS_LEVEL - 1));
     }
 }

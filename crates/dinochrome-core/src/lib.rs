@@ -36,6 +36,9 @@ pub use grid::{Aabb, CELL_SIZE, Cell, Grid, WALL_THICKNESS, WallShape};
 pub use maze::{Maze, MazeParams};
 pub use rng::SimRng;
 
+/// The level with a boss on it.
+pub const BOSS_LEVEL: u32 = 10;
+
 /// Simulation tick rate, in hertz.
 ///
 /// Gameplay must be identical at any render frame rate, so every simulation

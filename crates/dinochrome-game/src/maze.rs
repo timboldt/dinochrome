@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use dinochrome_core::maze::{self, MazeParams};
-use dinochrome_core::{Cell, Grid, SimRng};
+use dinochrome_core::{BOSS_LEVEL, Cell, Grid, SimRng};
 
 use crate::palette;
 use crate::run::Run;
@@ -96,7 +96,11 @@ pub fn generate(
         .map(|seed| seed.wrapping_add(levels.into()))
         .unwrap_or_else(|| real.elapsed().as_nanos() as u64);
 
-    let maze = maze::generate(config.params.grown(levels), seed);
+    let maze = if run.level == BOSS_LEVEL {
+        maze::generate_boss(config.params, seed)
+    } else {
+        maze::generate(config.params.grown(levels), seed)
+    };
     // Printed so that a maze someone got stuck in can be regenerated exactly
     // from a bug report.
     info!(
@@ -109,7 +113,9 @@ pub fn generate(
     );
     let mut nav = maze.grid.clone();
     for &factory in &maze.factories {
-        nav.set(factory, Cell::Wall);
+        for cell in maze.footprint(factory) {
+            nav.set(cell, Cell::Wall);
+        }
     }
     commands.insert_resource(NavGrid(nav));
     commands.insert_resource(Maze(maze));

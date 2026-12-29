@@ -122,12 +122,16 @@ impl Plugin for SimPlugin {
                     state::leave_level_complete.run_if(
                         in_state(AppState::LevelComplete).and_then(state::end_screen_ready),
                     ),
-                    state::leave_game_over
-                        .run_if(in_state(AppState::GameOver).and_then(state::end_screen_ready)),
+                    state::leave_the_game.run_if(
+                        in_state(AppState::GameOver)
+                            .or_else(in_state(AppState::Victory))
+                            .and_then(state::end_screen_ready),
+                    ),
                 ),
             )
             .add_systems(OnEnter(AppState::LevelComplete), state::open_end_screen)
             .add_systems(OnEnter(AppState::GameOver), state::open_end_screen)
+            .add_systems(OnEnter(AppState::Victory), state::open_end_screen)
             // `RunFixedMainLoop` runs *before* `Update`, so sampling input in
             // `Update` would feed the simulation input that is already a frame
             // stale. `BeforeFixedMainLoop` is the set Bevy provides for exactly
@@ -222,6 +226,8 @@ impl Plugin for PresentationPlugin {
             )
             .add_systems(OnEnter(AppState::GameOver), menu::spawn_game_over_overlay)
             .add_systems(OnExit(AppState::GameOver), despawn_all::<menu::GameOverUi>)
+            .add_systems(OnEnter(AppState::Victory), menu::spawn_victory_overlay)
+            .add_systems(OnExit(AppState::Victory), despawn_all::<menu::VictoryUi>)
             .add_systems(
                 Update,
                 (

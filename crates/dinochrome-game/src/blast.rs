@@ -243,9 +243,12 @@ pub fn spread(
             // was standing then takes the force of the ring, so one explosion opens a
             // factory up and it takes another to finish it, even if smaller ones have
             // cut a way in by the time the ring gets there.
-            let known = blast.opened.iter().find(|(entity, _)| *entity == factory);
+            let known = blast
+                .opened
+                .iter()
+                .position(|(entity, _)| *entity == factory);
             let open = match known {
-                Some(&(_, open)) => open,
+                Some(index) => blast.opened[index].1,
                 None => {
                     let open = armor.is_open_from(local);
                     blast.opened.push((factory, open));
@@ -261,8 +264,14 @@ pub fn spread(
             // has not.
             let walls = armor.bypass_change_detection();
             let burned = walls.burn(local, ring);
-            let finished = open && params.cracks_core && walls.burn_core(local, ring);
-            if burned || finished {
+            let cracked = open && params.cracks_core && walls.burn_core(local, ring);
+            if cracked {
+                // One explosion, one hit, however long it takes to pass.
+                for (entity, open) in &mut blast.opened {
+                    *open &= *entity != factory;
+                }
+            }
+            if burned || cracked {
                 armor.set_changed();
                 healing.interrupt();
                 if !blast.hit.contains(&factory) {
