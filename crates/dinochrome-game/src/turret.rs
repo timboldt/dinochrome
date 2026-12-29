@@ -16,6 +16,7 @@ use dinochrome_core::{FIXED_DT, turret};
 use crate::palette;
 use crate::player::Tank;
 use crate::pointer::Pointer;
+use crate::touch::Thumbs;
 
 /// Which way a turret points, in radians counter-clockwise from +X.
 #[derive(Component, Debug, Default, Deref, DerefMut)]
@@ -88,19 +89,25 @@ pub fn barrel_for(length: f32) -> impl Bundle {
 /// Samples the arrow keys and the mouse into the tank's turret commands.
 ///
 /// Left and right turn the turret by hand, and take it from the mouse if the mouse
-/// had it. Otherwise it follows the [`Pointer`].
+/// had it. Otherwise it follows the [`Pointer`]. A thumb on a touch screen comes before
+/// either.
 pub fn sample_aim_input(
     keys: Res<ButtonInput<KeyCode>>,
+    thumbs: Res<Thumbs>,
     mut pointer: ResMut<Pointer>,
     mut turrets: Query<(&Transform, &mut AimCommand, &mut TurnCommand), With<Tank>>,
 ) {
     let left = keys.pressed(KeyCode::ArrowLeft);
     let right = keys.pressed(KeyCode::ArrowRight);
-    if pointer.in_use() && (left || right) {
+    if pointer.in_use() && (left || right || thumbs.aim().is_some()) {
         pointer.release();
     }
     for (transform, mut aim, mut command) in &mut turrets {
         command.turn = f32::from(left) - f32::from(right);
+        aim.0 = thumbs.aim().unwrap_or_default();
+        if aim.0 != Vec2::ZERO {
+            continue;
+        }
         aim.0 = pointer
             .target()
             .map(|target| target - transform.translation.truncate())

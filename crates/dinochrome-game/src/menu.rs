@@ -8,6 +8,7 @@ use crate::maze::MazeConfig;
 use crate::palette;
 use crate::run::{Run, TANKS};
 use crate::state::LAST_START;
+use crate::touch::MenuButton;
 
 /// Marks entities belonging to the main menu overlay.
 #[derive(Component)]
@@ -67,6 +68,25 @@ fn line(text: &str, color: Color) -> impl Bundle {
     )
 }
 
+/// A button big enough for a thumb, even on a phone.
+fn button(which: MenuButton, text: &str, width: f32) -> impl Bundle {
+    (
+        which,
+        Button,
+        Node {
+            width: px(width),
+            height: px(64),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(2)),
+            ..default()
+        },
+        BorderColor::all(palette::PHOSPHOR_DIM),
+        BackgroundColor(palette::BUTTON),
+        children![line(text, palette::AMBER)],
+    )
+}
+
 pub fn spawn_main_menu(mut commands: Commands) {
     commands.spawn((
         MainMenuUi,
@@ -74,9 +94,19 @@ pub fn spawn_main_menu(mut commands: Commands) {
         children![
             heading("DINOCHROME", palette::AMBER),
             line("Dinochrome Brigade: armour command", palette::PHOSPHOR_DIM),
-            (GameChoices, line("", palette::AMBER)),
-            line("LEFT/RIGHT to change", palette::PHOSPHOR_DIM),
-            line("Press ENTER or SPACE to deploy", palette::PHOSPHOR),
+            (
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(24),
+                    ..default()
+                },
+                children![
+                    button(MenuButton::Easier, "<", 96.0),
+                    (GameChoices, line("", palette::AMBER)),
+                    button(MenuButton::Harder, ">", 96.0),
+                ],
+            ),
+            button(MenuButton::Deploy, "DEPLOY", 280.0),
             line("Press G to know your enemy", palette::PHOSPHOR),
             line(
                 "Destroy every drone factory in the sector",
@@ -92,6 +122,10 @@ pub fn spawn_main_menu(mut commands: Commands) {
             ),
             line(
                 "RIGHT CLICK or E to launch a missile: five to a tank",
+                palette::PHOSPHOR_DIM,
+            ),
+            line(
+                "TOUCH: left thumb to drive / right thumb to aim and fire",
                 palette::PHOSPHOR_DIM,
             ),
             line("Press M to turn the sound off or on", palette::PHOSPHOR_DIM),
@@ -181,7 +215,7 @@ pub fn spawn_level_complete_overlay(mut commands: Commands, run: Res<Run>) {
                 palette::AMBER,
             ),
             line(
-                "ENTER or SPACE to move on to the next sector",
+                "TAP, ENTER or SPACE to move on to the next sector",
                 palette::PHOSPHOR_DIM
             ),
         ],
@@ -210,7 +244,10 @@ pub fn spawn_game_over_overlay(mut commands: Commands, run: Res<Run>) {
                 ),
                 palette::AMBER,
             ),
-            line("ENTER or SPACE to return to command", palette::PHOSPHOR_DIM),
+            line(
+                "TAP, ENTER or SPACE to return to command",
+                palette::PHOSPHOR_DIM
+            ),
         ],
     ));
 }
@@ -238,7 +275,10 @@ pub fn spawn_victory_overlay(mut commands: Commands, run: Res<Run>) {
                 &format!("Final score {}", run.tally.total()),
                 palette::AMBER
             ),
-            line("ENTER or SPACE to return to command", palette::PHOSPHOR_DIM),
+            line(
+                "TAP, ENTER or SPACE to return to command",
+                palette::PHOSPHOR_DIM
+            ),
         ],
     ));
 }

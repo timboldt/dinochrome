@@ -32,11 +32,12 @@ Dinochrome is a homage to *Bolo*, Jim Lane's 1982 Apple II game. The basics work
 | Step 8b: difficulty | Done |
 | Step 8c: fuel as a clock | Done |
 | Step 8d: missiles for the player | Done |
-| Step 9 below | Not started |
+| Step 9: touch screens | First of two PRs done |
+| Step 10 below | Not started |
 
 For testing, Shift with up or down on the menu changes the starting level, and Shift with T starts with eight tanks. The menu does not mention either. Drone kinds arrive on the levels listed in step 5b.
 
-Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is steps 8 and 9.
+Some code comments mention M4 and M5. M4 (HUD, level progression) became steps 4 and 5. M5 (sound, gamepad) is steps 8 and 10.
 
 ## Reference: the 1982 game
 
@@ -286,8 +287,17 @@ A few powerful shots to save for the right moment, launched with the right mouse
 - The boss's armor resists them: one takes no bigger a bite than a shell. At full strength a simulated player won every fight, in 36 seconds instead of 111. Now it takes 91, mostly because missiles clear the escort. No missile harms any core.
 - **Tests:** a tank has five and no more; they never hurt the player; the count starts afresh with a new tank.
 
-### 9. Gamepad
-- Twin-stick controls: left to drive, right to aim, trigger to fire. Touch could follow as an experiment.
+### 9. Touch screens
+Comes before the gamepad, because it lets anyone with a phone play from a link. In two PRs:
+1. **Playing at all.** (Done) A stick appears under each thumb: the left drives, the right aims and fires while it is down. The menu has buttons for the difficulty and for starting, and a tap leaves an end screen. In a window too small for the panel, everything is drawn smaller, so that a phone shows as much of the maze as a desk does.
+2. **Everything else.**
+   - Buttons for missiles and pausing, and for the sound.
+   - **A simpler panel**, on every screen: four lamps for the four quadrants, as in the original, instead of eight. Leave out whatever is not needed.
+   - Text that is readable on a phone, room for the notch, and a hint to turn the phone sideways.
+   - Set the page up to run full screen from the Home Screen.
+
+### 10. Gamepad
+- Twin-stick controls: left to drive, right to aim, trigger to fire. They can feed the same commands as the thumbs.
 
 ### Saved for later
 - The Shade drone described in step 5b.

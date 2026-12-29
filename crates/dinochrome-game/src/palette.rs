@@ -78,6 +78,12 @@ pub const ANGRY: Color = Color::srgb(1.0, 0.10, 0.85);
 /// The light in the middle of a drone with a twist.
 pub const TWIST: Color = Color::srgb(0.85, 1.0, 1.0);
 
+/// The sticks under a player's thumbs. Faint, because the game goes on beneath them.
+pub const STICK: Color = Color::srgba(0.35, 0.95, 0.45, 0.25);
+
+/// A button on the menu.
+pub const BUTTON: Color = Color::srgb(0.07, 0.16, 0.09);
+
 /// A missile, and the flame behind it.
 pub const MISSILE: Color = Color::srgb(1.0, 0.93, 0.70);
 /// One that aims ahead of the tank.

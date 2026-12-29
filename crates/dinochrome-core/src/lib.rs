@@ -28,6 +28,7 @@ pub mod path;
 pub mod production;
 pub mod rng;
 pub mod score;
+pub mod stick;
 pub mod synth;
 pub mod turret;
 pub mod weapon;

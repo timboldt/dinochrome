@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use crate::maze::Maze;
 use crate::panel;
 use crate::player::Tank;
+use crate::view::ViewScale;
 
 /// How fast the camera closes the gap to the tank, in "e-folds" per second.
 ///
@@ -35,21 +36,27 @@ pub fn spawn(mut commands: Commands) {
 ///
 /// Runs when a level starts. Without it the first second of every run would be a
 /// long glide in from wherever the camera happened to be.
-pub fn snap_to_tank(maze: Res<Maze>, tank: Query<&Transform, With<Tank>>, camera: CameraView) {
-    aim(&maze, tank, camera, 1.0);
+pub fn snap_to_tank(
+    maze: Res<Maze>,
+    scale: Res<ViewScale>,
+    tank: Query<&Transform, With<Tank>>,
+    camera: CameraView,
+) {
+    aim(&maze, *scale, tank, camera, 1.0);
 }
 
 /// Eases the camera toward the tank.
 pub fn follow_tank(
     time: Res<Time>,
     maze: Res<Maze>,
+    scale: Res<ViewScale>,
     tank: Query<&Transform, With<Tank>>,
     camera: CameraView,
 ) {
     // Closing a fixed *fraction* per frame would make the camera's stiffness
     // depend on the frame rate. Closing a fixed fraction per second does not.
     let fraction = 1.0 - (-FOLLOW_RATE * time.delta_secs()).exp();
-    aim(&maze, tank, camera, fraction);
+    aim(&maze, *scale, tank, camera, fraction);
 }
 
 /// Moves the camera `fraction` of the way from where it is to where it belongs.
@@ -57,7 +64,13 @@ pub fn follow_tank(
 /// Every early return here is a legitimate state, not a failure: the headless
 /// tests have no camera at all, and a camera has no viewport until the render
 /// world has sized it.
-fn aim(maze: &Maze, tank: Query<&Transform, With<Tank>>, mut camera: CameraView, fraction: f32) {
+fn aim(
+    maze: &Maze,
+    scale: ViewScale,
+    tank: Query<&Transform, With<Tank>>,
+    mut camera: CameraView,
+    fraction: f32,
+) {
     let Ok(tank) = tank.single() else {
         return;
     };
@@ -70,6 +83,8 @@ fn aim(maze: &Maze, tank: Query<&Transform, With<Tank>>, mut camera: CameraView,
     let Some(viewport) = camera.logical_viewport_size() else {
         return;
     };
+    // How much of the world that shows.
+    let viewport = viewport / scale.0;
 
     // The panel covers the right-hand side, so the maze is framed in what is left,
     // whose middle is half a panel to the left of the camera's.

@@ -38,6 +38,7 @@ use crate::drone::Shield;
 use crate::factory::{Factory, FactoryArmor, Healing};
 use crate::maze::{Maze, NavGrid};
 use crate::player::{GridCollider, Velocity};
+use crate::touch::Thumbs;
 use crate::turret::Turret;
 use crate::{blast, palette, player};
 
@@ -199,16 +200,19 @@ const SHELL_SIZE: Vec2 = Vec2::splat(SHELL_RADIUS * 2.0);
 /// Draw order for shells: over everything, so a shot is never lost behind a tank.
 const Z_SHELL: f32 = 1.0;
 
-/// Samples the space bar and the left mouse button into the tank's trigger.
+/// Samples the space bar, the left mouse button and the right thumb into the tank's trigger.
 ///
 /// Held rather than tapped: the cooldown is the rate limit, so there is nothing to
 /// gain from mashing it and no reason to make the player do it.
 pub fn sample_fire_input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
+    thumbs: Res<Thumbs>,
     mut shooters: Query<&mut FireCommand, With<player::Tank>>,
 ) {
-    let firing = keys.pressed(KeyCode::Space) || buttons.pressed(MouseButton::Left);
+    let firing = keys.pressed(KeyCode::Space)
+        || buttons.pressed(MouseButton::Left)
+        || thumbs.aim().is_some();
     for mut command in &mut shooters {
         command.0 = firing;
     }
