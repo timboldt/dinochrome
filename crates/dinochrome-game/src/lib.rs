@@ -222,6 +222,7 @@ impl Plugin for PresentationPlugin {
             .init_resource::<sound::Desk>()
             .init_resource::<view::ViewScale>()
             .init_resource::<menu::TitleTaps>()
+            .init_resource::<touch::ByTouch>()
             // Bevy's own windows add this too, but the tests have none.
             .add_message::<WindowOccluded>()
             .add_systems(
@@ -242,7 +243,7 @@ impl Plugin for PresentationPlugin {
             )
             .add_systems(
                 PreUpdate,
-                (view::fit_window, touch::read_taps)
+                (view::fit_window, touch::read_taps, touch::note_touch)
                     .after(InputSystems)
                     .after(UiSystems::Focus),
             )

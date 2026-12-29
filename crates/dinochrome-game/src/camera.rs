@@ -2,14 +2,17 @@
 //!
 //! The camera trails the tank rather than being welded to it, which reads as
 //! momentum, and it is clamped so the viewport never slides off the maze into the
-//! void. Both are presentation: nothing here may affect the simulation, so this
-//! is the one place in the game that is allowed to read a variable frame delta.
+//! void. Not on a touch screen, though: there the tank stays in the middle, or it would
+//! end up under a thumb. All of this is presentation: nothing here may affect the
+//! simulation, so this is the one place in the game that is allowed to read a variable
+//! frame delta.
 
 use bevy::prelude::*;
 
 use crate::maze::Maze;
 use crate::panel;
 use crate::player::Tank;
+use crate::touch::ByTouch;
 use crate::view::ViewScale;
 
 /// How fast the camera closes the gap to the tank, in "e-folds" per second.
@@ -39,10 +42,11 @@ pub fn spawn(mut commands: Commands) {
 pub fn snap_to_tank(
     maze: Res<Maze>,
     scale: Res<ViewScale>,
+    by_touch: Res<ByTouch>,
     tank: Query<&Transform, With<Tank>>,
     camera: CameraView,
 ) {
-    aim(&maze, *scale, tank, camera, 1.0);
+    aim(&maze, *scale, by_touch.0, tank, camera, 1.0);
 }
 
 /// Eases the camera toward the tank.
@@ -50,13 +54,14 @@ pub fn follow_tank(
     time: Res<Time>,
     maze: Res<Maze>,
     scale: Res<ViewScale>,
+    by_touch: Res<ByTouch>,
     tank: Query<&Transform, With<Tank>>,
     camera: CameraView,
 ) {
     // Closing a fixed *fraction* per frame would make the camera's stiffness
     // depend on the frame rate. Closing a fixed fraction per second does not.
     let fraction = 1.0 - (-FOLLOW_RATE * time.delta_secs()).exp();
-    aim(&maze, *scale, tank, camera, fraction);
+    aim(&maze, *scale, by_touch.0, tank, camera, fraction);
 }
 
 /// Moves the camera `fraction` of the way from where it is to where it belongs.
@@ -67,6 +72,7 @@ pub fn follow_tank(
 fn aim(
     maze: &Maze,
     scale: ViewScale,
+    centered: bool,
     tank: Query<&Transform, With<Tank>>,
     mut camera: CameraView,
     fraction: f32,
@@ -89,11 +95,13 @@ fn aim(
     // The panel covers the right-hand side, so the maze is framed in what is left,
     // whose middle is half a panel to the left of the camera's.
     let panel = Vec2::X * (panel::WIDTH * scale.text / scale.field).min(viewport.x);
-    let target = frame(
-        tank.translation.truncate(),
-        viewport - panel,
-        maze.grid.world_size(),
-    ) + panel * 0.5;
+    let subject = tank.translation.truncate();
+    let middle = if centered {
+        subject
+    } else {
+        frame(subject, viewport - panel, maze.grid.world_size())
+    };
+    let target = middle + panel * 0.5;
     let next = transform.translation.truncate().lerp(target, fraction);
     transform.translation.x = next.x;
     transform.translation.y = next.y;

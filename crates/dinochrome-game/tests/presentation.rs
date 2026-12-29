@@ -1357,6 +1357,40 @@ fn a_whole_game_can_be_started_and_left_without_a_keyboard() {
 }
 
 #[test]
+fn a_tank_in_the_corner_stays_clear_of_the_thumbs() {
+    let mut app = app();
+    open_window(&mut app, PHONE);
+    let mut cameras = app.world_mut().query::<&mut Camera>();
+    let mut camera = cameras.single_mut(app.world_mut()).expect("one camera");
+    camera.computed.target_info = Some(RenderTargetInfo {
+        physical_size: PHONE,
+        scale_factor: 1.0,
+    });
+    tap(&mut app, KeyCode::Enter);
+    // How far the camera is from a tank in the corner of the maze, up and down.
+    let off = |app: &mut App| {
+        let mut tanks = app
+            .world_mut()
+            .query_filtered::<&mut Transform, With<Tank>>();
+        let mut tank = tanks.single_mut(app.world_mut()).expect("a tank");
+        tank.translation.x = 40.0;
+        tank.translation.y = 40.0;
+        step(app, 90);
+        let mut tanks = app.world_mut().query_filtered::<&Transform, With<Tank>>();
+        let tank = tanks.single(app.world()).expect("a tank").translation.y;
+        let mut views = app
+            .world_mut()
+            .query_filtered::<&Transform, With<Camera2d>>();
+        (views.single(app.world()).expect("one camera").translation.y - tank).abs()
+    };
+    assert!(off(&mut app) > 100.0, "the view stops at the edge");
+    let at = Vec2::new(120.0, 250.0);
+    finger(&mut app, 1, TouchPhase::Started, at);
+    finger(&mut app, 1, TouchPhase::Ended, at);
+    assert!(off(&mut app) < 1.0, "but not for a thumb");
+}
+
+#[test]
 fn a_small_window_shows_as_much_of_the_maze() {
     let mut app = app();
     let zoom = |app: &mut App| {

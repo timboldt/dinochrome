@@ -84,6 +84,23 @@ const TAP: f32 = 0.05;
 /// How near the gun has to be to where a missile was sent, in radians.
 const ON_TARGET: f32 = 0.02;
 
+/// Whether the player is using a touch screen, going by what they last pressed.
+#[derive(Resource, Debug, Default)]
+pub struct ByTouch(pub bool);
+
+/// Notes whether a finger or the mouse was last.
+pub fn note_touch(
+    touches: Res<Touches>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    mut by_touch: ResMut<ByTouch>,
+) {
+    if touches.any_just_pressed() {
+        by_touch.0 = true;
+    } else if buttons.get_just_pressed().next().is_some() {
+        by_touch.0 = false;
+    }
+}
+
 /// What has just been tapped, or clicked.
 #[derive(Resource, Debug, Default, PartialEq)]
 pub struct Taps {

@@ -294,6 +294,7 @@ Comes before the gamepad, because it lets anyone with a phone play from a link. 
    - A swipe launches a missile, and the panel has a button for pausing. The pause screen has buttons to resume, for the sound, and to quit. The game pauses by itself when it cannot be seen.
    - **A simpler panel**, on every screen: four lamps for the four quadrants, as in the original, instead of eight. The nearer the nearest factory in a quadrant, the brighter its lamp. The map and the score for the next tank are gone.
    - In a small window, text shrinks less than the maze does. The page keeps clear of the notch, and asks for a phone held upright to be turned.
+   - The view does not stop at the edge of the maze for someone playing by touch, or the tank would end up under a thumb.
    - The page can be added to the Home Screen, to run full screen.
    - For testing, tapping the title five times brings out buttons for the level and the eight tanks.
 
