@@ -424,11 +424,7 @@ fn mines_blink_now_and_then_and_not_together() {
         .collect();
     app.world_mut().flush();
     step(&mut app, 2);
-    assert!(
-        mines
-            .iter()
-            .all(|mine| app.world().get::<Sprite>(*mine).is_some())
-    );
+    assert!(mines.iter().all(|mine| parts_of(&app, *mine) == 3));
     let mut blinked = [false; 4];
     // A little over one round.
     for _ in 0..130 {
@@ -1113,4 +1109,25 @@ fn only_a_bulwark_with_a_twist_shows_a_shield() {
         step(&mut app, 2);
         assert_eq!(count::<ShieldArt>(&mut app) > 0, shown, "level {level}");
     }
+}
+
+/// How many pieces the picture of something has.
+fn parts_of(app: &App, entity: Entity) -> usize {
+    app.world()
+        .get::<Children>(entity)
+        .map_or(0, |parts| parts.len())
+}
+
+#[test]
+fn a_buried_mine_is_only_a_light() {
+    let mut app = app();
+    tap(&mut app, KeyCode::Enter);
+    step(&mut app, 2);
+    let mine = mine::spawn(&mut app.world_mut().commands(), Vec2::splat(-500.0));
+    app.world_mut().flush();
+    app.world_mut().entity_mut(mine).insert(mine::Buried);
+    step(&mut app, 2);
+    assert_eq!(parts_of(&app, mine), 1);
+    let light = app.world().get::<Children>(mine).expect("a picture")[0];
+    assert!(app.world().get::<mine::Light>(light).is_some());
 }

@@ -11,6 +11,7 @@ use dinochrome_core::blast::BlastParams;
 use dinochrome_core::{FIXED_DT, health, mine};
 
 use crate::blast;
+use crate::drone::Twisted;
 use crate::gallery::Piece;
 use crate::palette;
 use crate::player::{GridCollider, Tank, Velocity};
@@ -24,6 +25,17 @@ pub struct Mine;
 /// What a sapper lays its mines from.
 #[derive(Component, Debug, Default)]
 pub struct Layer(mine::Layer);
+
+impl Layer {
+    /// What a sapper with a twist lays its mines from.
+    pub fn sparing() -> Self {
+        Self(mine::Layer::sparing())
+    }
+}
+
+/// Marks a mine that a sapper with a twist has laid. Only its light gives it away.
+#[derive(Component, Debug)]
+pub struct Buried;
 
 /// Marks a mine that the tank drove over, which earns nothing.
 #[derive(Component)]
@@ -48,21 +60,24 @@ pub fn spawn(commands: &mut Commands, at: Vec2) -> Entity {
 /// Lays mines behind every sapper.
 pub fn lay_mines(
     mut commands: Commands,
-    mut sappers: Query<(&Transform, &Velocity, &mut Layer)>,
+    mut sappers: Query<(&Transform, &Velocity, &mut Layer, Has<Twisted>)>,
     tanks: Query<&Transform, With<Tank>>,
     mines: Query<&Transform, With<Mine>>,
 ) {
     let place = |at: &Transform| at.translation.truncate();
     let tanks: Vec<Vec2> = tanks.iter().map(place).collect();
     let mut laid: Vec<Vec2> = mines.iter().map(place).collect();
-    for (transform, velocity, mut layer) in &mut sappers {
+    for (transform, velocity, mut layer, twisted) in &mut sappers {
         if !layer.0.drive(velocity.length() * FIXED_DT) {
             continue;
         }
         let at = place(transform);
         let clear = |things: &[Vec2], by: f32| things.iter().all(|it| it.distance(at) >= by);
         if laid.len() < mine::MOST && clear(&laid, mine::APART) && clear(&tanks, mine::CLEARANCE) {
-            spawn(&mut commands, at);
+            let mine = spawn(&mut commands, at);
+            if twisted {
+                commands.entity(mine).insert(Buried);
+            }
             laid.push(at);
         }
     }
@@ -155,23 +170,26 @@ pub fn pieces() -> [Piece; 3] {
     ]
 }
 
-/// Gives every mine its picture.
-pub fn attach_mine_sprites(
-    mut commands: Commands,
-    mines: Query<Entity, (With<Mine>, Without<Sprite>)>,
-    mut ahead: Local<f32>,
-) {
-    for entity in &mines {
+/// Mines that have no picture yet.
+type Undrawn<'w, 's> = Query<'w, 's, (Entity, Has<Buried>), (With<Mine>, Without<Visibility>)>;
+
+/// Gives every mine its picture. A buried one is only a light.
+pub fn attach_mine_sprites(mut commands: Commands, mines: Undrawn, mut ahead: Local<f32>) {
+    for (entity, buried) in &mines {
         *ahead = (*ahead + STAGGER * BLINK) % BLINK;
         let ahead = *ahead;
         commands
             .entity(entity)
-            .insert(Sprite::from_color(palette::MINE, Vec2::splat(BODY)))
+            .insert(Visibility::default())
             .with_children(|mine| {
-                mine.spawn((
-                    Sprite::from_color(palette::MINE, Vec2::splat(BODY)),
-                    Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_4)),
-                ));
+                if !buried {
+                    for tilt in [0.0, FRAC_PI_4] {
+                        mine.spawn((
+                            Sprite::from_color(palette::MINE, Vec2::splat(BODY)),
+                            Transform::from_rotation(Quat::from_rotation_z(tilt)),
+                        ));
+                    }
+                }
                 mine.spawn((
                     Light { ahead },
                     Sprite::from_color(palette::MINE_LIGHT, Vec2::splat(LIGHT)),

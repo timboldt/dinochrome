@@ -12,7 +12,7 @@ gun. Scattered through the maze are factories that build drones, which hurt to t
 when they have no gun. Shoot a hole through a factory's armor and hit the core to
 destroy it. Destroy every factory and the next sector is bigger, with worse drones in
 it. Level 10 is a single, much bigger factory. Beyond it the same drones come back, each with
-a twist, which so far only the first six of them have. Destroying the big factory on level 20
+a twist, which so far only the first seven of them have. Destroying the big factory on level 20
 wins the game. You have four tanks, and each is lost when its armor or fuel runs out. See [`plan.md`](plan.md) for what comes next.
 
 Each run generates a fresh maze and logs the seed it came from:

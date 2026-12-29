@@ -329,8 +329,14 @@ pub struct Doorway {
 pub fn twist(commands: &mut Commands, drone: Entity, kind: DroneKind) {
     let mut drone = commands.entity(drone);
     drone.insert((Twisted, Hull(kind.hull(true))));
-    if kind == DroneKind::Bulwark {
-        drone.insert(Shield::default());
+    match kind {
+        DroneKind::Bulwark => {
+            drone.insert(Shield::default());
+        }
+        DroneKind::Sapper => {
+            drone.insert(mine::Layer::sparing());
+        }
+        _ => {}
     }
     if let Some(gun) = kind.weapon(true) {
         drone.insert(Weapon(weapon::Weapon::new(gun)));
