@@ -104,13 +104,17 @@ impl DroneKind {
     /// The first level on which this kind comes with a twist, if it has one: the same
     /// level of the second lap that it first appeared on in the first.
     ///
-    /// Drifters are drawn toward the player: see [`drawn_step`]. When one of a group of
+    /// Every wanderer with a twist is drawn toward the player: see [`drawn_step`]. For
+    /// drifters that is all there is to it. When one of a group of
     /// swarmers is destroyed, the others come at the player from the sides: see
     /// [`Flank`]. Lancers see further and
-    /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`].
+    /// are faster: see [`DroneKind::lunge`] and [`DroneKind::hull`]. Powderkegs are
+    /// faster too.
     pub const fn twist_level(self) -> Option<u32> {
         match self {
-            Self::Drifter | Self::Swarmer | Self::Lancer => Some(BOSS_LEVEL + self.unlock_level()),
+            Self::Drifter | Self::Swarmer | Self::Lancer | Self::Powderkeg => {
+                Some(BOSS_LEVEL + self.unlock_level())
+            }
             _ => None,
         }
     }
@@ -135,6 +139,10 @@ impl DroneKind {
         match self {
             Self::Lancer if twisted => HullParams {
                 max_speed: FAST_CHARGE,
+                ..hull
+            },
+            Self::Powderkeg if twisted => HullParams {
+                max_speed: ROLLING_KEG,
                 ..hull
             },
             _ => hull,
@@ -646,6 +654,10 @@ const FAR_SIGHT: f32 = 640.0;
 /// there is no driving away from one.
 const FAST_CHARGE: f32 = 210.0;
 
+/// The top speed of a powderkeg with a twist, in pixels per second. Fast enough to be a
+/// worry, and slow enough to back away from and shoot.
+const ROLLING_KEG: f32 = 80.0;
+
 /// Seconds a weaving drone takes to swing one way, then the other, and back.
 pub const WEAVE_PERIOD: f32 = 1.2;
 
@@ -1096,16 +1108,20 @@ mod tests {
         assert!(DroneKind::Swarmer.is_twisted(BOSS_LEVEL + 2));
         assert!(!DroneKind::Lancer.is_twisted(BOSS_LEVEL + 2));
         assert!(DroneKind::Lancer.is_twisted(BOSS_LEVEL + 3));
+        assert!(!DroneKind::Powderkeg.is_twisted(BOSS_LEVEL + 3));
+        assert!(DroneKind::Powderkeg.is_twisted(BOSS_LEVEL + 4));
     }
 
     #[test]
-    fn only_a_twisted_lancer_is_faster_and_it_outruns_the_tank() {
+    fn twisted_lancers_outrun_the_tank_and_twisted_powderkegs_do_not() {
         for kind in DroneKind::ALL {
             let (plain, twisted) = (kind.hull(false).max_speed, kind.hull(true).max_speed);
             assert_eq!(plain, kind.params().hull.max_speed);
-            assert_eq!(twisted > plain, kind == DroneKind::Lancer, "{kind:?}");
+            let faster = matches!(kind, DroneKind::Lancer | DroneKind::Powderkeg);
+            assert_eq!(twisted > plain, faster, "{kind:?}");
         }
         assert!(DroneKind::Lancer.hull(true).max_speed > HullParams::TANK.max_speed);
+        assert!(DroneKind::Powderkeg.hull(true).max_speed < HullParams::TANK.max_speed / 2.0);
     }
 
     #[test]
