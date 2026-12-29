@@ -37,6 +37,7 @@ use bevy::ecs::system::ScheduleSystem;
 use bevy::input::InputSystems;
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
+use bevy::window::WindowOccluded;
 use dinochrome_core::FIXED_HZ;
 
 pub use state::AppState;
@@ -220,6 +221,10 @@ impl Plugin for PresentationPlugin {
             .init_resource::<sound::Muted>()
             .init_resource::<sound::Desk>()
             .init_resource::<view::ViewScale>()
+            .init_resource::<menu::TitleTaps>()
+            .init_resource::<touch::ByTouch>()
+            // Bevy's own windows add this too, but the tests have none.
+            .add_message::<WindowOccluded>()
             .add_systems(
                 Startup,
                 (
@@ -238,7 +243,7 @@ impl Plugin for PresentationPlugin {
             )
             .add_systems(
                 PreUpdate,
-                (view::fit_window, touch::read_taps)
+                (view::fit_window, touch::read_taps, touch::note_touch)
                     .after(InputSystems)
                     .after(UiSystems::Focus),
             )
@@ -249,6 +254,7 @@ impl Plugin for PresentationPlugin {
                     .before(player::sample_drive_input)
                     .before(turret::sample_aim_input)
                     .before(weapon::sample_fire_input)
+                    .before(weapon::sample_launch_input)
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(
@@ -296,7 +302,12 @@ impl Plugin for PresentationPlugin {
             .add_systems(
                 Update,
                 (
-                    menu::draw_choices,
+                    (
+                        menu::draw_choices,
+                        menu::open_workshop,
+                        menu::draw_sound_button,
+                    ),
+                    touch::pause_when_hidden.run_if(in_state(AppState::Playing)),
                     gallery::show_gallery
                         .run_if(resource_changed::<state::GalleryOpen>)
                         .after(state::toggle_gallery),
@@ -326,7 +337,6 @@ impl Plugin for PresentationPlugin {
                         panel::draw_gauges,
                         (panel::draw_readouts, panel::flash_tanks),
                         panel::draw_compass,
-                        panel::draw_position,
                     ),
                     // Left running while paused so that a glide already in
                     // flight settles instead of freezing half-way.

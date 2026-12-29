@@ -11,6 +11,17 @@
 
     <link data-trunk rel="rust" href="crates/dinochrome-game/Cargo.toml" data-bin="dinochrome" data-wasm-opt="z" />
     <link data-trunk rel="copy-dir" href="assets" />
+    <link data-trunk rel="copy-file" href="manifest.webmanifest" />
+
+    <!-- Opened from a phone's Home Screen, the page has the whole screen to itself. -->
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="assets/icon-180.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#080a08" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Dinochrome" />
 
     <style>
       :root {
@@ -44,8 +55,10 @@
          loop between the two. */
       #canvas-wrapper {
         position: fixed;
-        inset: 0;
-        width: 100vw;
+        top: 0;
+        /* Clear of the notch, which may be on either side. */
+        left: env(safe-area-inset-left, 0px);
+        right: env(safe-area-inset-right, 0px);
         height: 100vh;
         /* Without what a phone's browser covers with its own bars. */
         height: 100dvh;
@@ -57,6 +70,26 @@
         height: 100%;
         outline: none;
         touch-action: none;
+      }
+
+      /* The game pauses itself at the same size: see `pause_when_hidden`. */
+      #turn {
+        display: none;
+        position: fixed;
+        inset: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem;
+        text-align: center;
+        background: var(--void);
+        color: var(--amber);
+        z-index: 5;
+      }
+
+      @media (orientation: portrait) and (max-width: 599px) {
+        #turn {
+          display: flex;
+        }
       }
 
       #loading {
@@ -144,6 +177,8 @@
       <canvas id="dinochrome-canvas"></canvas>
     </div>
 
+    <div id="turn">Turn your phone sideways to play.</div>
+
     <div id="loading" role="status" aria-live="polite">
       <h1>DINOCHROME</h1>
       <div id="loading-bar"></div>
@@ -171,6 +206,89 @@
         }
         for (const event of ["keydown", "pointerdown", "touchend"]) {
           window.addEventListener(event, wake, { capture: true });
+        }
+      })();
+    </script>
+
+    <script>
+      // On an iPad, Safari sometimes reports a second finger as a touch but not as a
+      // pointer, and pointers are all that the game's window library listens to: the thumb
+      // that came down was ignored until it was lifted. So on a touch screen this makes the
+      // pointer events itself, out of the touches, and hides the browser's own.
+      (function () {
+        if (!("ontouchstart" in window) || !window.PointerEvent) return;
+        const canvas = document.getElementById("dinochrome-canvas");
+        const coalesces = "getCoalescedEvents" in PointerEvent.prototype;
+        // The fingers on the canvas, by the browser's name for each touch.
+        const down = new Map();
+        // A new number for every touch, so that none is ever mistaken for the last one.
+        let next = 1000;
+
+        for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+          window.addEventListener(
+            type,
+            function (event) {
+              const real = event.isTrusted && event.pointerType === "touch";
+              if (real && event.target === canvas) event.stopImmediatePropagation();
+            },
+            { capture: true },
+          );
+        }
+
+        function send(type, finger) {
+          const moving = type === "pointermove";
+          const lifted = type === "pointerup" || type === "pointercancel";
+          const event = new PointerEvent(type, {
+            pointerId: finger.id,
+            pointerType: "touch",
+            clientX: finger.x,
+            clientY: finger.y,
+            button: moving ? -1 : 0,
+            buttons: lifted ? 0 : 1,
+            pressure: lifted ? 0 : 0.5,
+            bubbles: true,
+            cancelable: true,
+          });
+          const box = canvas.getBoundingClientRect();
+          Object.defineProperty(event, "offsetX", { value: finger.x - box.left });
+          Object.defineProperty(event, "offsetY", { value: finger.y - box.top });
+          // The list is empty for an event that a page has made.
+          if (coalesces) {
+            Object.defineProperty(event, "getCoalescedEvents", { value: () => [event] });
+          }
+          canvas.dispatchEvent(event);
+        }
+
+        // Every touch event lists all the fingers there are, so whatever was missed before
+        // is put right by the next one.
+        function update(event) {
+          if (event.target !== canvas) return;
+          event.preventDefault();
+          const now = new Map();
+          for (const touch of event.touches) {
+            if (touch.target === canvas) now.set(touch.identifier, touch);
+          }
+          for (const [name, finger] of [...down]) {
+            if (now.has(name)) continue;
+            down.delete(name);
+            send(event.type === "touchcancel" ? "pointercancel" : "pointerup", finger);
+          }
+          for (const [name, touch] of now) {
+            const finger = down.get(name);
+            const [x, y] = [touch.clientX, touch.clientY];
+            if (!finger) {
+              const fresh = { id: next++, x, y };
+              down.set(name, fresh);
+              send("pointerdown", fresh);
+            } else if (finger.x !== x || finger.y !== y) {
+              finger.x = x;
+              finger.y = y;
+              send("pointermove", finger);
+            }
+          }
+        }
+        for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+          window.addEventListener(type, update, { capture: true, passive: false });
         }
       })();
     </script>

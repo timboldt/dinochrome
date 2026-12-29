@@ -210,25 +210,26 @@ pub fn sample_fire_input(
     thumbs: Res<Thumbs>,
     mut shooters: Query<&mut FireCommand, With<player::Tank>>,
 ) {
-    let firing = keys.pressed(KeyCode::Space)
-        || buttons.pressed(MouseButton::Left)
-        || thumbs.aim().is_some();
+    let firing =
+        keys.pressed(KeyCode::Space) || buttons.pressed(MouseButton::Left) || thumbs.fires();
     for mut command in &mut shooters {
         command.0 = firing;
     }
 }
 
-/// Notes a right click, or a press of E, for the next tick.
+/// Notes a right click, a press of E, or a swipe of the right thumb, for the next tick.
 ///
 /// One press is one rocket, however long it is held: there are too few to waste.
 pub fn sample_launch_input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
-    mut launchers: Query<&mut LaunchCommand>,
+    mut thumbs: ResMut<Thumbs>,
+    mut launchers: Query<(&mut LaunchCommand, &Turret)>,
 ) {
-    if keys.just_pressed(KeyCode::KeyE) || buttons.just_pressed(MouseButton::Right) {
+    let pressed = keys.just_pressed(KeyCode::KeyE) || buttons.just_pressed(MouseButton::Right);
+    for (mut command, turret) in &mut launchers {
         // Kept until a tick has seen it, because not every frame has one.
-        for mut command in &mut launchers {
+        if thumbs.launches(turret.0) || pressed {
             command.0 = true;
         }
     }

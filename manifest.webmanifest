@@ -1,0 +1,15 @@
+{
+  "name": "Dinochrome",
+  "short_name": "Dinochrome",
+  "description": "A top-down 2D tank game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080a08",
+  "theme_color": "#080a08",
+  "icons": [
+    { "src": "assets/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

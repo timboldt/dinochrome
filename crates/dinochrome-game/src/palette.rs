@@ -20,8 +20,9 @@ pub const PANEL: Color = Color::srgb(0.05, 0.08, 0.06);
 /// The empty part of a gauge, and a lamp that is off.
 pub const GAUGE_BACK: Color = Color::srgb(0.08, 0.17, 0.10);
 
-/// A lamp that is on. Red like a factory, and duller than the amber of the nearest.
-pub const LAMP: Color = Color::srgb(0.70, 0.24, 0.18);
+/// A lamp for a quarter with a factory in it, when that is far away and when it is near.
+pub const LAMP_FAR: Color = Color::srgb(0.42, 0.13, 0.09);
+pub const LAMP_NEAR: Color = Color::srgb(1.0, 0.80, 0.25);
 
 /// Something that has just been hit.
 pub const FLASH: Color = Color::WHITE;
