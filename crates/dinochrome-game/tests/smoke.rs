@@ -951,7 +951,7 @@ fn a_cleared_level_leads_on_to_the_next_with_nothing_left_behind() {
     assert_eq!(run.tally.sector(), Report::default());
     assert_eq!(tank_count(&mut app), 1);
     assert_eq!(tank_health(&mut app), 100);
-    assert_eq!(fuel_left(&mut app), 1.0);
+    assert!(fuel_left(&mut app) > 0.99);
     assert_eq!(count::<Drone>(&mut app), 0);
     assert_eq!(count::<Blast>(&mut app), 0);
     assert_eq!(count::<Shell>(&mut app), 0, "shells belong to the run");
@@ -1887,56 +1887,74 @@ fn use_fuel(app: &mut App, seconds: f32) {
 }
 
 #[test]
-fn driving_burns_fuel_and_standing_still_does_not() {
+fn fuel_burns_all_the_time_and_faster_on_the_move() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
+    let full = fuel_left(&mut app);
     step(&mut app, 120);
-    assert_eq!(fuel_left(&mut app), 1.0);
+    let idle = full - fuel_left(&mut app);
+    assert!(idle > 0.0);
+    // Up to speed first.
     press(&mut app, KeyCode::KeyD);
-    step(&mut app, 120);
-    let left = fuel_left(&mut app);
-    assert!((0.98..1.0).contains(&left), "{left} left after two seconds");
+    step(&mut app, 30);
+    let before = fuel_left(&mut app);
+    step(&mut app, 60);
+    let driving = (before - fuel_left(&mut app)) * 2.0;
+    assert!((driving / idle - 2.0).abs() < 0.1, "{driving} and {idle}");
 }
 
 #[test]
-fn running_dry_loses_the_tank() {
+fn running_dry_loses_the_tank_even_standing_still() {
     let mut app = headless_app(arena());
     start_playing(&mut app);
     down_to_the_last_tank(&mut app);
-    use_fuel(&mut app, 239.0);
+    use_fuel(&mut app, 119.0);
     step(&mut app, 60);
     assert_eq!(
         tank_count(&mut app),
         1,
-        "it can sit there as long as it likes"
+        "there is a second left, or two idling"
     );
-    press(&mut app, KeyCode::KeyD);
-    step(&mut app, 180);
+    step(&mut app, 240);
     assert_eq!(tank_count(&mut app), 0);
     assert_eq!(state(&app), AppState::GameOver);
 }
 
 #[test]
-fn shooting_things_earns_fuel_and_running_into_them_does_not() {
-    let mut app = headless_app(arena());
-    start_playing(&mut app);
-    let center = maze_center(&app);
-    place_tank(&mut app, center);
-    use_fuel(&mut app, 120.0);
-    let before = fuel_left(&mut app);
+fn drones_are_only_worth_fuel_on_the_boss_level_and_never_when_run_into() {
+    for (config, refuels) in [
+        (arena(), false),
+        (
+            MazeConfig {
+                level: BOSS_LEVEL,
+                ..real_maze(3)
+            },
+            true,
+        ),
+    ] {
+        let mut app = headless_app(config);
+        start_playing(&mut app);
+        use_fuel(&mut app, 60.0);
+        let mut tanks = app.world_mut().query_filtered::<&Transform, With<Tank>>();
+        let at = tanks.single(app.world()).expect("one tank").translation;
+        let at = at.truncate();
 
-    place_drone(&mut app, DroneKind::Drifter, center + Vec2::X * 20.0);
-    step(&mut app, 2);
-    assert_eq!(count::<Drone>(&mut app), 0);
-    assert_eq!(fuel_left(&mut app), before);
+        let before = fuel_left(&mut app);
+        let rammed = place_drone(&mut app, DroneKind::Drifter, at + Vec2::X * 20.0);
+        step(&mut app, 2);
+        assert!(app.world().get_entity(rammed).is_err());
+        assert!(fuel_left(&mut app) < before);
 
-    let drone = place_drone(&mut app, DroneKind::Drifter, center + Vec2::X * 200.0);
-    app.world_mut()
-        .get_mut::<Health>(drone)
-        .expect("a drone")
-        .damage(1000);
-    step(&mut app, 2);
-    assert!(fuel_left(&mut app) > before);
+        let before = fuel_left(&mut app);
+        let shot = place_drone(&mut app, DroneKind::Drifter, at + Vec2::X * 200.0);
+        app.world_mut()
+            .get_mut::<Health>(shot)
+            .expect("a drone")
+            .damage(1000);
+        step(&mut app, 2);
+        assert!(app.world().get_entity(shot).is_err());
+        assert_eq!(fuel_left(&mut app) > before, refuels);
+    }
 }
 
 #[test]
@@ -1946,7 +1964,7 @@ fn destroying_a_factory_refuels_the_tank() {
         ..arena_with_factories(2)
     });
     start_playing(&mut app);
-    use_fuel(&mut app, 180.0);
+    use_fuel(&mut app, 90.0);
     let before = fuel_left(&mut app);
     let factory = factory_centers(&mut app)[0];
     shell_to_pieces(&mut app, factory);
@@ -3079,7 +3097,7 @@ fn losing_a_tank_brings_up_the_next_in_the_same_maze() {
     assert_eq!(tank_count(&mut app), 1);
     assert_eq!(app.world().resource::<Run>().tanks, TANKS - 1);
     assert_eq!(tank_health(&mut app), 100);
-    assert_eq!(fuel_left(&mut app), 1.0);
+    assert!(fuel_left(&mut app) > 0.99);
     assert!(app.world().resource::<Maze>().grid == grid, "a new maze");
     assert_eq!(factory_centers(&mut app), vec![factories[1]]);
 }
