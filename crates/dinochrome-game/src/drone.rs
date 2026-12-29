@@ -300,6 +300,13 @@ pub struct Doorway {
     pub inside: f32,
 }
 
+/// Gives a drone its kind's twist.
+pub fn twist(commands: &mut Commands, drone: Entity, kind: DroneKind) {
+    commands
+        .entity(drone)
+        .insert((Twisted, Hull(kind.hull(true))));
+}
+
 /// Creates as many drones of `kind` as a factory builds at once, in one of its doorways.
 ///
 /// `group` is any number that differs from one group to the next. On a `level` where this
@@ -319,7 +326,7 @@ pub fn spawn_group(
     if params.group == 1 {
         let drone = spawn(commands, kind, at, cell, factory, serial);
         if kind.is_twisted(level) {
-            commands.entity(drone).insert(Twisted);
+            twist(commands, drone, kind);
         }
         return;
     }
@@ -333,7 +340,7 @@ pub fn spawn_group(
             pace: 1.0,
         });
         if kind.is_twisted(level) {
-            commands.entity(member).insert(Twisted);
+            twist(commands, member, kind);
         }
     }
 }

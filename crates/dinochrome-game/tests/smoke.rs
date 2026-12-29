@@ -2025,13 +2025,14 @@ fn a_lancer_with_a_twist_charges_from_twice_as_far() {
         place_tank(&mut app, tank);
         let lancer = place_drone(&mut app, DroneKind::Lancer, center + Vec2::X * 270.0);
         if twisted {
-            app.world_mut().entity_mut(lancer).insert(Twisted);
+            drone::twist(&mut app.world_mut().commands(), lancer, DroneKind::Lancer);
         }
         step(&mut app, 5);
         let commanded = app.world().get::<DriveCommand>(lancer).expect("alive").0;
         assert_eq!(commanded.length() > 0.9, twisted, "{commanded}");
         if twisted {
-            for _ in 0..480 {
+            // A little over four seconds, weaving and all.
+            for _ in 0..260 {
                 if count::<Drone>(&mut app) == 0 {
                     break;
                 }
